@@ -53,7 +53,7 @@ export function AppShell({
           <Link href="/" aria-label="BOT the Builder — My Studio" onClick={(e) => onNavigate && !onNavigate("/") && e.preventDefault()}>
             <Wordmark compact />
           </Link>
-          <nav aria-label="Workflow" className="hidden flex-1 items-center gap-1 md:flex">
+          <nav aria-label="Workflow" className="hidden flex-1 items-center gap-1 lg:flex">
             {NAV.map((n) => {
               const active = pathname === n.href;
               const on = enabled(n.href);
@@ -108,7 +108,7 @@ export function AppShell({
           </div>
         </div>
       </header>
-      <nav aria-label="Workflow (mobile)" className="flex gap-1 overflow-x-auto border-b border-ink/10 bg-paper px-3 py-1.5 md:hidden">
+      <nav aria-label="Workflow (mobile)" className="flex gap-1 overflow-x-auto border-b border-ink/10 bg-paper px-3 py-1.5 lg:hidden">
         {NAV.map((n) =>
           enabled(n.href) ? (
             <Link
