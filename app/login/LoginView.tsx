@@ -94,7 +94,6 @@ export function LoginView() {
             <BotMascot className="h-10 w-8 shrink-0" />
             <p className="text-xs leading-relaxed text-ink-3">
               Single-account studio for Jin — not a multi-user sign-in.
-              {status?.aiMode === "demo" && " Demo Mode: BOT replies and images are labelled samples until the server has an OpenAI API key."}
             </p>
           </div>
         </form>
