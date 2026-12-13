@@ -11,7 +11,7 @@ import type { BoardSubject } from "@/components/v3/Moodboard";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
 import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
-import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
+import { BackButton, Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
@@ -434,11 +434,11 @@ function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
       }}
       className="flex animate-pop flex-col justify-center rounded-[22px] bg-signal-50 p-4 ring-2 ring-signal"
     >
-      <label htmlFor="own" className="eyebrow text-ink-2">My own idea</label>
+      <label htmlFor="own" className="text-sm font-semibold text-ink">My own idea</label>
       <input id="own" autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={60} placeholder="a building that breathes" className="hand mt-2 border-b-2 border-ink/30 bg-transparent py-1 text-2xl outline-none focus:border-ink" />
       <div className="mt-3 flex gap-2">
-        <button type="submit" disabled={!text.trim()} className="rounded-full bg-ink px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-paper disabled:opacity-40">Add</button>
-        <button type="button" onClick={() => setOpen(false)} className="font-mono text-xs uppercase tracking-wider text-ink-3">Cancel</button>
+        <button type="submit" disabled={!text.trim()} className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper disabled:opacity-40">Add</button>
+        <button type="button" onClick={() => setOpen(false)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25">Cancel</button>
       </div>
     </form>
   );
@@ -476,7 +476,7 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
     >
       <div className="flex w-full items-baseline justify-between">
         <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The Blender</h2>
-        <span className="eyebrow text-ink-3">{items.length ? `${items.length} in the mix` : "empty"}</span>
+        <span className="text-sm font-semibold text-ink-2">{items.length ? `${items.length} in the mix` : "Empty"}</span>
       </div>
       <div key={splash} className={`relative mt-4 h-[340px] w-[340px] shrink-0 rounded-full transition max-sm:-my-3 max-sm:scale-[.9] ${over ? "scale-[1.03]" : ""} ${splash ? "animate-[slosh_.7s_ease-out]" : ""}`}>
         {/* bowl */}
@@ -609,6 +609,7 @@ function devTags(v2: V2State, dev: Development): string[] {
   const parent = parentId ? v2.developments.find((d) => d.id === parentId) : null;
   return Array.from(new Set([...(parent && parent.id !== dev.id ? devTags(v2, parent) : []), ...own])).slice(0, 4);
 }
+const TOOL_ACCENT: Record<PowerUpKey, string> = { fuse: "#6476ea", borrow: "#ec7a5c", wild: "#f1cf54", break: "#9aa1a8", twist: "#e2402a" };
 const TOOL_HINT: Record<PowerUpKey, string> = {
   fuse: "Combine two designs",
   borrow: "Introduce a new inspiration",
@@ -722,13 +723,13 @@ function Workbench({
   return (
     <div className="mt-8">
       {/* ---------------- the three directions ---------------- */}
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        <h2 className="font-display text-3xl font-bold uppercase tracking-tight">{base ? "Remix your design" : "Three directions"}</h2>
-        <span className="text-sm text-ink-3">{base ? "Add another direction to fuse, or pick your tools" : compact ? "Tap to switch, or pick two to fuse" : "Pick the one to make yours"}</span>
-        <span className="ml-auto flex gap-4">
-          {onCancel && <button onClick={onCancel} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">Cancel</button>}
-          {!base && <button onClick={onBackToSpark} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Change ingredients</button>}
-        </span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        {!base && <BackButton onClick={onBackToSpark}>Edit inspirations</BackButton>}
+        {base && onCancel && <BackButton onClick={onCancel}>Back to your design</BackButton>}
+        <div className="min-w-0">
+          <h2 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">{base ? "Remix your design" : "Explore the possibilities"}</h2>
+          <p className="mt-1.5 text-[0.98rem] text-ink-2">{base ? "Pick your tools — or add another concept to fuse." : "Select one concept or combine two."}</p>
+        </div>
       </div>
 
       <div className={`mt-6 grid gap-5 ${compact ? "grid-cols-3" : "md:grid-cols-3"}`}>
@@ -753,9 +754,15 @@ function Workbench({
                   fit="contain"
                   fallback={poster}
                 />
-                <div className={compact ? "px-3 py-2.5" : "px-4 pb-4 pt-3.5"}>
-                  {!compact && <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>}
-                  <h3 className={`font-display font-bold uppercase leading-[0.95] tracking-tight ${compact ? "truncate text-base sm:text-lg" : "mt-1 text-[1.7rem]"}`}>{c.name}</h3>
+                <div className={compact ? "flex items-center gap-2 px-3 py-2.5" : "px-4 pb-4 pt-3.5"}>
+                  {compact && <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${on ? "bg-cobalt text-white" : "bg-paper text-ink-2 ring-1 ring-ink/15"}`}>{"ABC"[i]}</span>}
+                  {!compact && (
+                    <span className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-paper text-xs font-bold text-ink-2 ring-1 ring-ink/15">{"ABC"[i]}</span>
+                      <span className={`text-sm font-semibold ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-2"}`}>{LOGIC_LABEL[c.logic]}</span>
+                    </span>
+                  )}
+                  <h3 className={`font-display font-bold uppercase leading-[0.95] tracking-tight ${compact ? "truncate text-base sm:text-lg" : "mt-2 text-[1.7rem]"}`}>{c.name}</h3>
                   {!compact && (
                     <>
                       <p className="mt-2 text-[1rem] leading-snug text-ink-2">{c.idea}</p>
@@ -770,8 +777,8 @@ function Workbench({
               </button>
               {!compact && (
                 <>
-                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-2 font-mono text-[0.68rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
-                    {why === c.id ? "− Hide reasoning" : "+ Why this works"}
+                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start rounded-full px-2 py-1 text-sm font-semibold text-cobalt hover:underline" aria-expanded={why === c.id}>
+                    {why === c.id ? "− Hide the reasoning" : "+ Why this works"}
                   </button>
                   {why === c.id && (
                     <div className="animate-rise px-2 pt-1 text-sm text-ink-2">
@@ -785,26 +792,42 @@ function Workbench({
                 </>
               )}
               {sk.rec(c.id)?.status === "failed" && sk.live && (
-                <button onClick={() => sk.retry("concept", c.id, [c.id])} className="mt-1.5 self-start px-2 font-mono text-[0.66rem] uppercase tracking-wider text-route hover:text-ink">↻ Retry sketch</button>
+                <button onClick={() => sk.retry("concept", c.id, [c.id])} className="mt-1.5 self-start rounded-full px-2 py-1 text-sm font-semibold text-route hover:underline">↻ Retry sketch</button>
               )}
             </article>
           );
         })}
       </div>
       {!base && (
-        <div className="mt-4 px-1">
+        <div className="mt-5">
           {!ownOpen ? (
-            <button onClick={() => setOwnOpen(true)} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">+ None of these? Bring your own direction</button>
+            <GhostButton onClick={() => setOwnOpen(true)}>+ Create my own concept</GhostButton>
           ) : (
-            <input autoFocus value={ownDir} onChange={(e) => setOwnDir(e.target.value)} maxLength={240} placeholder="Your direction, in a line" className="hand w-full max-w-xl border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />
+            <div className="max-w-2xl animate-rise rounded-2xl bg-white p-4 ring-1 ring-ink/10">
+              <label htmlFor="own-concept" className="text-[0.95rem] font-semibold text-ink">Your own concept</label>
+              <p className="mt-0.5 text-sm text-ink-2">Describe a new direction in a sentence — BOT will develop it alongside or instead of the ideas above.</p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="own-concept"
+                  autoFocus
+                  value={ownDir}
+                  onChange={(e) => setOwnDir(e.target.value)}
+                  maxLength={240}
+                  placeholder="e.g. Homes that grow around a shared courtyard garden"
+                  className="min-w-0 flex-1 rounded-xl bg-paper px-4 py-2.5 text-[1rem] text-ink outline-none ring-1 ring-ink/20 placeholder:text-ink-3 focus:ring-2 focus:ring-cobalt"
+                />
+                <GhostButton onClick={() => { setOwnDir(""); setOwnOpen(false); }}>Cancel</GhostButton>
+              </div>
+            </div>
           )}
         </div>
       )}
 
       {/* ---------------- MAKE IT YOURS ---------------- */}
       {selectedAny && (
-        <section ref={yoursRef} className="mt-10 scroll-mt-24 animate-rise" aria-label="Make it yours">
-          <h3 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase tracking-tight">Make it yours</h3>
+        <section ref={yoursRef} className="mt-8 scroll-mt-24 animate-rise border-t border-ink/10 pt-7" aria-label="Make it yours">
+          <h3 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">Make it yours</h3>
+          <p className="mt-1.5 text-[0.98rem] text-ink-2">Choose one or more creative tools — or develop the concept as it is.</p>
           <div className="mt-5 grid items-start gap-8 lg:grid-cols-[1.15fr_1fr]">
             {/* the design(s) on the bench */}
             <div className={`relative grid items-center gap-4 ${objects.length > 1 ? "grid-cols-2" : ""}`}>
@@ -829,14 +852,17 @@ function Workbench({
                         {powers.map((k) => (
                           <span key={k} className="flex animate-pop items-center gap-1.5 rounded-full bg-ink py-1 pl-1 pr-2.5 text-signal shadow-lg">
                             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white"><ToolArt k={k} className="h-5 w-5" /></span>
-                            <span className="font-mono text-[0.6rem] uppercase tracking-wider">{SHORT[k]}</span>
+                            <span className="text-xs font-semibold">{SHORT[k]}</span>
                           </span>
                         ))}
                       </div>
                     )}
                     {i === 0 && powers.includes("twist") && twist.trim() && <span className="hand absolute bottom-3 right-3 z-30 max-w-[70%] rotate-[-3deg] rounded-md bg-signal-50/95 px-2 py-0.5 text-xl leading-tight text-route shadow ring-1 ring-signal">“{twist.trim()}”</span>}
                   </div>
-                  <figcaption className="mt-2 truncate font-display text-lg font-bold uppercase">{o.name}</figcaption>
+                  <figcaption className="mt-2 flex items-center gap-2">
+                    {set.concepts.findIndex((c) => c.id === o.key) >= 0 && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cobalt text-xs font-bold text-white">{"ABC"[set.concepts.findIndex((c) => c.id === o.key)]}</span>}
+                    <span className="truncate font-display text-lg font-bold uppercase">{o.name}</span>
+                  </figcaption>
                 </figure>
               ))}
               {objects.length > 1 && (
@@ -848,30 +874,44 @@ function Workbench({
 
             {/* the tools and the request */}
             <div className="lg:sticky lg:top-24">
-              <div role="toolbar" aria-label="Creative tools" className="grid gap-2">
+              <p className="mb-2 text-[0.95rem] font-semibold text-ink">Creative tools</p>
+              <div role="toolbar" aria-label="Creative tools" className="grid gap-2.5 sm:grid-cols-2">
                 {POWER_UPS.map((p) => {
                   const on = powers.includes(p.key);
                   const needsTwo = p.key === "fuse" && !canFuse && !on;
                   return (
-                    <div key={p.key}>
+                    <div key={p.key} className={on && (p.key === "borrow" || p.key === "twist") ? "sm:col-span-2" : ""}>
                       <button
                         onClick={() => toggleP(p.key)}
                         aria-pressed={on}
                         aria-label={`${SHORT[p.key]}: ${TOOL_HINT[p.key]}`}
-                        className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition duration-200 ${on ? "bg-ink text-paper shadow-[0_14px_30px_-18px_rgba(28,29,36,.9)]" : "bg-white ring-1 ring-ink/[0.07] hover:ring-cobalt/40"}`}
+                        className={`group relative flex min-h-[5.25rem] w-full items-start gap-3 overflow-hidden rounded-2xl p-3.5 text-left transition duration-200 ${on ? "bg-ink text-paper shadow-[0_16px_34px_-18px_rgba(28,29,36,.9)]" : "bg-white ring-1 ring-ink/10 hover:-translate-y-0.5 hover:ring-ink/30"}`}
                       >
-                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${on ? "bg-white" : "bg-paper"}`}>
-                          <ToolArt k={p.key} className="h-8 w-8" />
+                        <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: TOOL_ACCENT[p.key] }} />
+                        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition duration-300 group-hover:rotate-[-6deg] ${on ? "bg-white" : ""}`} style={on ? undefined : { background: `${TOOL_ACCENT[p.key]}22` }}>
+                          <ToolArt k={p.key} className="h-9 w-9" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className={`block font-display text-lg font-bold uppercase leading-none ${on ? "text-signal" : ""}`}>{SHORT[p.key]}</span>
-                          <span className={`mt-1 block text-sm ${on ? "text-paper/80" : "text-ink-2"}`}>{on ? action[p.key] : needsTwo ? "Select a second design above to fuse" : TOOL_HINT[p.key]}</span>
+                          <span className={`flex items-center justify-between gap-2 font-display text-lg font-bold uppercase leading-none ${on ? "text-signal" : ""}`}>
+                            {SHORT[p.key]}
+                            <span aria-hidden className={`flex h-5 w-5 items-center justify-center rounded-full text-[0.7rem] ${on ? "bg-signal text-ink" : "text-ink-3 ring-1 ring-ink/25"}`}>{on ? "✓" : "+"}</span>
+                          </span>
+                          <span className={`mt-1.5 block text-[0.9rem] leading-snug ${on ? "text-paper/85" : needsTwo ? "text-route" : "text-ink-2"}`}>{on ? action[p.key] : needsTwo ? "Select a second concept to fuse" : TOOL_HINT[p.key]}</span>
                         </span>
-                        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${on ? "bg-signal text-ink" : "ring-1 ring-ink/20 text-ink-3"}`}>{on ? "✓" : "+"}</span>
                       </button>
-                      {p.key === "fuse" && fuseHint && !canFuse && <p className="mt-1 px-3 text-sm text-route">Fusing needs two designs — tap a second direction above.</p>}
-                      {p.key === "borrow" && on && <input autoFocus value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… e.g. coral reefs (optional)" className="mt-1.5 w-full rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
-                      {p.key === "twist" && on && <input autoFocus value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your idea, in a few words" className="hand mt-1.5 w-full rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
+                      {p.key === "fuse" && fuseHint && !canFuse && <p className="mt-1.5 px-1 text-sm font-medium text-route">Fusing needs two concepts — select a second one above.</p>}
+                      {p.key === "borrow" && on && (
+                        <label className="mt-2 block">
+                          <span className="sr-only">Borrow from</span>
+                          <input autoFocus value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… e.g. coral reefs (optional)" className="w-full rounded-xl bg-white px-4 py-2.5 text-[1rem] text-ink outline-none ring-1 ring-ink/20 placeholder:text-ink-3 focus:ring-2 focus:ring-cobalt" />
+                        </label>
+                      )}
+                      {p.key === "twist" && on && (
+                        <label className="mt-2 block">
+                          <span className="sr-only">Your twist</span>
+                          <input autoFocus value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="How should it change? e.g. lift it on stilts over a garden" className="w-full rounded-xl bg-white px-4 py-2.5 text-[1rem] text-ink outline-none ring-1 ring-ink/20 placeholder:text-ink-3 focus:ring-2 focus:ring-cobalt" />
+                        </label>
+                      )}
                     </div>
                   );
                 })}
@@ -879,20 +919,22 @@ function Workbench({
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 {canKeep && (
-                  <button
-                    onClick={() => submit(false)}
-                    title="Develop this concept across home, shared spaces and the whole building — no extra challenge"
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-3.5 font-mono text-[0.78rem] uppercase tracking-[0.12em] ring-1 ring-ink/25 transition hover:bg-white"
-                  >
-                    Keep this concept
-                  </button>
+                  <GhostButton onClick={() => submit(false)} className="flex-1 justify-center py-3.5">
+                    Develop as is
+                  </GhostButton>
                 )}
                 <PrimaryCta disabled={!canRemix} onClick={() => submit(true)} className="flex-1 justify-center">
                   Remix my design
                 </PrimaryCta>
               </div>
-              <p className="mt-2 text-xs text-ink-3">
-                {canRemix ? "BOT redraws the design and develops it from the home to the whole building." : canKeep ? "Keep it as it is, or add a tool to remix it." : "Add a tool to remix."}
+              <p className={`mt-3 text-[0.95rem] ${canRemix ? "text-ink-2" : "font-medium text-ink"}`}>
+                {canRemix
+                  ? "BOT will redraw the design and develop it from the home to the whole building."
+                  : powers.includes("twist") && !twist.trim()
+                    ? "Write your twist to remix — or develop the concept as it is."
+                    : canKeep
+                      ? "Select a creative tool to remix — or develop the concept as it is."
+                      : "Select a creative tool to remix."}
               </p>
             </div>
           </div>
@@ -938,14 +980,14 @@ function Reveal({
     <div className="mt-10">
       {/* evolution timeline */}
       <nav aria-label="Design evolution" className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="eyebrow mr-1 text-ink-3">Evolution</span>
+        <span className="mr-1 text-sm font-semibold text-ink-2">Design evolution</span>
         {chain.map((d, i) => {
           const parentOf = v2.developments.find((x) => x.id === (d.refinedFrom?.developmentId ?? d.inputs.baseDevelopmentId));
           const step = d.refinedFrom ? "Refine" : d.inputs.powerUps.map((p) => SHORT[p]).join(" + ") || "Develop";
           return (
             <span key={d.id} className="flex items-center gap-2">
               {i === 0 && !parentOf && <span className="text-ink-3">{set.concepts.filter((c) => d.inputs.conceptIds.includes(c.id)).map((c) => c.name).join(" + ") || "Your direction"} →</span>}
-              <span className="rounded-full bg-cobalt-50 px-2 py-0.5 font-mono text-[0.68rem] uppercase text-cobalt">{step}</span>
+              <span className="rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{step}</span>
               <span aria-hidden>→</span>
               <button onClick={() => d.id !== dev.id && onRestore(d.id)} aria-current={d.id === dev.id ? "true" : undefined} className={`rounded-full px-3 py-1 transition ${d.id === dev.id ? "bg-ink text-paper" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}>
                 {d.name}
@@ -976,11 +1018,11 @@ function Reveal({
             actions.map((k) => (
               <span key={k} className="flex animate-pop items-center gap-2 rounded-full bg-ink py-1 pl-1 pr-3 text-signal shadow-lg">
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white"><ToolArt k={k} className="h-6 w-6" /></span>
-                <span className="font-mono text-[0.66rem] uppercase tracking-wider">{SHORT[k]}</span>
+                <span className="text-sm font-semibold">{SHORT[k]}</span>
               </span>
             ))
           ) : (
-            <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.66rem] uppercase text-cobalt">{dev.refinedFrom ? "Refined" : "Developed"}</span>
+            <span className="rounded-full bg-cobalt-50 px-3 py-1.5 text-sm font-semibold text-cobalt">{dev.refinedFrom ? "Refined" : "Developed as is"}</span>
           )}
           <svg viewBox="0 0 60 24" className="h-6 w-14" aria-hidden><path d="M2 12 C 20 2, 40 22, 56 12" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M48 6l8 6-8 6" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
@@ -1001,7 +1043,7 @@ function Reveal({
           <p className="mt-1.5 text-ink-2">{dev.proposition}</p>
           {look.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="What to look for in the new sketch">
-              <span className="eyebrow mr-1 text-route">Look for</span>
+              <span className="mr-1 text-sm font-semibold text-route">Look for</span>
               {look.map((l) => <span key={l} className="rounded-full bg-signal-50 px-2.5 py-0.5 text-[0.8rem] ring-1 ring-signal">{l}</span>)}
             </div>
           )}
@@ -1009,8 +1051,8 @@ function Reveal({
       </section>
 
       <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-2">
-        <p className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5"><span className="eyebrow block text-ink-3">What changed</span><span className="editorial mt-1 block text-xl leading-snug">{dev.change}</span></p>
-        <p className="rounded-2xl bg-ink px-6 py-5 text-paper"><span className="eyebrow block text-signal">Why it matters</span><span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{dev.emergentValue}</span></p>
+        <p className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5"><span className="block text-sm font-semibold text-ink-2">What changed</span><span className="editorial mt-1 block text-xl leading-snug">{dev.change}</span></p>
+        <p className="rounded-2xl bg-ink px-6 py-5 text-paper"><span className="block text-sm font-semibold text-signal">Why it matters</span><span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{dev.emergentValue}</span></p>
       </div>
 
       {/* whole-building scale-up: one principle, three scales (words, not stand-in pictures) */}
@@ -1029,7 +1071,7 @@ function Reveal({
         <PrimaryCta onClick={onBuild}>Continue to Build</PrimaryCta>
       </div>
       <div className="mt-4 text-center">
-        <button onClick={onOther} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">Other directions</button>
+        <GhostButton onClick={onOther}>See the other concepts</GhostButton>
       </div>
 
       <div className="mx-auto mt-12 max-w-4xl">
@@ -1057,14 +1099,14 @@ function ScaleItem({ label, sub, n, text, edited, onEdit }: { label: string; sub
           <div className="mt-2">
             <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={2} autoFocus className="hand w-full rounded-lg bg-white p-2 text-xl outline-none ring-1 ring-cobalt" aria-label={`Edit ${label}`} />
             <div className="mt-1 flex gap-3">
-              <button onClick={() => { onEdit(draft.trim()); setEditing(false); }} className="font-mono text-[0.68rem] uppercase tracking-wider text-cobalt">Save</button>
-              <button onClick={() => setEditing(false)} className="font-mono text-[0.68rem] uppercase tracking-wider text-ink-3">Cancel</button>
+              <button onClick={() => { onEdit(draft.trim()); setEditing(false); }} className="rounded-full bg-ink px-3 py-1 text-sm font-semibold text-paper">Save</button>
+              <button onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-sm font-semibold text-ink ring-1 ring-ink/25">Cancel</button>
             </div>
           </div>
         ) : (
           <>
             <p className={`mt-1.5 leading-snug ${edited ? "hand text-xl" : "text-ink-2"}`}>{text}</p>
-            <button onClick={() => { setDraft(text); setEditing(true); }} className="mt-1 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt">{edited ? "Your edit · adjust" : "Adjust"}</button>
+            <button onClick={() => { setDraft(text); setEditing(true); }} className="mt-1 text-sm font-semibold text-cobalt hover:underline hover:text-cobalt">{edited ? "Your edit · adjust" : "Adjust"}</button>
           </>
         )}
       </div>
@@ -1128,17 +1170,17 @@ function Build({
             fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
           />
           {sk.live && dev.refinedFrom && sk.rec(dev.id)?.source === "inherited" && (
-            <button onClick={() => sk.retry("dev", dev.id, [dev.id])} className="mt-2 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt">
+            <button onClick={() => sk.retry("dev", dev.id, [dev.id])} className="mt-2 text-sm font-semibold text-cobalt hover:underline">
               ↻ Redraw the sketch for this refinement (1 image)
             </button>
           )}
           <h2 className="mt-4 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="editorial mt-2 text-xl text-ink-2">{dev.proposition}</p>
-          {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="eyebrow mr-2">What changed</span>{dev.change}</p>}
+          {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="mr-2 text-sm font-semibold">What changed</span>{dev.change}</p>}
           <DnaStrip items={designDna(v2)} className="mt-5" />
           {chain.length > 1 && (
             <div className="mt-5 flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="eyebrow mr-1 text-ink-3">Versions</span>
+              <span className="mr-1 text-sm font-semibold text-ink-2">Design evolution</span>
               {chain.map((d, i) => (
                 <button key={d.id} onClick={() => d.id !== dev.id && onRestore(d.id)} title={d.change} className={`rounded-full px-2.5 py-1 ${d.id === dev.id ? "bg-ink text-paper" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}>
                   {i + 1}. {d.refinedFrom ? "Refined" : d.name}
@@ -1150,7 +1192,7 @@ function Build({
 
         {/* one last challenge + approval */}
         <section className="flex flex-col" aria-label="One last challenge">
-          <span className="eyebrow text-route">One last challenge</span>
+          <span className="text-sm font-semibold text-route">One last challenge</span>
           <p className="editorial mt-3 text-[1.7rem] leading-snug">“{ev.challenge}”</p>
           <div className="mt-6 flex flex-wrap gap-2">
             {ev.refinements.map((r) => (
@@ -1186,7 +1228,7 @@ function Build({
             <p className="text-sm text-ink-2">Happy with it? Approving this version draws the concept sheet.</p>
             <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
             {live && <p className="mt-2 text-xs text-ink-3">Generates 1 image (uses API credit). Other views only on request.</p>}
-            <button onClick={onBack} className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Back to Remix</button>
+            <BackButton onClick={onBack} className="mt-4">Back to Remix</BackButton>
           </div>
         </section>
       </div>
@@ -1195,9 +1237,9 @@ function Build({
         <Disclosure title="Design assessment" meta="indicative · preliminary">
           <div className="grid gap-10 md:grid-cols-[1fr_320px]">
             <div className="space-y-5 text-sm">
-              <p><span className="eyebrow block text-cobalt">Strongest creative feature</span>{ev.strongestFeature}</p>
+              <p><span className="block text-sm font-semibold text-cobalt">Strongest creative feature</span>{ev.strongestFeature}</p>
               <div>
-                <span className="eyebrow block text-ink-3">Whole-building scale-up</span>
+                <span className="block text-sm font-semibold text-ink-2">Whole-building scale-up</span>
                 <ul className="mt-1 space-y-1 text-ink-2">
                   <li><strong>Home:</strong> {scale.micro}</li>
                   <li><strong>Spaces:</strong> {scale.meso}</li>
@@ -1205,7 +1247,7 @@ function Build({
                 </ul>
               </div>
               <div>
-                <span className="eyebrow block text-ink-3">Novelty {ev.novelty.score}/5 · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — not verified" : "not verified"}</span>
+                <span className="block text-sm font-semibold text-ink-2">Novelty {ev.novelty.score}/5 · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — not verified" : "not verified"}</span>
                 <p className="mt-1 text-ink-2">{ev.novelty.reasoning}</p>
                 <ul className="mt-2 space-y-1.5">
                   {ev.novelty.precedents.map((p, i) => (

@@ -5,7 +5,7 @@
  */
 export const BOT_LINES = {
   welcome: ["Another boring rectangle? Not on my watch.", "Inspiration can come from anywhere."],
-  remixReady: ["Let's make something nobody expected.", "Pick a direction. Then let's mess with it."],
+  remixReady: ["Pick an idea. Let's make it yours.", "Let's make something nobody expected."],
   transformed: ["Look what we just changed.", "Same building? Not any more."],
   wildcard: ["Ooh, a wildcard. Let's see…", "Shuffling the far corners of my brain…"],
   setupSite: ["Every great building starts somewhere."],

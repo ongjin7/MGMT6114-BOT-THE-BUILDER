@@ -183,9 +183,9 @@ export function DnaStrip({ items, className = "" }: { items: DnaItem[]; classNam
   if (!items.length) return null;
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${className}`} aria-label="Design DNA">
-      <span className="eyebrow mr-1 text-ink-3">DNA</span>
+      <span className="mr-1 text-sm font-semibold text-ink-2">Design DNA</span>
       {items.map((d) => (
-        <span key={d.label} title={`${ORIGIN_META[d.origin].label}${d.note ? ` · ${d.note}` : ""}`} className="flex animate-pop items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[0.78rem] ring-1 ring-ink/10">
+        <span key={d.label} title={`${ORIGIN_META[d.origin].label}${d.note ? ` · ${d.note}` : ""}`} className="flex animate-pop items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[0.85rem] text-ink ring-1 ring-ink/10">
           <span className={`h-2 w-2 rounded-full ${ORIGIN_META[d.origin].dot}`} />
           {d.label}
         </span>
@@ -215,10 +215,20 @@ export function PrimaryCta({ children, onClick, disabled, className = "" }: { ch
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`group inline-flex items-center gap-3 rounded-full bg-ink px-7 py-4 font-mono text-sm font-medium uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-ink ${className}`}
+      className={`group inline-flex items-center gap-3 rounded-full bg-ink px-7 py-4 font-mono text-sm font-medium uppercase tracking-[0.14em] text-paper shadow-[0_16px_34px_-20px_rgba(28,29,36,.8)] transition hover:bg-cobalt disabled:cursor-not-allowed disabled:bg-ink/30 disabled:shadow-none disabled:hover:bg-ink/30 ${className}`}
     >
       {children}
       <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-signal text-ink transition group-hover:translate-x-1">→</span>
+    </button>
+  );
+}
+
+/** Secondary navigation back to an earlier step (keeps all selections). */
+export function BackButton({ children, onClick, className = "" }: { children: ReactNode; onClick: () => void; className?: string }) {
+  return (
+    <button onClick={onClick} className={`inline-flex items-center gap-2 rounded-full bg-white/60 px-4 py-2 text-[0.95rem] font-semibold text-ink ring-1 ring-ink/30 transition hover:bg-white hover:ring-ink/60 ${className}`}>
+      <span aria-hidden className="text-lg leading-none">←</span>
+      {children}
     </button>
   );
 }
@@ -228,7 +238,7 @@ export function GhostButton({ children, onClick, disabled, className = "", icon 
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 font-mono text-xs uppercase tracking-[0.12em] text-ink-2 ring-1 ring-ink/15 transition hover:bg-white hover:text-cobalt hover:ring-cobalt/40 disabled:opacity-40 ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full bg-white/60 px-5 py-2.5 text-[0.95rem] font-semibold text-ink ring-1 ring-ink/30 transition hover:bg-white hover:ring-ink/60 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
     >
       {icon}
       {children}
