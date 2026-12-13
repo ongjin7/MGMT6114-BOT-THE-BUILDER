@@ -2,7 +2,7 @@
  * Two editable sample briefs for Project Setup ("Load a sample brief"). Loading one only
  * fills the form — no AI call. Technical parameters (site area, GFA, storeys, height
  * limit…) are deliberately blank: unknown until the architect supplies site references.
- * "Try a demo" on My Studio uses the first one.
+ * Demo builds started from My Studio use the first one.
  */
 export type SampleBrief = {
   id: "lkcsb" | "tidal";
@@ -66,5 +66,5 @@ export const SAMPLE_BRIEFS: SampleBrief[] = [
   { id: "tidal", name: "The Tidal Canopy — Sentosa", description: "Explore a distinctive luxury resort hotel within Sentosa's integrated resort environment.", brief: TIDAL },
 ];
 
-/** Used by "Try a demo" and to preload Setup in Demo Mode. */
+/** Preloads Project Setup for Demo builds. */
 export const EXAMPLE_BRIEF = LKCSB;

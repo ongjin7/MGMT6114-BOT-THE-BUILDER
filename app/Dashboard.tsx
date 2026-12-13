@@ -89,9 +89,12 @@ export function Dashboard() {
       setStarting(false);
     }
   };
-  const tryDemo = () => {
-    setChoose(false);
-    return journeys && journeys.length ? setPicker((x) => !x) : startDemo();
+  /** Demo Mode from Start creating: straight to Setup, or — once journeys are captured — offer them too. */
+  const chooseDemo = () => (journeys && journeys.length ? setPicker((x) => !x) : router.push("/setup?mode=demo"));
+  const openChooser = () => {
+    setChoose(true);
+    setPicker(false);
+    document.getElementById("start")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const MOVE: Record<string, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
   const removeJourney = async (slot: "A" | "B" | "C") => {
@@ -120,6 +123,7 @@ export function Dashboard() {
             <p className="editorial mt-2 text-[clamp(1.2rem,1.7vw,1.45rem)] leading-snug text-ink-2">Where architectural creativity meets play.</p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <button
+                id="start"
                 onClick={() => {
                   setChoose((c) => !c);
                   setPicker(false);
@@ -130,18 +134,10 @@ export function Dashboard() {
                 Start creating
                 <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-signal text-ink transition group-hover:translate-x-1">→</span>
               </button>
-              <button
-                onClick={tryDemo}
-                disabled={starting}
-                title="A guided demonstration with pre-made content — no AI costs"
-                className="inline-flex items-center gap-2 rounded-full px-6 py-4 font-mono text-sm uppercase tracking-[0.14em] text-ink ring-1 ring-ink/20 transition hover:bg-white hover:ring-ink/40 disabled:opacity-60"
-              >
-                {starting ? "Opening…" : "Try a demo"}
-              </button>
             </div>
             {choose && (
               <div className="mt-6 grid max-w-2xl animate-rise gap-3 sm:grid-cols-2" role="dialog" aria-label="Choose how to build">
-                <button onClick={() => router.push("/setup?mode=demo")} className="rounded-2xl bg-white p-5 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:ring-cobalt">
+                <button onClick={chooseDemo} aria-expanded={journeys && journeys.length ? picker : undefined} className={`rounded-2xl bg-white p-5 text-left ring-1 transition hover:-translate-y-0.5 hover:ring-cobalt ${picker ? "ring-2 ring-cobalt" : "ring-ink/10"}`}>
                   <span className="font-display text-xl font-bold uppercase">Demo Mode</span>
                   <span className="mt-1 block text-[0.95rem] text-ink-2">Explore with pre-generated content. No password, no AI costs.</span>
                 </button>
@@ -161,10 +157,20 @@ export function Dashboard() {
               </div>
             )}
             <UnlockLiveModal open={unlock} onClose={() => setUnlock(false)} onUnlocked={() => router.push("/setup?mode=live")} />
-            {picker && journeys && journeys.length > 0 && (
-              <div className="mt-6 animate-rise" role="dialog" aria-label="Choose a demo journey">
-                <p className="text-[0.95rem] font-semibold text-ink">Choose a demo journey — free, pre-generated from real AI builds</p>
+            {choose && picker && journeys && journeys.length > 0 && (
+              <div className="mt-4 max-w-2xl animate-rise" role="dialog" aria-label="Choose a demo">
+                <p className="text-[0.95rem] font-semibold text-ink">Demo Mode — free, no AI calls</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <button
+                    onClick={() => router.push("/setup?mode=demo")}
+                    className="flex items-center gap-3 rounded-2xl bg-white p-2 pr-4 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:ring-cobalt/50"
+                  >
+                    <span className="flex h-16 w-20 shrink-0 items-center justify-center rounded-xl bg-paper font-display text-2xl text-ink-2">✎</span>
+                    <span className="min-w-0">
+                      <span className="block font-display text-lg font-bold uppercase leading-tight">Start from a brief</span>
+                      <span className="block text-sm text-ink-2">Edit a sample brief in Project Setup</span>
+                    </span>
+                  </button>
                   {journeys.map((j) => (
                     <button
                       key={j.slot}
@@ -191,7 +197,7 @@ export function Dashboard() {
             {mode === "live" && (
               <p className="mt-4 flex items-center gap-2 text-sm text-ink-2">
                 <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
-                Live AI is on — new projects use API credit. Try a demo is always free.
+                Live AI is unlocked on this browser. Demo Mode is always free.
               </p>
             )}
           </div>
@@ -218,8 +224,7 @@ export function Dashboard() {
           <div className="mt-8 flex flex-col items-center gap-4 rounded-3xl bg-white/50 px-6 py-14 text-center">
             <p className="font-display text-2xl font-bold uppercase">Your first project will live here</p>
             <div className="flex flex-wrap justify-center gap-3">
-              <Link href="/setup" className="rounded-full bg-ink px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-paper hover:bg-cobalt">Start creating</Link>
-              <button onClick={tryDemo} disabled={starting} className="rounded-full px-5 py-2.5 font-mono text-xs uppercase tracking-wider ring-1 ring-ink/20 hover:bg-white">Try a demo</button>
+              <button onClick={openChooser} className="rounded-full bg-ink px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-paper hover:bg-cobalt">Start creating</button>
             </div>
           </div>
         )}

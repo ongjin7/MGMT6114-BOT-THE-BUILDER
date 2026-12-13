@@ -9,7 +9,7 @@ import { UnlockLiveModal } from "@/components/UnlockLiveModal";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 import { briefSchema } from "@/lib/schemas";
-import { EXAMPLE_BRIEF, SAMPLE_BRIEFS, type SampleBrief } from "@/lib/example-brief";
+import { SAMPLE_BRIEFS, type SampleBrief } from "@/lib/example-brief";
 import { AESTHETIC_LEVELS, BUILDING_TYPES, FUNCTION_LEVELS, PRIORITY_CHIPS, levelOf, type Level } from "@/lib/brief-guide";
 
 type Form = Record<keyof typeof EMPTY, string>;
@@ -31,7 +31,6 @@ const EMPTY = {
   aestheticLevel: "3",
   mandatoryConstraints: "",
 };
-const EXAMPLE: Form = EXAMPLE_BRIEF;
 const PARAM_KEYS = ["siteArea", "grossFloorArea", "storeys", "heightLimit", "otherParameters"] as const;
 const OTHER = "__other__";
 
@@ -65,15 +64,7 @@ export function SetupView() {
         setUnlockable(s.liveUnlockable);
         const chosen = asked === "live" || asked === "demo" ? asked : s.aiMode;
         setBuildMode(chosen);
-        // A Demo build: preload the demonstration brief so a demo starts in one click.
-        if (chosen === "demo") {
-          setForm((f) => {
-            if (JSON.stringify(f) !== JSON.stringify(EMPTY)) return f;
-            setSample("lkcsb");
-            return EXAMPLE;
-          });
-          setParams(true);
-        }
+        // The form always starts empty; "Load a sample brief" fills it on request.
       })
       .catch(() => setBuildMode((b) => b ?? "demo"));
   }, [asked]);
@@ -238,6 +229,26 @@ export function SetupView() {
                 The brief
               </h1>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+            {(JSON.stringify(form) !== JSON.stringify(EMPTY) || refs.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!window.confirm(`Clear every field${refs.length ? " and remove the site references" : ""}? This can't be undone.`)) return;
+                  setForm(EMPTY);
+                  setRefs([]);
+                  setErrors({});
+                  setOtherType(false);
+                  setSample(null);
+                  setParams(false);
+                  setCustom("");
+                  setCustomOpen(false);
+                }}
+                className="rounded-full px-4 py-2 text-sm font-semibold text-ink-2 ring-1 ring-ink/20 transition hover:text-route hover:ring-route"
+              >
+                Clear all
+              </button>
+            )}
             <SamplePicker
               current={sample}
               onPick={(sb) => {
@@ -253,6 +264,7 @@ export function SetupView() {
                 setParams(false);
               }}
             />
+            </div>
           </header>
           <p className="mt-4 max-w-2xl text-[0.95rem] text-ink-2">
             Fields marked <span className="font-semibold text-cobalt">*</span> are needed to start. Everything else is optional — leave
