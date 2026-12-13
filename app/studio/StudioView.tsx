@@ -182,21 +182,6 @@ export function StudioView() {
             <div className="mt-8"><PrimaryCta onClick={() => act("Gathering inspirations", "sparkLoading", { ...base, action: "spark" })}>Start with BOT</PrimaryCta></div>
           )}
 
-          {v2 && v2.journey.length > 0 && (
-            <div className="mt-20">
-              <Disclosure title="Creative journey" meta={`${v2.journey.length} steps · ${v2.aiCalls.filter((c) => !c.mock).length} live AI calls`}>
-                <ol className="space-y-1.5 border-l border-ink/15 pl-4 text-sm">
-                  {v2.journey.map((j, i) => (
-                    <li key={i} className="text-ink-2">
-                      <span className="eyebrow mr-2 !text-[0.6rem] text-ink-3">{j.actor === "human" ? "You" : j.actor === "ai" ? "BOT" : "Together"}</span>
-                      {j.label}
-                      {j.mechanisms && <span className="text-ink-3"> · {j.mechanisms.join(", ")}</span>}
-                    </li>
-                  ))}
-                </ol>
-              </Disclosure>
-            </div>
-          )}
         </div>
       </div>
     </AppShell>
