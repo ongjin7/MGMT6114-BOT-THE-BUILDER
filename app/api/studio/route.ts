@@ -3,7 +3,7 @@ import { boardOf } from "@/lib/v2/board";
 import { requireSession, type Session } from "@/lib/server/auth";
 import { aiModeFor, config } from "@/lib/server/env";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { providerFor } from "@/lib/server/ai";
+import { resolveProvider } from "@/lib/server/ai";
 import type { ConceptForModel, ReferenceImage } from "@/lib/server/ai/studio";
 import { verifyPrecedentList } from "@/lib/precedents";
 import { stores } from "@/lib/server/projects/store";
@@ -296,7 +296,7 @@ async function siteImages(data: ProjectData): Promise<ReferenceImage[]> {
 
 async function aiAction(_session: Session, data: ProjectData, body: StudioRequest): Promise<ProjectData> {
   const v2 = data.v2!;
-  const provider = providerFor(v2.mode);
+  const provider = await resolveProvider(v2.mode);
   const mock = provider.mode === "demo";
   const call = (kind: string) => v2.aiCalls.push({ kind, at: now(), mock });
   const site = data.siteAnalysis;
@@ -392,7 +392,7 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
         webSearch,
       });
       call("evaluate");
-      const precedents = verifyPrecedentList(out.novelty.precedents, retrieved, !mock && searched);
+      const precedents = verifyPrecedentList(out.novelty.precedents, retrieved, (!mock || !!provider.replay) && searched);
       v2.evaluations = v2.evaluations.filter((e) => e.developmentId !== dev.id);
       v2.evaluations.push(
         storeEvaluation(dev.id, out, { ...out.novelty, precedents, retrieval: mock ? "demo" : searched ? "web_search" : "unavailable", reusedFrom: null }, mock),

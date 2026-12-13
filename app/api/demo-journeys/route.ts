@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireSession } from "@/lib/server/auth";
+import { handle, HttpError, readJson } from "@/lib/server/http";
+import { aiModeFor } from "@/lib/server/env";
+import { captureJourney, listJourneys, SLOTS } from "@/lib/server/demo-journeys";
+import { loadOwned } from "@/lib/server/projects/service";
+
+/** Which demo journeys exist (anyone signed in may see the list; it holds no secrets). */
+export const GET = handle(async () => {
+  await requireSession();
+  return NextResponse.json({ journeys: await listJourneys() });
+});
+
+const bodySchema = z.object({ projectId: z.string().uuid(), slot: z.enum(SLOTS) });
+
+/**
+ * Owner-only: turn a finished Live build into a demo journey (copies its text and
+ * images; no AI call). Requires the Live AI owner unlock.
+ */
+export const POST = handle(async (req: Request) => {
+  const session = await requireSession();
+  if (aiModeFor(session) !== "live") throw new HttpError(403, "Only the owner (Live AI unlocked) can capture demo journeys.", "live_locked");
+  const body = bodySchema.parse(await readJson(req, 1_000));
+  const rec = await loadOwned(session, body.projectId);
+  const out = await captureJourney(session, rec, body.slot);
+  return NextResponse.json({ ok: true, ...out, journeys: await listJourneys() });
+});

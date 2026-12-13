@@ -15,6 +15,7 @@ import {
   studioInstructions,
   type ImageRequest,
   type ReferenceImage,
+  type SketchRequest,
   type StudioProvider,
   type TaskMessages,
 } from "./studio";
@@ -126,7 +127,7 @@ export const openAIProvider: StudioProvider = {
   },
 
   async concepts(t) {
-    return (await run(conceptsMessages(t), conceptsSchema, "concepts", "light")).parsed;
+    return (await run(conceptsMessages(t), conceptsSchema, "concepts", "main")).parsed;
   },
 
   async develop(t) {
@@ -142,6 +143,26 @@ export const openAIProvider: StudioProvider = {
     return (await run(refineMessages(t), refineSchema, "refine", "main")).parsed;
   },
 
+  async sketch(req: SketchRequest) {
+    try {
+      let b64: string | undefined;
+      if (req.references.length > 0) {
+        const files = await Promise.all(
+          req.references.map((r, i) => toFile(Buffer.from(r.bytes), `${r.label.replace(/\W+/g, "_") || "ref"}_${i}.${r.contentType.split("/")[1] ?? "png"}`, { type: r.contentType })),
+        );
+        const res = await openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" });
+        b64 = res.data?.[0]?.b64_json;
+      } else {
+        const res = await openai().images.generate({ model: config.imageModel, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" });
+        b64 = res.data?.[0]?.b64_json;
+      }
+      if (!b64) throw new HttpError(502, "The image service returned no sketch. Please retry.", "ai_malformed");
+      return { bytes: new Uint8Array(Buffer.from(b64, "base64")), contentType: "image/png" };
+    } catch (e) {
+      mapError(e);
+    }
+  },
+
   async image(req: ImageRequest) {
     const size = "1536x1024" as const;
     const output_format = req.kind === "concept_sheet" ? ("png" as const) : ("jpeg" as const);
@@ -155,10 +176,10 @@ export const openAIProvider: StudioProvider = {
             }),
           ),
         );
-        const res = await openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality: config.imageQuality, output_format });
+        const res = await openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format });
         b64 = res.data?.[0]?.b64_json;
       } else {
-        const res = await openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality: config.imageQuality, output_format });
+        const res = await openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format });
         b64 = res.data?.[0]?.b64_json;
       }
       if (!b64) throw new HttpError(502, "The image service returned no image. Please retry.", "ai_malformed");

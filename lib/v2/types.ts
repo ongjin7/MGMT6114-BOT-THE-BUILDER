@@ -87,11 +87,29 @@ export const sparkSchema = z.object({
 });
 export type SparkOut = z.infer<typeof sparkSchema>;
 
+/**
+ * How a concept should be DRAWN to explain its creative mechanism (Live):
+ * chosen by the model per concept, turned into an architecture-specific image
+ * prompt by the platform. Never a library form — the concept is unconstrained.
+ */
+export const VISUAL_FORMATS = ["axonometric", "exploded-axonometric", "cutaway", "section", "perspective", "relationship-diagram"] as const;
+export const visualBriefSchema = z.object({
+  format: z.enum(VISUAL_FORMATS).describe("Drawing type that best explains THIS mechanism, e.g. modules around a core -> relationship-diagram or exploded-axonometric; airflow -> section; adaptable rooms -> cutaway"),
+  centralIdea: z.string().describe("What the drawing must make obvious, max 18 words"),
+  mustShow: z.array(z.string()).min(2).max(5).describe("Concrete architectural elements that must be visible"),
+  relationships: z.array(z.string()).min(1).max(4).describe("Spatial relationships to communicate, e.g. 'clusters plug into one service spine'"),
+  highlight: z.string().describe("The single feature to pick out in accent colour, max 10 words"),
+  avoid: z.array(z.string()).max(4).describe("Things that would misrepresent the concept, e.g. 'a literal octopus shape'"),
+});
+export type VisualBrief = z.infer<typeof visualBriefSchema>;
+
 export const conceptOptionSchema = z.object({
   name: z.string().describe("Memorable concept name, max 5 words"),
-  idea: z.string().describe("One-line creative proposition, max 12 words"),
-  how: z.string().describe("How the principle works architecturally, max 25 words"),
-  diagram: diagramSchema,
+  principle: z.string().describe("The transferred or blended creative principle, 3–6 words, e.g. 'Distributed adaptability'"),
+  idea: z.string().describe("Architectural proposition: how the principle works in this building, 12–20 words"),
+  how: z.string().describe("Deeper reasoning: inspiration -> principle -> architectural application -> value, max 40 words"),
+  visual: visualBriefSchema,
+  diagram: diagramSchema.describe("Internal fallback schematic family only; it does not limit the concept"),
   board: boardSchema.describe("Creative direction board references: materials, human experience and environment this concept is genuinely about"),
   tags: z.array(z.string()).max(4).describe("Names of the ingredients it uses"),
   logic: z.enum(["conventional", "hybrid", "unconventional"]),
@@ -107,8 +125,17 @@ export const developmentSchema = z.object({
   botLine: z.string().describe("One short sentence (max 14 words)"),
   name: z.string().describe("Concept name, max 5 words"),
   proposition: z.string().describe("One-line creative proposition, max 12 words"),
-  change: z.string().describe("Plain English: the single most important design change in this step, max 20 words"),
-  diagram: diagramSchema,
+  principle: z.string().describe("The creative principle now driving the design, 3–6 words"),
+  change: z.string().describe("Plain English: the single most important design change in this step, 15–20 words"),
+  transformation: z.object({
+    retained: z.array(z.string()).max(3).describe("Features kept from the previous version"),
+    transformed: z.array(z.string()).max(3).describe("Features that changed"),
+    introduced: z.array(z.string()).max(3).describe("New principles or features introduced"),
+    visibleDifferences: z.array(z.string()).min(1).max(3).describe("What a viewer should SEE differently in the new sketch, max 10 words each"),
+  }),
+  materialChange: z.boolean().describe("True if the architecture changed enough that the sketch should be redrawn"),
+  visual: visualBriefSchema,
+  diagram: diagramSchema.describe("Internal fallback schematic family only"),
   board: boardSchema.describe("Evolve the board with the design: keep what still applies, change what this step changed"),
   dna: z.array(z.string()).min(3).max(6).describe("Design DNA traits, max 3 words each"),
   micro: z.string().describe("THE HOME (micro, individual experience), max 12 words"),
@@ -250,8 +277,22 @@ export type JourneyEvent = {
   aiCall?: boolean;
 };
 
+/** A bespoke concept sketch (Live) or a captured demo sketch, stored per concept/version. */
+export type SketchRecord = {
+  status: "ready" | "failed";
+  asset?: { key: string; contentType: string; bytes: number; createdAt: string; width?: number; height?: number };
+  source: "sheet" | "single" | "edit" | "inherited" | "demo";
+  error?: string;
+  mock: boolean;
+  at: string;
+};
+
 export type V2State = {
   version: 2;
+  /** Sketches by concept id or development id; viewing/restoring never regenerates. */
+  sketches?: Record<string, SketchRecord>;
+  /** Targets currently being drawn (duplicate protection). */
+  sketchPending?: Record<string, string>;
   mode: "demo" | "live"; // fixed at creation; never switches or falls back
   round: RoundKey;
   spark: SparkResult | null;

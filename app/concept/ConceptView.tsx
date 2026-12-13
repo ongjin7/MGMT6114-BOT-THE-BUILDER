@@ -194,6 +194,8 @@ export function ConceptView() {
             </div>
           </section>
 
+          {project.projectMode === "live" && project.aiMode === "live" && <CaptureJourney projectId={project.id} />}
+
           {justSaved && (
             <div role="status" className="mx-auto max-w-[1500px] animate-rise px-5 sm:px-8">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ok/10 px-5 py-3 text-ok">
@@ -780,3 +782,46 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
   );
 }
 
+
+/** Owner-only: copy this finished Live build into a Demo journey slot (no AI call). */
+function CaptureJourney({ projectId }: { projectId: string }) {
+  const [journeys, setJourneys] = useState<{ slot: "A" | "B" | "C"; ingredients: string[]; concept: string | null }[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    api.demoJourneys().then((r) => setJourneys(r.journeys)).catch(() => setJourneys([]));
+  }, []);
+  const capture = async (slot: "A" | "B" | "C") => {
+    const existing = journeys?.find((j) => j.slot === slot);
+    if (existing && !window.confirm(`Replace demo journey ${slot} (${existing.ingredients.join(" + ")})?`)) return;
+    setBusy(slot);
+    setMsg(null);
+    try {
+      const r = await api.captureJourney(projectId, slot);
+      setMsg(`Saved as demo journey ${slot} (${r.images} images copied). Demo Mode now replays it at no cost.`);
+      const l = await api.demoJourneys();
+      setJourneys(l.journeys);
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Could not capture this journey.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="mx-auto max-w-[1500px] px-5 pb-4 sm:px-8">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-3 text-sm ring-1 ring-ink/10">
+        <span className="eyebrow text-cobalt">Owner</span>
+        <span className="text-ink-2">Save this build as a Demo journey:</span>
+        {(["A", "B", "C"] as const).map((slot) => {
+          const j = journeys?.find((x) => x.slot === slot);
+          return (
+            <button key={slot} disabled={!!busy} onClick={() => capture(slot)} title={j ? `Currently: ${j.ingredients.join(" + ")} → ${j.concept ?? ""}` : "Empty slot"} className="rounded-full px-3 py-1 font-mono text-xs uppercase tracking-wider ring-1 ring-ink/15 transition hover:bg-ink hover:text-paper disabled:opacity-50">
+              {busy === slot ? "Saving…" : `${slot}${j ? " · replace" : ""}`}
+            </button>
+          );
+        })}
+        {msg && <span role="status" className="w-full text-xs text-ink-2">{msg}</span>}
+      </div>
+    </div>
+  );
+}

@@ -24,12 +24,17 @@ const send = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+const VIS = (i) => ({ format: ["axonometric", "section", "relationship-diagram"][i % 3], centralIdea: `FAKE-VISUAL-${i}`, mustShow: ["fake element a", "fake element b"], relationships: ["fake relationship"], highlight: "fake highlight", avoid: ["fake misreading"] });
 const ING = (n) => ({ name: `Fake Source ${n}`, principle: `Fake transferable principle number ${n}`, icon: "spark", distance: n % 3 === 0 ? "far" : n % 2 ? "near" : "middle" });
 const DEV = (extra = "") => ({
   botLine: "[FAKE-API] developed",
   name: `Fake Living Opera${extra}`,
   proposition: "[FAKE-API] proposition",
+  principle: "Fake principle",
   change: "[FAKE-API] what changed",
+  transformation: { retained: ["fake kept"], transformed: ["fake changed"], introduced: ["fake new"], visibleDifferences: ["FAKE-VISIBLE-DIFF"] },
+  materialChange: !extra,
+  visual: VIS(9),
   diagram: { form: "stacked-stages", accent: "stepped-terraces", mods: extra ? ["refined"] : [] },
   board: { materials: ["travertine", "planting"], experience: "performance", environment: extra ? "shade" : "night-glow" },
   dna: ["Fake trait A", "Fake trait B", "Fake trait C"],
@@ -100,7 +105,7 @@ async function responses(req, res, raw) {
   else if (format === "concepts")
     obj = {
       botLine: "[FAKE-API] concepts",
-      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy", diagram: { form: ["stepped-terraces", "stacked-stages", "branching-arms"][i], accent: i === 1 ? "stepped-terraces" : null, mods: [] }, board: { materials: [["terracotta", "planting"], ["travertine", "timber", "planting"], ["glass", "metal-mesh"]][i], experience: ["harvest", "performance", "viewing"][i], environment: ["sun-path", "night-glow", "breeze"][i] } })),
+      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", principle: `Fake principle ${i + 1}`, visual: VIS(i), tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy", diagram: { form: ["stepped-terraces", "stacked-stages", "branching-arms"][i], accent: i === 1 ? "stepped-terraces" : null, mods: [] }, board: { materials: [["terracotta", "planting"], ["travertine", "timber", "planting"], ["glass", "metal-mesh"]][i], experience: ["harvest", "performance", "viewing"][i], environment: ["sun-path", "night-glow", "breeze"][i] } })),
     };
   else if (format === "develop") obj = DEV();
   else if (format === "evaluate") {
@@ -117,11 +122,20 @@ async function responses(req, res, raw) {
   send(res, 200, { id: "resp_fake", object: "response", created_at: Math.floor(Date.now() / 1000), status: "completed", model: body.model, output, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
 }
 
+let sharpMod = null;
+async function fakePng(size) {
+  const [w, h] = String(size || "1024x1024").split("x").map(Number);
+  sharpMod ??= (await import("sharp")).default;
+  const third = Math.floor(w / 3);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fbfaf6"/><rect x="0" width="${third}" height="${h}" fill="#c9d3f7"/><rect x="${third}" width="${third}" height="${h}" fill="#f6d1c6"/><rect x="${third * 2}" width="${w - third * 2}" height="${h}" fill="#d6e6cc"/></svg>`;
+  return (await sharpMod(Buffer.from(svg)).png().toBuffer()).toString("base64");
+}
+
 async function images(req, res, raw, kind) {
   let entry = { path: `/v1/images/${kind}`, authorized: req.headers.authorization === "Bearer sk-fake-local-test" };
   if (kind === "generations") {
     const body = JSON.parse(raw.toString());
-    entry = { ...entry, model: body.model, size: body.size, promptHasSpec: String(body.prompt).includes("FAKE-SPEC") };
+    entry = { ...entry, model: body.model, size: body.size, quality: body.quality, promptHasSpec: String(body.prompt).includes("FAKE-SPEC"), promptHasVisual: String(body.prompt).includes("FAKE-VISUAL"), threePanels: String(body.prompt).includes("THREE equal-width vertical panels") };
   } else {
     const text = raw.toString("latin1");
     entry = {
@@ -129,11 +143,13 @@ async function images(req, res, raw, kind) {
       imageParts: (text.match(/name="image(\[\])?"/g) || []).length,
       promptHasSpec: text.includes("FAKE-SPEC"),
       promptPreservesDay: text.includes("daytime render and is the edit reference"),
+      promptHasVisibleDiff: text.includes("FAKE-VISIBLE-DIFF"),
+      size: (text.match(/name="size"\r?\n\r?\n([0-9x]+)/) || [])[1],
     };
   }
   log.push(entry);
   if (fail === "images") return send(res, 500, { error: { message: "fake image failure", type: "server_error" } });
-  send(res, 200, { created: Math.floor(Date.now() / 1000), data: [{ b64_json: PNG }] });
+  send(res, 200, { created: Math.floor(Date.now() / 1000), data: [{ b64_json: entry.size ? await fakePng(entry.size) : PNG }] });
 }
 
 http

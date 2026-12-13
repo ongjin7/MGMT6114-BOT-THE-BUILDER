@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
 import { Moodboard, Specimen, type BoardSubject } from "@/components/v3/Moodboard";
+import { SketchFrame, sketchUrl } from "@/components/v3/SketchFrame";
 import { EnvironmentArt, ExperienceArt, MATERIAL_BASE, MaterialSwatch, PrincipleArt, ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
 import { boardDiff, boardOf } from "@/lib/v2/board";
@@ -16,10 +17,33 @@ import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type V2State } from "@/lib/v2/types";
+import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
+
+/** Sketch state for the whole studio: records come from the server, pending is local + server lock. */
+type SketchCtx = {
+  rec: (id: string) => SketchRecord | undefined;
+  pending: (id: string) => boolean;
+  retry: (target: "set" | "concept" | "dev", sid: string, ids: string[], redraw?: boolean) => void;
+  live: boolean;
+  scale: { micro: string; meso: string; macro: string };
+};
+const SkContext = createContext<SketchCtx | null>(null);
+const useSk = () => useContext(SkContext)!;
+
+/** User-facing names for micro / meso / macro, adapted to the building type. */
+function scaleNames(buildingType: string) {
+  const t = buildingType.toLowerCase();
+  if (/school|campus|educat|classroom|universit|college/.test(t)) return { micro: "The Classroom", meso: "Shared Learning Spaces", macro: "The Campus" };
+  if (/library/.test(t)) return { micro: "The Study Space", meso: "The Shared Spaces", macro: "The Library" };
+  if (/office|workplace/.test(t)) return { micro: "The Workspace", meso: "The Shared Spaces", macro: "The Building" };
+  if (/hotel|resort/.test(t)) return { micro: "The Room", meso: "The Shared Spaces", macro: "The Hotel" };
+  if (/clinic|hospital|health/.test(t)) return { micro: "The Care Room", meso: "The Shared Spaces", macro: "The Building" };
+  if (/museum|gallery/.test(t)) return { micro: "The Encounter", meso: "The Galleries", macro: "The Building" };
+  return { micro: "The Home", meso: "The Shared Spaces", macro: "The Building" };
+}
 const SHORT: Record<PowerUpKey, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
 
 export function StudioView() {
@@ -98,6 +122,58 @@ export function StudioView() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [project?.unsavedChanges]);
 
+  // Sketches: drawn after the architect blends (3 concepts) or remixes (new version).
+  const projectId = project?.id;
+  const sketchBusy = useRef(new Set<string>());
+  const sketchTried = useRef(new Set<string>());
+  const [sketchPend, setSketchPend] = useState<Record<string, true>>({});
+  const drawSketch = useCallback(
+    async (target: "set" | "concept" | "dev", sid: string, ids: string[], redraw = false) => {
+      if (!projectId) return;
+      const k = `${target}:${sid}:${redraw}`;
+      if (sketchBusy.current.has(k)) return;
+      sketchBusy.current.add(k);
+      setSketchPend((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, true as const])) }));
+      try {
+        const r = await api.sketch(projectId, target, sid, redraw);
+        setProject((p) => newest(p, r.project));
+      } catch (e) {
+        await load();
+        if (redraw) setError({ message: e instanceof ApiError ? e.message : "The sketch could not be drawn." });
+      } finally {
+        sketchBusy.current.delete(k);
+        setSketchPend((p) => {
+          const n = { ...p };
+          for (const i of ids) delete n[i];
+          return n;
+        });
+      }
+    },
+    [projectId, load],
+  );
+  const pv2 = project?.data.v2;
+  const canSketch = !!project && (project.projectMode !== "live" || project.aiMode === "live");
+  useEffect(() => {
+    if (!pv2 || !canSketch || pending) return;
+    const set = activeSet(pv2);
+    if (set && !sketchTried.current.has(set.id) && set.concepts.some((c) => !pv2.sketches?.[c.id] && !pv2.sketchPending?.[c.id])) {
+      sketchTried.current.add(set.id);
+      void drawSketch("set", set.id, set.concepts.map((c) => c.id));
+    }
+    const d = activeDev(pv2);
+    if (d && !sketchTried.current.has(d.id) && !pv2.sketches?.[d.id] && !pv2.sketchPending?.[d.id]) {
+      sketchTried.current.add(d.id);
+      void drawSketch("dev", d.id, [d.id]);
+    }
+  }, [pv2, canSketch, pending, drawSketch]);
+  const sk: SketchCtx = {
+    rec: (sid) => pv2?.sketches?.[sid],
+    pending: (sid) => !!sketchPend[sid] || !!pv2?.sketchPending?.[sid],
+    retry: (target, sid, ids, redraw = true) => void drawSketch(target, sid, ids, redraw),
+    live: project?.projectMode === "live",
+    scale: scaleNames(project?.data.brief.buildingType ?? ""),
+  };
+
   const guardNav = (href: string) =>
     !project?.unsavedChanges || href.startsWith("/studio") || href.startsWith("/concept") || window.confirm("This build isn't saved to My Studio yet. Leave anyway?");
 
@@ -117,6 +193,7 @@ export function StudioView() {
 
   return (
     <AppShell projectId={id} wide onNavigate={guardNav}>
+      <SkContext.Provider value={sk}>
       <div className="min-h-[calc(100vh-4rem)] bg-paper">
         <div className="mx-auto max-w-[1440px] px-5 pb-28 pt-6 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -167,7 +244,7 @@ export function StudioView() {
               onBack={() => setView("remix")}
               onConfirm={async () => {
                 say("confirm");
-                setPending({ label: "Hard hats on", moment: "confirm", body: {} });
+                setPending({ label: "Bringing it to life", moment: "confirm", body: {} });
                 try {
                   const { project: p } = await api.confirm(project.id, project.revision, dev.id);
                   router.push(`/concept?id=${p.id}&reveal=1`);
@@ -185,6 +262,7 @@ export function StudioView() {
 
         </div>
       </div>
+      </SkContext.Provider>
     </AppShell>
   );
 }
@@ -573,10 +651,10 @@ function Workbench({
   const [why, setWhy] = useState<string | null>(null);
   const sayFor: Record<PowerUpKey, BotMoment> = { fuse: "powerFuse", borrow: "powerBorrow", wild: "powerWild", break: "powerBreak", twist: "powerTwist" };
 
-  type Obj = { key: string; name: string; subject?: BoardSubject };
+  type Obj = { key: string; name: string; subject?: BoardSubject; sketchId?: string };
   const objects: Obj[] = [
-    ...(base ? [{ key: base.id, name: base.name, subject: { name: base.name, diagram: base.diagram, board: base.board, tags: devTags(v2, base) } }] : []),
-    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, subject: c })),
+    ...(base ? [{ key: base.id, name: base.name, subject: { name: base.name, diagram: base.diagram, board: base.board, tags: devTags(v2, base) }, sketchId: base.id }] : []),
+    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, subject: c, sketchId: c.id })),
     ...(ownDir.trim() ? [{ key: "own", name: "Your direction" }] : []),
   ];
   const canFuse = objects.length >= 2;
@@ -589,6 +667,7 @@ function Workbench({
     if (!on) onSay(sayFor[k]);
   };
   const anyPicked = picked.length > 0;
+  const sk = useSk();
 
   return (
     <div className="mt-10">
@@ -612,17 +691,35 @@ function Workbench({
                       on ? "-translate-y-1.5 shadow-[0_30px_60px_-30px_rgba(23,37,143,.75)] ring-2 ring-cobalt" : "shadow-[0_14px_40px_-30px_rgba(28,29,36,.6)] ring-1 ring-ink/[0.06] hover:-translate-y-1 hover:shadow-[0_26px_50px_-30px_rgba(23,37,143,.6)]"
                     }`}
                   >
-                    <Moodboard subject={c} ingredients={set.ingredients} variant={VARIANT[c.logic]} className="transition duration-500 group-hover:scale-[1.01]" />
+                    <SketchFrame
+                      record={sk.rec(c.id)}
+                      pending={sk.pending(c.id)}
+                      alt={`Concept sketch: ${c.name}`}
+                      className="aspect-[4/5] transition duration-500 group-hover:scale-[1.01]"
+                      fallback={<Moodboard subject={c} ingredients={set.ingredients} variant={VARIANT[c.logic]} />}
+                    />
                     <div className="px-1.5 pb-1 pt-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
+                      <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
+                      <h3 className="mt-1 font-display text-[1.75rem] font-bold uppercase leading-[0.95] tracking-tight">{c.name}</h3>
+                      {/* inspiration → principle → application */}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="From inspiration to principle">
                         <IngredientDots tags={c.tags} ingredients={set.ingredients} />
+                        {c.principle && (
+                          <>
+                            <span aria-hidden className="text-ink-3">→</span>
+                            <span className="rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{c.principle}</span>
+                          </>
+                        )}
                       </div>
-                      <h3 className="mt-1.5 font-display text-[1.75rem] font-bold uppercase leading-[0.95] tracking-tight">{c.name}</h3>
-                      <p className="mt-1.5 text-[0.98rem] leading-snug text-ink-2">{c.idea}</p>
+                      <p className="mt-2 text-[0.95rem] leading-snug text-ink-2">{c.idea}</p>
                     </div>
                     <span className={`absolute right-4 top-4 z-30 flex h-8 w-8 items-center justify-center rounded-full text-sm shadow-md transition ${on ? "scale-100 bg-cobalt text-white" : "scale-75 bg-white/90 text-ink-3 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}>{on ? "✓" : "+"}</span>
                   </button>
+                  {sk.rec(c.id)?.status === "failed" && sk.live && (
+                    <button onClick={() => sk.retry("concept", c.id, [c.id])} className="mt-2 self-start px-3 font-mono text-[0.66rem] uppercase tracking-wider text-route hover:text-ink">
+                      ↻ Retry this sketch
+                    </button>
+                  )}
                   <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-3 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
                     {why === c.id ? "− Hide reasoning" : "+ How it works"}
                   </button>
@@ -676,7 +773,14 @@ function Workbench({
                     <div className={`relative flex flex-col items-center ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
                       {o.subject ? (
                         <div className="relative">
-                          <Specimen subject={o.subject} ingredients={set.ingredients} className={n > 2 ? "h-28 w-28" : "h-36 w-36"} />
+                          {o.sketchId && sk.rec(o.sketchId)?.asset ? (
+                            <div className={`overflow-hidden rounded-full bg-white shadow-[0_12px_28px_-16px_rgba(23,37,143,.7)] ring-4 ring-white ${n > 2 ? "h-28 w-28" : "h-36 w-36"}`}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={sketchUrl(sk.rec(o.sketchId)!.asset!.key)} alt="" className="h-full w-full scale-[1.35] object-cover" />
+                            </div>
+                          ) : (
+                            <Specimen subject={o.subject} ingredients={set.ingredients} className={n > 2 ? "h-28 w-28" : "h-36 w-36"} />
+                          )}
                           {i === 0 && powers.includes("break") && (
                             <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 animate-pop" aria-hidden>
                               <path d="M52 2 L44 30 L58 46 L40 70 L50 98" fill="none" stroke="#e2402a" strokeWidth="3.5" strokeLinejoin="round" />
@@ -816,6 +920,9 @@ function Reveal({
   const hero = set.ingredients.find((i) => tags[0] && i.name.toLowerCase() === tags[0].toLowerCase());
   const dom = hero && hero.origin !== "human" ? DOMAIN[DOMAIN_OF[hero.icon] ?? "mechanism"] : DOMAIN.city;
   const single = !parent && sources.length === 1 ? (sources[0] as ConceptOption) : null;
+  const sourceIds = parent ? [parent.id] : (sources as ConceptOption[]).map((c) => c.id);
+  const sk = useSk();
+  const look = dev.transformation?.visibleDifferences ?? [];
 
   return (
     <div className="mt-10">
@@ -843,9 +950,9 @@ function Reveal({
         <div>
           <div className={`grid gap-3 ${sources.length > 1 ? "grid-cols-2" : ""}`}>
             {sources.length ? (
-              sources.map((s) => (
-                <div key={s.name} className="rounded-[18px] bg-white p-2 opacity-80 grayscale-[55%] ring-1 ring-ink/5">
-                  <Moodboard subject={s} ingredients={set.ingredients} compact />
+              sources.map((s, i) => (
+                <div key={s.name} className="rounded-[18px] bg-white p-2 ring-1 ring-ink/5">
+                  <SketchFrame record={sk.rec(sourceIds[i])} pending={sk.pending(sourceIds[i])} dim alt={`Before: ${s.name}`} className="aspect-square" fallback={<Moodboard subject={s} ingredients={set.ingredients} compact />} />
                 </div>
               ))
             ) : (
@@ -868,7 +975,14 @@ function Reveal({
           <svg viewBox="0 0 60 24" className="h-6 w-14" aria-hidden><path d="M2 12 C 20 2, 40 22, 56 12" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M48 6l8 6-8 6" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
         <div>
-          <div className="max-w-[600px] rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-1 ring-ink/5">
+          <div className="max-w-[520px] rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-1 ring-ink/5">
+            <SketchFrame
+              record={sk.rec(dev.id)}
+              pending={sk.pending(dev.id)}
+              alt={`After: ${dev.name}`}
+              className="aspect-square animate-pop"
+              onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
+              fallback={
             <Moodboard
               subject={after}
               ingredients={set.ingredients}
@@ -876,11 +990,19 @@ function Reveal({
               highlight={{ ...diff, principle: principleChanged, ingredients: newIngredients }}
               borrowed={dev.inputs.powerUps.includes("borrow") ? dev.inputs.borrowDomain || undefined : undefined}
               twist={dev.inputs.powerUps.includes("twist") ? dev.inputs.twist || undefined : undefined}
-              className="animate-pop"
+            />
+              }
             />
           </div>
           <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
-          <p className="mt-1 text-ink-2">{dev.proposition}</p>
+          {dev.principle && <span className="mt-2 inline-block rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{dev.principle}</span>}
+          <p className="mt-1.5 text-ink-2">{dev.proposition}</p>
+          {look.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="What to look for in the new sketch">
+              <span className="eyebrow mr-1 text-route">Look for</span>
+              {look.map((l) => <span key={l} className="rounded-full bg-signal-50 px-2.5 py-0.5 text-[0.8rem] ring-1 ring-signal">{l}</span>)}
+            </div>
+          )}
         </div>
       </section>
 
@@ -897,7 +1019,7 @@ function Reveal({
         </div>
         <div className="mt-6 grid gap-6 md:grid-cols-3">
           <ScaleItem
-            label="The Home"
+            label={sk.scale.micro}
             sub="Micro · individual experience"
             text={scale.micro}
             edited={!!dev.scaleEdits.micro}
@@ -910,7 +1032,7 @@ function Reveal({
             }
           />
           <ScaleItem
-            label="The Shared Spaces"
+            label={sk.scale.meso}
             sub="Meso · shared spaces and relationships"
             text={scale.meso}
             edited={!!dev.scaleEdits.meso}
@@ -929,18 +1051,22 @@ function Reveal({
             }
           />
           <ScaleItem
-            label="The Building"
+            label={sk.scale.macro}
             sub="Macro · whole building and urban context"
             text={scale.macro}
             edited={!!dev.scaleEdits.macro}
             onEdit={(v) => onEditScale(dev.id, "macro", v)}
             art={
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#fbfaf6] ring-1 ring-ink/5">
-                <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-[6%] h-[70%] w-[88%]" />
-                <div aria-hidden className="absolute inset-x-3 bottom-3 flex h-2.5 overflow-hidden rounded-full">
-                  {[dom.deep, dom.accent, ...b.materials.map((m) => MATERIAL_BASE[m])].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
+              sk.rec(dev.id)?.asset ? (
+                <SketchFrame record={sk.rec(dev.id)} pending={false} alt={`${sk.scale.macro}: ${dev.name}`} className="aspect-[4/3] ring-1 ring-ink/5" fit="contain" />
+              ) : (
+                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#fbfaf6] ring-1 ring-ink/5">
+                  <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-[6%] h-[70%] w-[88%]" />
+                  <div aria-hidden className="absolute inset-x-3 bottom-3 flex h-2.5 overflow-hidden rounded-full">
+                    {[dom.deep, dom.accent, ...b.materials.map((m) => MATERIAL_BASE[m])].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
+                  </div>
                 </div>
-              </div>
+              )
             }
           />
         </div>
@@ -1017,6 +1143,7 @@ function Build({
   onConfirm: () => void;
 }) {
   const ev = evalFor(v2, dev.id);
+  const sk = useSk();
   const [choice, setChoice] = useState<string | null>(null);
   const [own, setOwn] = useState<string | null>(null);
   const chain = useMemo(() => lineage(v2, dev.id), [v2, dev.id]);
@@ -1026,7 +1153,7 @@ function Build({
   if (!ev) {
     return (
       <div className="mt-12 text-center">
-        <div className="mx-auto max-w-md"><Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} compact /></div>
+        <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" fallback={<Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} compact />} /></div>
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
         <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
@@ -1040,7 +1167,20 @@ function Build({
       <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
         {/* the drawing board */}
         <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
-          <Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} />
+          <SketchFrame
+            record={sk.rec(dev.id)}
+            pending={sk.pending(dev.id)}
+            alt={dev.name}
+            className="aspect-[4/3]"
+            fit="contain"
+            onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
+            fallback={<Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} />}
+          />
+          {sk.live && dev.refinedFrom && sk.rec(dev.id)?.source === "inherited" && (
+            <button onClick={() => sk.retry("dev", dev.id, [dev.id])} className="mt-2 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt">
+              ↻ Redraw the sketch for this refinement (1 image)
+            </button>
+          )}
           <h2 className="mt-4 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="editorial mt-2 text-xl text-ink-2">{dev.proposition}</p>
           {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="eyebrow mr-2">What changed</span>{dev.change}</p>}
@@ -1093,7 +1233,7 @@ function Build({
 
           <div className="mt-auto border-t border-ink/10 pt-8">
             <p className="text-sm text-ink-2">Happy with it? Approving this version draws the concept sheet.</p>
-            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Hard hats on — let&apos;s build</PrimaryCta>
+            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
             {live && <p className="mt-2 text-xs text-ink-3">Generates 1 image (uses API credit). Other views only on request.</p>}
             <button onClick={onBack} className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Back to Remix</button>
           </div>

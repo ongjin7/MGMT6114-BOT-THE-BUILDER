@@ -81,3 +81,25 @@ To view an earlier prototype, check out its tag, or open the Vercel preview depl
 - Whether the schematic diagrams read as intended and don't mislead.
 - Perceived playfulness versus professionalism.
 - Live AI quality of the diagram choices and concise copy.
+
+
+## V3.1–V3.3 — Programmatic visuals (checkpoints `v3.2-sketch-remix`, `v3.3-moodboard-remix`)
+
+**Earlier approach.** To keep REMIX free of image costs we drew concepts ourselves: first hand-drawn SVG sketches generated from nine massing "forms" (V3.1/3.2), then composed creative-direction moodboards from an in-house asset library — materials, spatial-principle plates, experience and environment vignettes (V3.3).
+
+**Observed limitations (from the owner's review, not formal testing).**
+- The drawings looked rudimentary and geometric, and different concepts often looked alike.
+- They did not explain *how* an inspiration changed the architecture.
+- A predefined set of forms risked steering the AI and the architect towards library shapes (premature fixation) — a poor fit for a creativity platform.
+
+## V4 — Bespoke concept sketches (this version)
+
+**Revised approach.**
+- **Live AI:** every concept carries a *visual brief* chosen by the model (drawing type, what must be obvious, what must be visible, relationships, the one highlighted feature, what would misrepresent it). The platform turns it into an architecture-specific prompt. The three directions are drawn as ONE three-panel exploration sheet and cropped per concept; each remix is an *edit* of the previous sketch(es), told what to keep, transform, introduce and what must visibly differ.
+- **Demo:** two or three complete Live journeys are captured by the owner and replayed word for word, sketch for sketch, at zero cost; anything else is refused honestly.
+- **Asset library:** kept only for supporting visuals (ingredients, Blender, tools, materials, BOT, scale-up vignettes, fallback boards). It no longer defines or limits concepts; the model is told so explicitly.
+- Concept cards show INSPIRATION → PRINCIPLE → APPLICATION (ingredient icons → principle chip → proposition); the reveal adds "Look for" chips naming the visible differences.
+
+**Intended improvement:** make architectural creativity visible and understandable without constraining the AI's or the architect's ideas.
+
+**Not yet tested:** real image quality, whether three-panel sheets split cleanly, five-second comprehension of boards and before/after, and real costs. No usability results are claimed.

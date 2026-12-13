@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { providerFor } from "@/lib/server/ai";
+import { resolveProvider } from "@/lib/server/ai";
 import { aiModeFor } from "@/lib/server/env";
 import { composeImagePrompt } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
@@ -70,6 +70,13 @@ export const POST = handle(async (req: Request) => {
       if (!bytes) throw new HttpError(500, "The day render could not be read.");
       references.push({ label: "day render", bytes, contentType: day!.contentType });
     } else {
+      // The approved REMIX sketch keeps the final visuals true to the design the architect chose.
+      const devId = rec.data.v2?.activeDevelopmentId;
+      const sk = devId ? rec.data.v2?.sketches?.[devId]?.asset : undefined;
+      if (sk && mode === "live") {
+        const bytes = await stores().assets.getBytes(sk.key);
+        if (bytes) references.push({ label: "approved concept sketch", bytes, contentType: sk.contentType });
+      }
       for (const k of ["site_plan", "location_map"] as const) {
         const a = rec.data.uploads[k];
         if (!a) continue;
@@ -82,7 +89,7 @@ export const POST = handle(async (req: Request) => {
       ? { ...concept.pkg, designSpecification: `${concept.pkg.designSpecification} Scale-up — micro: ${scale.micro} Meso: ${scale.meso} Macro: ${scale.macro}` }
       : concept.pkg;
     const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label));
-    const provider = providerFor(mode);
+    const provider = await resolveProvider(mode);
     const out = await provider.image({
       kind: body.kind,
       prompt,

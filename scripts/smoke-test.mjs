@@ -100,6 +100,21 @@ ok(set.ingredients.find((i) => i.name === "Totally Real Suggestion").origin === 
 r = await studio({ action: "concepts", ingredients: [...ingredients].reverse() });
 p = r.json.project;
 ok(r.json.cached && calls() === 2, "same ingredients (any order) reuse concepts (no call)");
+ok(set.concepts.every((c) => c.principle && c.visual?.centralIdea && c.visual.mustShow.length >= 2), "each concept carries its creative principle and a visual brief");
+const sketch = (target, id, redraw = false) => call("/api/sketch", { method: "POST", body: { projectId: p.id, target, id, redraw } });
+r = await sketch("set", set.id);
+p = r.json.project;
+if (EXPECT === "live") {
+  ok(r.status === 200 && set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "ready" && p.data.v2.sketches[c.id].source === "sheet"), "live: one exploration sheet cropped into three concept sketches");
+  ok(new Set(set.concepts.map((c) => p.data.v2.sketches[c.id].asset.key)).size === 3, "three separate panel images stored against their concept IDs");
+  const img = await call(`/api/assets/${p.id}/${encodeURIComponent(p.data.v2.sketches[set.concepts[0].id].asset.key.split("/")[2])}`, { raw: true });
+  ok(img.status === 200, "a panel sketch is served through the authorised asset route");
+} else {
+  ok(r.status === 200 && set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "failed" && /Demo preview/.test(p.data.v2.sketches[c.id].error)), "demo without captured journeys: honest 'demo preview', no image");
+}
+r = await sketch("set", set.id);
+p = r.json.project;
+ok(r.json.cached === true, "sketches are cached: asking again draws nothing (failed ones only on explicit retry)");
 ok((await studio({ action: "develop", conceptIds: [set.concepts[0].id], powerUps: ["fuse"] })).status === 400, "Fuse it with one concept is refused before any call");
 r = await studio({ action: "develop", conceptIds: [set.concepts[0].id, set.concepts[1].id], powerUps: ["fuse", "break"], twist: "float it on water" });
 p = r.json.project;
@@ -107,6 +122,10 @@ const d1 = p.data.v2.developments.at(-1);
 ok(r.status === 200 && d1.micro && d1.meso && d1.macro, "remix + micro/meso/macro scale-up in one step");
 ok(d1.inputs.powerUps.includes("twist"), "MY TWIST recorded as a power-up");
 ok(calls() === 3, "AI call 3: develop");
+ok(d1.transformation?.visibleDifferences?.length >= 1 && typeof d1.materialChange === "boolean", "a remix records retained / transformed / introduced and what to look for");
+r = await sketch("dev", d1.id);
+p = r.json.project;
+if (EXPECT === "live") ok(p.data.v2.sketches[d1.id]?.status === "ready" && p.data.v2.sketches[d1.id].source === "edit", "live: transformation sketch edited from the previous sketches");
 r = await studio({ action: "edit_scale", developmentId: d1.id, macro: "A hillside of stages" });
 p = r.json.project;
 ok(calls() === 3 && p.data.v2.developments.at(-1).scaleEdits.macro === "A hillside of stages", "editing the scale-up needs no AI call");
@@ -130,6 +149,11 @@ p = r.json.project;
 const d2 = p.data.v2.developments.at(-1);
 ok(r.status === 200 && d2.refinedFrom?.developmentId === d1.id, "refinement creates a new version (extra call on request)");
 ok(calls() === 5, "refine = 1 extra call");
+if (EXPECT === "live") {
+  r = await sketch("dev", d2.id);
+  p = r.json.project;
+  ok(p.data.v2.sketches[d2.id]?.source === "inherited", "a refinement without architectural change reuses the sketch (no image call)");
+}
 ok(p.data.v2.evaluations.at(-1).novelty.reusedFrom === d1.id, "novelty research reused, not repeated");
 r = await studio({ action: "restore", round: "build", developmentId: d1.id });
 p = r.json.project;
@@ -212,11 +236,14 @@ if (FAKE) {
     ok(resp.every((x) => x.messages === 2), "no growing chat history — each call sends one task + one structured state");
     ok(resp[0].hasInputImage && resp.slice(1).every((x) => !x.hasInputImage), "site image sent once (spark), not on every call");
     ok(resp.find((x) => x.schema === "evaluate").tools.includes("web_search") && resp.filter((x) => x.schema !== "evaluate").every((x) => !x.tools.length), "web search only for the BUILD review");
-    const light = resp.filter((x) => ["spark", "concepts"].includes(x.schema)).map((x) => x.model);
-    const main = resp.filter((x) => ["develop", "evaluate", "refine"].includes(x.schema)).map((x) => x.model);
-    ok(light.every((m) => m === light[0]) && main.every((m) => m === main[0]) && light[0] !== main[0], `cost-efficient model for spark/concepts (${light[0]}), main model for develop/evaluate (${main[0]})`);
+    const light = resp.filter((x) => ["spark"].includes(x.schema)).map((x) => x.model);
+    const main = resp.filter((x) => ["concepts", "develop", "evaluate", "refine"].includes(x.schema)).map((x) => x.model);
+    ok(light.every((m) => m === light[0]) && main.every((m) => m === main[0]) && light[0] !== main[0], `Recommended tier: ${light[0]} for spark, ${main[0]} for concepts/develop/evaluate/refine`);
     const images = log.filter((x) => x.path.startsWith("/v1/images"));
-    ok(images.length === 3, "3 images in total, all requested (sheet auto after confirmation; day + night on demand)");
+    ok(images.length === 5, `5 images in total (${images.map((x) => x.path.split("/").at(-1)).join(", ")}): 1 exploration sheet, 1 transformation, concept sheet, day, night`);
+    const sheet = images.find((x) => x.threePanels);
+    ok(!!sheet && sheet.size === "1536x1024" && sheet.promptHasVisual, "exploration sheet: one 1536x1024 three-panel request built from the concepts' visual briefs");
+    ok(images.some((x) => x.promptHasVisibleDiff && x.imageParts >= 1), "transformation: an edit of the previous sketches that names what must visibly change");
     ok(images.some((x) => x.promptPreservesDay), "night sent as an edit of the day render");
   }
 }

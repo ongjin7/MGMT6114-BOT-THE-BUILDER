@@ -119,6 +119,7 @@ export function referencedKeys(data: ProjectData): Set<string> {
   for (const a of Object.values(data.uploads)) if (a) keys.add(a.key);
   for (const a of Object.values(data.images)) if (a) keys.add(a.key);
   for (const arc of data.archive) for (const a of Object.values(arc.images)) if (a) keys.add(a.key);
+  for (const sk of Object.values(data.v2?.sketches ?? {})) if (sk.asset) keys.add(sk.asset.key);
   return keys;
 }
 

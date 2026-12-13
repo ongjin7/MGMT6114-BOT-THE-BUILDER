@@ -77,6 +77,12 @@ export const api = {
   restartProject: (id: string, revision: number) => request<P>(`/api/projects/${id}`, json("PATCH", { action: "restart", revision })),
   unlockLive: (code: string) => request<{ ok: true }>("/api/auth/live", json("POST", { code })),
   lockLive: () => request<{ ok: true }>("/api/auth/live", { method: "DELETE" }),
+  /** REMIX concept sketches (Live: one image request; Demo: captured journey sketch). */
+  sketch: (projectId: string, target: "set" | "concept" | "dev", id: string, redraw = false) =>
+    request<P & { cached?: boolean }>("/api/sketch", { ...json("POST", { projectId, target, id, redraw }), timeoutMs: 300_000 }),
+  demoJourneys: () => request<{ journeys: { slot: "A" | "B" | "C"; ingredients: string[]; concept: string | null; capturedAt: string }[] }>("/api/demo-journeys"),
+  captureJourney: (projectId: string, slot: "A" | "B" | "C") =>
+    request<{ ok: true; slot: string; images: number }>("/api/demo-journeys", { ...json("POST", { projectId, slot }), timeoutMs: 120_000 }),
   image: (projectId: string, kind: string, conceptVersion: number) =>
     request<P>("/api/images", json("POST", { projectId, kind, conceptVersion })),
 };

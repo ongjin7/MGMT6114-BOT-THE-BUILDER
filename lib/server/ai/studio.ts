@@ -65,14 +65,26 @@ export type RefineTask = ConceptsTask & {
  *   live → openai-provider.ts (OpenAI API), demo → demo-provider.ts (pre-generated).
  * Routes and UI are identical; the build's fixed mode picks the provider.
  */
+export type SketchRequest = {
+  prompt: string;
+  references: ReferenceImage[];
+  size: "1536x1024" | "1024x1024";
+  quality: "low" | "medium" | "high";
+  purpose: "sheet" | "single" | "edit";
+};
+
 export interface StudioProvider {
   mode: "demo" | "live";
+  /** True when Demo Mode replays a captured Live journey (its verified sources stay verified). */
+  replay?: boolean;
   spark(t: SparkTask): Promise<SparkOut>;
   concepts(t: ConceptsTask): Promise<{ botLine: string; concepts: Omit<ConceptOption, "id">[] }>;
   develop(t: DevelopTask): Promise<DevelopmentOut>;
   evaluate(t: EvaluateTask): Promise<{ out: EvaluationOut; retrieved: { url: string; title?: string | null }[]; searched: boolean }>;
   refine(t: RefineTask): Promise<RefineOut>;
   image(req: ImageRequest): Promise<{ bytes: Uint8Array; contentType: string }>;
+  /** Bespoke REMIX concept sketch (Live). Demo serves captured journey sketches instead. */
+  sketch(req: SketchRequest): Promise<{ bytes: Uint8Array; contentType: string }>;
 }
 
 /* --------------------------------- Prompts ---------------------------------- */
@@ -101,10 +113,11 @@ Rules for every task:
 6. Do not judge feasibility too early; record open technical questions instead of discarding unconventional ideas.
 7. The creative principle must shape the whole building, not a room, façade or piece of furniture.
 8. Never invent precedents, verification or sources. No claims of engineering, regulatory or environmental validation.
-9. Show, don't tell: every concept carries a "diagram" — a schematic massing spec drawn by the platform. Choose the form that genuinely expresses the creative principle (stacked-stages, stepped-terraces, cellular-cluster, rotating-modules, branching-arms, vertical-village, perforated-volume, woven-bands, sky-bridges); use "accent" only for a real fusion; add mods for what was actually applied. It is schematic, not a drawing.
-9b. Every concept also carries a "board": references into the platform's own visual library (2–3 materials, one human experience, one environmental condition). Pick only what genuinely expresses THIS concept's principle; never pad with unrelated choices. The board evolves with the design.
+9. Make the creative thinking VISIBLE. Every concept states INSPIRATION -> PRINCIPLE -> ARCHITECTURAL APPLICATION: "principle" (3–6 words) is the transferred or blended working principle; "idea" is how it works in this building. Every concept carries a "visual" brief that the platform turns into a bespoke concept sketch: choose the drawing type that best EXPLAINS this mechanism (e.g. linked clusters -> axonometric; adaptable rooms -> cutaway; airflow -> section; modular parts -> exploded axonometric; a central system with independent modules -> relationship-diagram), say what the drawing must make obvious, what must be visible, which relationships matter, the one feature to highlight, and what would misrepresent it (e.g. a literal octopus-shaped building). You are free to propose ANY architecture; nothing in the platform's visual library limits the concept.
+9b. "diagram" and "board" are internal fallbacks (a schematic family and supporting materials/experience/environment). Pick the closest; they never restrict or replace the concept.
 10. Keep ONE consistent design: name, proposition, diagram, scale-up, DNA, emergent value, review and package must all describe the current concept version, and must reflect every ingredient, power-up and human contribution actually used — nothing from other concepts.
-11. Be brief: names max 5 words, propositions max 12, each scale sentence max 12, emergent value max 15, challenge max 25. "change" says in plain English what this step changed.
+11. Be brief: names max 5 words, principle 3–6 words, propositions 12–20 words, each scale sentence max 12, emergent value max 15, challenge max 25. "change" says in plain English what this step changed (15–20 words).
+12. Transformations: for every developed version list what was retained, transformed and introduced, and the visible differences a viewer should SEE in the new sketch; the architecture must genuinely evolve, not just be renamed.
 `;
 
 export function studioInstructions() {
@@ -156,7 +169,7 @@ export function sparkMessages(t: SparkTask): TaskMessages {
 export function conceptsMessages(t: ConceptsTask): TaskMessages {
   return {
     task:
-      "TASK: REMIX concepts (Stage 2 Creative Exploration). From the ingredients in the architect's Blender, generate exactly three genuinely different whole-building concept directions that follow different creative logics, not styles: one 'conventional' (closer to practice), one 'unconventional', one 'hybrid'. Explore both Analogical Thinking and Creative Blending across them and label each card's mechanism. Each card: 25–40 words in total. Tags = names of the ingredients used.",
+      "TASK: REMIX concepts (Stage 2 Creative Exploration). From the ingredients in the architect's Blender, generate exactly three genuinely different whole-building concept directions that follow different creative logics and different architectural organisations, not styles or façades: one 'conventional' (closer to practice), one 'unconventional', one 'hybrid'. Explore both Analogical Thinking and Creative Blending across them and label each card's mechanism. For each: the creative principle, the architectural proposition, and a visual brief whose drawing would make the three look like clearly different buildings. Tags = names of the ingredients used.",
     state: { brief: briefData(t.brief, t.site), blender: t.ingredients.map(ing) },
   };
 }
@@ -166,7 +179,7 @@ export function developMessages(t: DevelopTask): TaskMessages {
   return {
     task: `TASK: REMIX develop (Stages 3–4). Produce ONE coherent concept from the starting point below by applying these moves together — coherently, not by bolting on unrelated features:\n${pu}${
       t.ownDirection ? `\n- The architect's own direction "${t.ownDirection}" is part of the starting point; credit it.` : ""
-    }\nThen translate the central creative principle across MICRO (individual experience), MESO (spatial relationships, zones, shared environments) and MACRO (whole-building organisation, massing, identity, urban context). List only mechanisms actually applied.`,
+    }\nThen translate the central creative principle across MICRO (individual experience), MESO (spatial relationships, zones, shared environments) and MACRO (whole-building organisation, massing, identity, urban context). List only mechanisms actually applied. Fill "transformation" against the starting point (retained / transformed / introduced / visible differences) and a fresh "visual" brief for the NEW version.`,
     state: {
       brief: briefData(t.brief, t.site),
       blender: t.ingredients.map(ing),

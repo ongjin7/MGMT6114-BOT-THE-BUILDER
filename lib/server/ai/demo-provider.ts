@@ -1,3 +1,5 @@
+import { HttpError } from "../http";
+import type { VisualBrief } from "@/lib/v2/types";
 import { FORM_BOARD, type BoardRefs, type EnvironmentKey, type ExperienceKey, type MaterialKey } from "@/lib/v2/board";
 import "server-only";
 import { esc, type DiagramForm, type DiagramMod, type DiagramSpec } from "@/lib/diagrams";
@@ -104,6 +106,15 @@ const fuseBoards = (a: BoardRefs, b: BoardRefs): BoardRefs => ({
 });
 const withMaterial = (b: BoardRefs, m: MaterialKey): BoardRefs => ({ ...b, materials: uniq([m, ...b.materials]).slice(0, 3) as MaterialKey[] });
 
+const visualFor = (a: Archetype, b?: Archetype | null): VisualBrief => ({
+  format: "axonometric",
+  centralIdea: b ? `${a.essence} blended with ${b.motif}` : a.essence,
+  mustShow: [a.place, a.motif],
+  relationships: [b ? `${b.motif} woven into the ${a.place}` : `${a.motif} organise the whole building`],
+  highlight: a.motif,
+  avoid: ["a literal copy of the inspiration"],
+});
+
 /* --------------------------------- develop --------------------------------- */
 
 type State = {
@@ -140,7 +151,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
   else if (t.selected[0]) s = fromConcept(t.selected[0]);
   else {
     const f = [...formsOf(t.ingredients).keys()][0] ?? "stacked-stages";
-    s = fromConcept({ ...A(f).conventional, tags: [], logic: "conventional", mechanism: "analogy", diagram: { form: f, accent: null, mods: [] }, board: FORM_BOARD[f] });
+    s = fromConcept({ ...A(f).conventional, principle: A(f).essence, visual: visualFor(A(f)), tags: [], logic: "conventional", mechanism: "analogy", diagram: { form: f, accent: null, mods: [] }, board: FORM_BOARD[f] });
   }
   if (t.ownDirection) notes.push(`Your direction “${t.ownDirection}” is recorded — Demo Mode can't interpret free text; Live AI develops it.`);
   const p = A(s.p);
@@ -191,11 +202,21 @@ function developDemo(t: DevelopTask): DevelopmentOut {
     );
   }
   const change = changes[0] ?? (t.base ? "No changes applied." : `Developed “${s.name}” across home, spaces and building.`);
+  const before = new Set(t.base?.dna ?? []);
   return {
     botLine: changes.length ? "Look what we just changed." : "Now it shapes the whole building, not just the façade.",
     name: s.name,
     proposition: s.proposition,
+    principle: s.q ? `${p.essence} + ${A(s.q).motif}` : p.essence,
     change,
+    transformation: {
+      retained: s.dna.filter((d) => before.has(d)).slice(0, 3),
+      transformed: changes.slice(0, 3),
+      introduced: s.dna.filter((d) => !before.has(d)).slice(0, 3),
+      visibleDifferences: (changes.length ? changes : [change]).map((c) => c.split(/[.;—]/)[0].split(" ").slice(0, 10).join(" ")).slice(0, 3),
+    },
+    materialChange: changes.length > 0,
+    visual: visualFor(p, s.q ? A(s.q) : null),
     diagram: { form: s.p, accent: s.q, mods: Array.from(new Set(s.mods)) as DiagramMod[] },
     board: s.board,
     dna: Array.from(new Set(s.dna)).slice(-6),
@@ -303,9 +324,9 @@ export const demoProvider: StudioProvider = {
     const tags = (f: DiagramForm) => map.get(f) ?? [];
     const f = fusion(A(a), A(b));
     const concepts: Omit<ConceptOption, "id">[] = [
-      { ...A(a).conventional, tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] }, board: FORM_BOARD[a] },
-      { name: f.name, idea: f.idea, how: f.how, tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] }, board: fuseBoards(FORM_BOARD[a], FORM_BOARD[b]) },
-      { ...A(c).unconventional, tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] }, board: ALT_BOARD[c] },
+      { ...A(a).conventional, principle: A(a).essence, visual: visualFor(A(a)), tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] }, board: FORM_BOARD[a] },
+      { name: f.name, idea: f.idea, how: f.how, principle: `${A(a).essence} + ${A(b).motif}`, visual: visualFor(A(a), A(b)), tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] }, board: fuseBoards(FORM_BOARD[a], FORM_BOARD[b]) },
+      { ...A(c).unconventional, principle: A(c).essence, visual: visualFor(A(c)), tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] }, board: ALT_BOARD[c] },
     ];
     return {
       botLine: forms.length === 0
@@ -341,7 +362,11 @@ export const demoProvider: StudioProvider = {
       botLine: "Tightened the bolts, kept the magic.",
       name: c.name,
       proposition: c.proposition,
+      principle: p.essence,
       change,
+      transformation: { retained: [c.name], transformed: [change], introduced: [match ? match.dna : "Your refinement"], visibleDifferences: [match ? match.title : "Your refinement"] },
+      materialChange: false,
+      visual: visualFor(p),
       diagram: { ...c.diagram, mods: Array.from(new Set([...c.diagram.mods, "refined"])) as DiagramMod[] },
       board: c.board,
       dna: Array.from(new Set([...c.dna, match ? match.dna : "Your refinement"])).slice(-6),
@@ -354,6 +379,11 @@ export const demoProvider: StudioProvider = {
     const { novelty: _n, ...evaluation } = next;
     void _n;
     return { development, evaluation };
+  },
+
+  async sketch() {
+    // The pre-written library has no bespoke sketches; captured demo journeys provide them.
+    throw new HttpError(422, "Demo preview: bespoke sketches appear once demo journeys are captured.", "demo_preview");
   },
 
   async image(req) {

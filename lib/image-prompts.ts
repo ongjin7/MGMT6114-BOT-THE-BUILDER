@@ -23,9 +23,17 @@ export function composeImagePrompt(
       ].join("\n")
     : "SITE CONTEXT: no site reference images were supplied; depict plausible, indicative surroundings consistent with the brief rather than a generic skyline.";
 
-  const refs = referenceNames.length
-    ? `REFERENCE IMAGES ATTACHED: ${referenceNames.join(", ")}. Use them only to place the building on its site (boundary, orientation, roads, neighbouring footprints and open space). Do not reproduce the map or plan graphics in the output.`
-    : "";
+  const siteRefs = referenceNames.filter((n) => n !== "approved concept sketch");
+  const refs = [
+    referenceNames.includes("approved concept sketch")
+      ? "REFERENCE: the approved concept sketch is attached — keep its architectural organisation, massing and key features; render it to this view's standard without adding unrelated features."
+      : "",
+    siteRefs.length
+      ? `SITE REFERENCES ATTACHED: ${siteRefs.join(", ")}. Use them only to place the building on its site (boundary, orientation, roads, neighbouring footprints and open space). Do not reproduce the map or plan graphics in the output.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const guard =
     "RULES: Show only the confirmed concept; add no new design features. Do not depict identifiable landmarks, duplicate existing buildings or imply a surveyed model. No people's names, no creative-method names, no watermarks; avoid unnecessary or inaccurate labels.";

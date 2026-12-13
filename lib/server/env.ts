@@ -30,12 +30,17 @@ export const config = {
     | "medium"
     | "high"
     | "auto",
+  /** REMIX concept sketches (exploration sheet, single concepts, transformations). */
+  sketchQuality: (process.env.OPENAI_SKETCH_QUALITY || "medium") as "low" | "medium" | "high",
+  /** The final architectural concept sheet (the payoff). */
+  sheetQuality: (process.env.OPENAI_SHEET_QUALITY || "high") as "low" | "medium" | "high" | "auto",
   /** Set OPENAI_WEB_SEARCH=off to disable Stage 5 retrieval. */
   webSearch: process.env.OPENAI_WEB_SEARCH !== "off",
   quotas: {
     ideate: int("QUOTA_IDEATE_PER_DAY", 120),
     concept: int("QUOTA_CONCEPT_PER_DAY", 30),
     images: int("QUOTA_IMAGES_PER_DAY", 40),
+    sketches: int("QUOTA_SKETCHES_PER_DAY", 60),
   },
 };
 

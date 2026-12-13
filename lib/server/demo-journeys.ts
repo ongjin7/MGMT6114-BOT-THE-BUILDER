@@ -1,0 +1,238 @@
+import "server-only";
+import type { Session } from "@/lib/server/auth";
+import type { ProjectData, ProjectRecord } from "@/lib/project-types";
+import { referencedKeys } from "@/lib/server/projects/service";
+import { stores } from "@/lib/server/projects/store";
+import { HttpError } from "@/lib/server/http";
+import { WILDCARDS } from "@/lib/v2/wildcards";
+import type { ConceptSet, Development, EvaluationOut, Ingredient, SketchRecord, StudioRequest, V2State } from "@/lib/v2/types";
+import type { DevelopTask, StudioProvider } from "./ai/studio";
+
+/**
+ * Demo journeys: a few complete Live builds, captured by the owner and replayed
+ * in Demo Mode at zero cost. Every concept, sketch, version, review and image
+ * comes from ONE real build, so a journey is coherent by construction.
+ * Combinations that were not captured are refused honestly — never filled with
+ * unrelated content and never sent to Live AI.
+ */
+
+export const DEMO_OWNER = "__demo_library__";
+export const SLOTS = ["A", "B", "C"] as const;
+export type Slot = (typeof SLOTS)[number];
+const SLOT_ID: Record<Slot, string> = {
+  A: "00000000-0000-4000-8000-00000000000a",
+  B: "00000000-0000-4000-8000-00000000000b",
+  C: "00000000-0000-4000-8000-00000000000c",
+};
+
+export type Journey = { slot: Slot; record: ProjectRecord; v2: V2State; set: ConceptSet; key: string };
+
+const norm = (s: string) => s.trim().toLowerCase();
+export const ingredientKey = (ings: { name: string }[]) => ings.map((i) => norm(i.name)).sort().join(" + ");
+
+let cache: { at: number; journeys: Journey[] } | null = null;
+
+export async function loadJourneys(): Promise<Journey[]> {
+  if (cache && Date.now() - cache.at < 60_000) return cache.journeys;
+  const { projects } = stores();
+  const out: Journey[] = [];
+  for (const slot of SLOTS) {
+    const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
+    const v2 = rec?.data.v2;
+    if (!rec || !v2) continue;
+    // The journey's ingredients are those of the concept set its confirmed design came from.
+    const dev = v2.developments.find((d) => d.id === v2.activeDevelopmentId);
+    const set = v2.conceptSets.find((c) => c.id === (dev?.inputs.conceptSetId ?? v2.activeConceptSetId));
+    if (!set) continue;
+    out.push({ slot, record: rec, v2, set, key: ingredientKey(set.ingredients) });
+  }
+  cache = { at: Date.now(), journeys: out };
+  return out;
+}
+
+export function describeJourneys(js: Journey[]) {
+  return js.map((j) => `${j.set.ingredients.map((i) => i.name).join(" + ")}`).join(", or ");
+}
+
+export function unsupported(js: Journey[], what = "This combination"): never {
+  throw new HttpError(
+    422,
+    `${what} isn't in the demo. Try ${describeJourneys(js)} — or use Live AI for bespoke results.`,
+    "demo_unsupported",
+  );
+}
+
+export function journeyFor(js: Journey[], ingredients: { name: string }[]) {
+  const k = ingredientKey(ingredients);
+  return js.find((j) => j.key === k) ?? null;
+}
+
+const parentOf = (v2: V2State, d: Development) => {
+  const pid = d.refinedFrom?.developmentId ?? d.inputs.baseDevelopmentId;
+  return pid ? v2.developments.find((x) => x.id === pid) ?? null : null;
+};
+const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].map(norm).sort().join("|") === [...b].map(norm).sort().join("|");
+
+/** The captured version that answers this develop request, if any. */
+function findDevelopment(j: Journey, t: DevelopTask): Development | null {
+  return (
+    j.v2.developments.find((d) => {
+      if (d.refinedFrom) return false;
+      if (!sameSet(d.inputs.powerUps, t.powerUps)) return false;
+      const parent = parentOf(j.v2, d);
+      if (t.base) return !!parent && norm(parent.name) === norm(t.base.name);
+      if (parent) return false;
+      const names = j.set.concepts.filter((c) => d.inputs.conceptIds.includes(c.id)).map((c) => c.name);
+      return sameSet(names, t.selected.map((c) => c.name));
+    }) ?? null
+  );
+}
+
+function supportedMoves(j: Journey, t: DevelopTask) {
+  const moves = j.v2.developments
+    .filter((d) => !d.refinedFrom)
+    .filter((d) => {
+      const parent = parentOf(j.v2, d);
+      return t.base ? !!parent && norm(parent.name) === norm(t.base.name) : !parent;
+    })
+    .map((d) => {
+      const names = j.set.concepts.filter((c) => d.inputs.conceptIds.includes(c.id)).map((c) => c.name);
+      const from = t.base ? t.base.name : names.join(" + ");
+      return `${from}${d.inputs.powerUps.length ? ` with ${d.inputs.powerUps.join(" + ")}` : " as it is"}`;
+    });
+  return moves.length ? `In this demo journey you can develop: ${moves.join("; ")}.` : "This demo journey has no further captured moves from here.";
+}
+
+const strip = <T extends Record<string, unknown>>(o: T, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as T;
+
+function evaluationOut(j: Journey, devId: string): EvaluationOut | null {
+  const e = j.v2.evaluations.find((x) => x.developmentId === devId);
+  if (!e) return null;
+  const { retrieval: _r, reusedFrom: _u, precedents, ...nov } = e.novelty;
+  void _r;
+  void _u;
+  return {
+    ...strip(e as unknown as Record<string, unknown>, ["developmentId", "mock", "at", "refinements", "novelty"]),
+    refinements: e.refinements.map(({ title, description }) => ({ title, description })),
+    novelty: {
+      ...nov,
+      precedents: precedents.map((p) => ({ name: p.name, location: p.location, resemblance: p.resemblance, difference: p.difference, sourceUrl: p.sourceUrl, sourceTitle: p.sourceTitle ?? null, confidence: p.status === "verified" ? "checked" : "uncertain" })),
+    },
+  } as EvaluationOut;
+}
+
+const devOut = (d: Development) => strip(d as unknown as Record<string, unknown>, ["id", "signature", "inputs", "scaleEdits", "refinedFrom", "mock", "at"]) as never;
+
+/** Replays captured journeys through the normal provider interface (no AI, no cost). */
+export function journeyProvider(js: Journey[]): StudioProvider & { replay: true } {
+  return {
+    mode: "demo",
+    replay: true,
+    async spark() {
+      const seen = new Set<string>();
+      const deck: Ingredient[] = [];
+      for (const j of js)
+        for (const i of j.set.ingredients)
+          if (!seen.has(norm(i.name)) && i.origin !== "human") {
+            seen.add(norm(i.name));
+            deck.push(i);
+          }
+      const filler = WILDCARDS.filter((w) => !seen.has(norm(w.name)));
+      const inspirations = [...deck, ...filler.map((w) => ({ ...w, id: "", origin: "library" as const }))].slice(0, 6).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
+      const alternates = filler.slice(6, 12).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
+      return { botLine: "Demo journeys are ready. Pick a captured combination — or anything, and I'll tell you.", inspirations, alternates, siteReading: null };
+    },
+    async concepts(t) {
+      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      return { botLine: j.set.botLine, concepts: j.set.concepts.map((c) => strip(c as unknown as Record<string, unknown>, ["id"]) as never) };
+    },
+    async develop(t) {
+      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const d = findDevelopment(j, t);
+      if (!d) throw new HttpError(422, `That move isn't captured in the demo. ${supportedMoves(j, t)} Live AI can do any move.`, "demo_unsupported");
+      return devOut(d);
+    },
+    async evaluate(t) {
+      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const d = j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name) && !x.refinedFrom) ?? j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name));
+      const out = d ? evaluationOut(j, d.id) : null;
+      if (!out) unsupported(js, "A review for this version");
+      const retrieved = out.novelty.precedents.filter((p) => p.sourceUrl && p.confidence === "checked").map((p) => ({ url: p.sourceUrl!, title: p.sourceTitle }));
+      return { out, retrieved, searched: retrieved.length > 0 };
+    },
+    async refine(t) {
+      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const d = j.v2.developments.find((x) => x.refinedFrom && x.refinedFrom.refinement === t.refinement.text && norm(parentOf(j.v2, x)?.name ?? "") === norm(t.concept.name));
+      const ev = d ? evaluationOut(j, d.id) : null;
+      if (!d || !ev) {
+        const options = j.v2.developments.filter((x) => x.refinedFrom).map((x) => `“${x.refinedFrom!.refinement.split(" — ")[0]}”`);
+        throw new HttpError(422, `That refinement isn't captured in the demo.${options.length ? ` Try ${options.join(" or ")}.` : ""} Live AI handles any refinement.`, "demo_unsupported");
+      }
+      const { novelty: _n, ...evaluation } = ev;
+      void _n;
+      return { development: devOut(d), evaluation };
+    },
+    async image(req) {
+      const j = js.find((x) => x.record.data.concept && norm(x.record.data.concept.pkg.conceptName) === norm(req.conceptName));
+      const img = j?.record.data.images[req.kind];
+      if (!j || !img) unsupported(js, `The ${req.kind.replace("_", " ")} for this design`);
+      const bytes = await stores().assets.getBytes(img.key);
+      if (!bytes) throw new HttpError(500, "A captured demo image could not be read.");
+      return { bytes, contentType: img.contentType };
+    },
+    async sketch() {
+      throw new HttpError(422, "Demo sketches come from captured journeys.", "demo_unsupported");
+    },
+  };
+}
+
+/** The captured sketch for a concept / version of the current Demo build, if any. */
+export function journeySketch(js: Journey[], v2: V2State, targetId: string): SketchRecord | null {
+  for (const set of v2.conceptSets) {
+    const j = journeyFor(js, set.ingredients);
+    if (!j) continue;
+    const c = set.concepts.find((x) => x.id === targetId);
+    if (c) {
+      const jc = j.set.concepts.find((x) => norm(x.name) === norm(c.name));
+      return (jc && j.v2.sketches?.[jc.id]) || null;
+    }
+  }
+  const d = v2.developments.find((x) => x.id === targetId);
+  if (!d) return null;
+  const set = v2.conceptSets.find((s) => s.id === d.inputs.conceptSetId);
+  const j = set ? journeyFor(js, set.ingredients) : null;
+  if (!j) return null;
+  const parent = parentOf(v2, d);
+  const jd = j.v2.developments.find((x) => norm(x.name) === norm(d.name) && norm(parentOf(j.v2, x)?.name ?? "") === norm(parent?.name ?? ""));
+  return (jd && j.v2.sketches?.[jd.id]) || null;
+}
+
+/** Owner-only: copy a complete Live build (text + every image) into a demo slot. */
+export async function captureJourney(session: Session, rec: ProjectRecord, slot: Slot) {
+  const v2 = rec.data.v2;
+  if (!v2 || v2.mode !== "live") throw new HttpError(400, "Only Live AI builds can become demo journeys.");
+  if (!rec.data.concept) throw new HttpError(400, "Confirm the design (Bring it to life) before capturing it.");
+  const { projects, assets } = stores();
+  const id = SLOT_ID[slot];
+  await projects.remove(id, DEMO_OWNER).catch(() => false);
+  await assets.removeProject(id).catch(() => 0);
+  const keys = Array.from(referencedKeys(rec.data));
+  for (const k of keys) await assets.copy(k, k.replace(`projects/${rec.id}/`, `projects/${id}/`));
+  const data = JSON.parse(JSON.stringify(rec.data).split(`projects/${rec.id}/`).join(`projects/${id}/`)) as ProjectData;
+  const now = new Date().toISOString();
+  await projects.insert({ id, owner: DEMO_OWNER, name: `Demo journey ${slot} · ${rec.name ?? data.concept?.pkg.conceptName ?? "build"}`, status: "saved", revision: 1, createdAt: now, updatedAt: now, data });
+  cache = null;
+  void session;
+  return { slot, images: keys.length };
+}
+
+export async function listJourneys() {
+  return (await loadJourneys()).map((j) => ({
+    slot: j.slot,
+    ingredients: j.set.ingredients.map((i) => i.name),
+    concept: j.record.data.concept?.pkg.conceptName ?? null,
+    capturedAt: j.record.createdAt,
+  }));
+}
+
+export type { StudioRequest };

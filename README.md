@@ -133,19 +133,26 @@ The Demo run asserts that the fake API received **zero** requests. The Live run 
 2. Environment variables:
    - `OPENAI_API_KEY`: needed for Live AI. Mark it Sensitive.
    - `BOT_OWNER_CODE`: **new in V2**, 6+ characters, Sensitive. The code you enter in the header badge to unlock Live AI for your browser. Without it, Live AI can only be enabled for everyone with `BOT_DEFAULT_MODE=live`.
-   - Optional: `BOT_ACCESS_CODE` (gate the site), `BOT_DEFAULT_MODE=live` (everyone live; not recommended for shared links), `OPENAI_TEXT_MODEL`, `OPENAI_TEXT_MODEL_LIGHT`, `OPENAI_REASONING_MAIN`, `OPENAI_REASONING_LIGHT`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY`, `OPENAI_WEB_SEARCH=off`, `QUOTA_*`.
+   - Optional: `BOT_ACCESS_CODE` (gate the site), `BOT_DEFAULT_MODE=live` (everyone live; not recommended for shared links), `OPENAI_TEXT_MODEL`, `OPENAI_TEXT_MODEL_LIGHT`, `OPENAI_REASONING_MAIN`, `OPENAI_REASONING_LIGHT`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` (perspectives, default medium), `OPENAI_SKETCH_QUALITY` (REMIX sketches, default medium), `OPENAI_SHEET_QUALITY` (final concept sheet, default high), `OPENAI_WEB_SEARCH=off`, `QUOTA_*` (incl. `QUOTA_SKETCHES_PER_DAY`, default 60).
 3. Redeploy.
 
-## Demo assets (V1 renders)
+## Demo journeys (capture once, replay free)
 
-Real photorealistic V1 renders can be added to Demo Mode as a **featured demonstration case**. To keep them truthful, they must be attached only to the concept they actually depict. Required:
-- `concept-sheet.png`, `day.jpg`, `night.jpg`, `rain.jpg` from one V1 build (download them from its Concept Gallery);
-- that build's brief, chosen inspirations, concept name and short description (or the saved-build name in My Studio, so the record can be exported).
+Demo Mode replays up to three **complete Live builds** (journeys A, B, C). Each is coherent by construction: its concepts, sketches, remixes, review and final images all come from one real build.
+
+1. Unlock Live AI (owner code) and run a journey in Live mode — ideally from SPARK cards or Surprise Me (an own idea only replays if typed identically).
+2. Remix it with the power-up you want to demonstrate, continue to BUILD and press **Bring it to life**; generate day / night / rain if you want them in the demo.
+3. In the Concept Gallery, use **Owner · Save this build as a Demo journey → A / B / C**. Text and images are copied (no AI call).
+
+Demo builds then offer those ingredients first, replay the captured concepts and moves, and refuse other combinations with a message naming the supported paths. Until at least one journey is captured, Demo uses the pre-written library with clearly labelled "Demo preview board" visuals.
+
+Suggested journeys (see `docs/REMIX-V4-PLAN.md`): A · Octopus → Break it; B · Opera House + Vineyard → Fuse it; C · Mechanical Watch + Beehive → Go wild. At the Recommended tier each costs roughly $0.75–1.00 to capture once.
 
 ## Limitations
 
 - **Real OpenAI calls have not been made in development** (by design). The full live path ran against the local fake API. Real reply quality, the light model's suitability for inspirations and concepts, real web-search citations, and image quality need checking with your key.
-- **Demo content comes from a pre-written library** (nine archetypes, Italian luxury condominium context) and follows the architect's actual ingredient, concept, power-up and refinement choices. Free text (own idea, twist, typed domain, own refinement) is recorded and labelled as needing Live AI. Demo images are schematic SVG views of the confirmed concept's own diagram, not photorealistic renders. Your V1 live renders weren't available in the repository (see "Demo assets").
+- **Demo quality depends on captured journeys.** Until the owner captures them, Demo uses the pre-written library with labelled preview boards and schematic images. After capture, only the captured paths are playable; other choices are refused honestly.
+- **Three-panel sheets are cropped into equal thirds.** If the image model doesn't respect the panel layout, a panel can include part of its neighbour; "Retry this sketch" redraws that concept on its own.
 - **Single-account demo** (JO), not a multi-user account system.
 - **Drag and drop** is native HTML5 on desktop. Tapping or clicking works everywhere, including mobile.
 - **Classic six-stage builds** keep their original gallery. Continuing them uses "New build from this brief".
