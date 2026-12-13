@@ -1,0 +1,83 @@
+# BOT the Builder — Prototype Iteration Log
+
+Evidence of iterative prototyping for the MGMT6110 group project. Each version is a recoverable Git checkpoint. Screenshots are in `docs/evidence/` (taken from local Demo/mock runs, so they are not live AI outputs).
+
+| Version | Git checkpoint | Theme |
+| --- | --- | --- |
+| V1 | tag `v1-prototype` (branch `main`) | Technical proof of concept |
+| V2 | tag `v2-prototype` (branch `v2-borrow-blend-build`) | Interactive creative rounds |
+| V3 | branch `v3-visual-playground` | Visual creative playground |
+
+To view an earlier prototype, check out its tag, or open the Vercel preview deployment of its branch.
+
+---
+
+## V1 — Technical proof of concept
+
+**What it demonstrated**
+- The six-stage ARCHITECT human–AI co-creation method running live on OpenAI, with the master prompt sent verbatim.
+- Analogical Thinking and Creative Blending, creative challenge and refinement, and whole-building micro/meso/macro development.
+- Novelty and fit-with-practice evaluation, with precedents verified only against real web-search sources.
+- Human–AI contribution tracking.
+- A concept sheet plus day, night and rain perspectives (night and rain edited from the day render).
+- Saving and reopening named projects.
+
+**Problems identified (team testing)**
+- Too wordy and slow: six question-and-answer stages read like a questionnaire.
+- About $1 of API cost per complete run, from a growing chat history sent on every turn and four images generated automatically.
+
+## V2 — Interactive creative experience
+
+**What it introduced**
+- The six stages consolidated into three rounds: SPARK → REMIX → BUILD.
+- The Blender, inspiration cards, Surprise Me, Shuffle, creative power-ups (Fuse, Borrow, Go Wild, Break, My Twist), Design DNA, version history, and prewritten BOT personality lines.
+- **Cost:** structured state replaced the chat history, and the default fell to about four text calls with only the concept sheet generated automatically. Steps were cached, and a cheaper model was used for the lighter rounds.
+- Demo Mode by default, with an owner-gated Live AI Mode.
+
+**Problems identified (team testing of V2)**
+- **Visual:** almost everything was a rectangular box; there was still too much reading; and the inspiration cards lacked character.
+- **The Blender:** promising but not prominent enough.
+- **Power-ups:** plain text buttons.
+- **Concepts:** described rather than shown, and it was hard to see what a remix had changed.
+- **Micro/meso/macro:** read like coursework.
+- **BUILD:** cluttered, like an assessment report. The final confirmation panel was oversized and redundant.
+- **Gallery:** an underwhelming payoff.
+- **Demo Mode was inconsistent with the architect's choices.** For example, Octopus produced vineyard concepts; Clockwork Palazzo was described in theatre terms; the review discussed garden terraces; and the concept sheet showed a garden theatre.
+
+## V3 — Visual creative playground
+
+**Changes, and the limitation each responds to**
+
+| Observed limitation | V3 change |
+| --- | --- |
+| Concepts described, not shown | A schematic **diagram system** (`lib/diagrams.ts`) with nine massing forms, fusion accents and power-up modifications. Every concept version carries a structured `diagram` spec. |
+| Hard to see what a remix changed | A **transformation reveal**: before → creative action → after diagram, plus a one-line "what changed". An evolution timeline replaces version numbers. |
+| Demo inconsistency | **Single source of truth:** a concept's diagram spec drives its words, scale-up, review, refinements, package and demo images. Demo Mode was rebuilt as an archetype engine keyed to the actual ingredients (`lib/server/ai/demo-archetypes.ts`). Unit tests reproduce the reported bugs (`tests/demo-consistency.test.ts`). |
+| Free text faked in Demo | Demo Mode now *records* own ideas, twists and typed domains and says that Live AI interprets them. It never pretends. |
+| Too many boxes, too much text | Open compositions, a tokens-not-cards ingredient pantry, chips, disclosures, and word budgets enforced in schemas and on the server. |
+| The Blender not the hero | A large animated bowl where ingredients orbit and mix. Surprise Me is a wildcard tile with a flip; My Own Idea is a tile that opens a short field. |
+| Power-ups were text buttons | A compact icon toolbar with custom icons. Planned moves show as visual stickers on a drafting-mat workbench (split line, wildcard, borrowed token, handwritten twist), clearly labelled as plans, not results. |
+| Micro/meso/macro felt academic | **The Home / The Spaces / The Building** vignettes with one sentence each, editable without AI. |
+| BUILD cluttered; redundant confirmation | A calm drawing board with **One last challenge**, refinement chips, and **Hard hats on — let's build** as the explicit approval. The assessment is collapsed by default. |
+| Gallery payoff weak | An exhibition wall with a thumbnail rail, a subtle BOT celebration, and **The story behind your building** as a visual narrative. Academic sections are expandable. |
+| Dashboard chart-like illustration | A "creative evolution" hero: simple form → inspiration → BOT transformation → distinctive architecture (cycling diagrams). |
+| Setup felt like a form | A notebook layout in three sections (Site, People, Vision), with BOT prompts, priority chips, completion ticks and labels distinguishing mandatory, flexible and unverified input. |
+| Live AI DNA listed unused ingredients | Design DNA shows only the ingredients the chosen concept actually drew on. |
+
+**Methodology preserved**
+- The ARCHITECT prompt (`prompts/bot-the-builder.md`) is unchanged and is still the instructions of every AI request.
+- The V2 runtime contract gained three rules: return a schematic diagram spec, keep one consistent design, and respect word budgets.
+- The six stages still map to the rounds:
+  - **SPARK:** Stage 1.
+  - **REMIX:** Stages 2–4, with scale-up automatic on every remix.
+  - **BUILD:** Stages 5–6, where "Hard hats on" is the explicit confirmation.
+- Analogical Thinking and Creative Blending stay operational through the ingredients, the concept logics and the power-ups (see `docs/WORKFLOW.md`).
+
+**Cost:** unchanged from V2. The new visuals are local SVG and CSS. Default builds still make 4 text calls and 1 image; the live schema only gained small structured fields.
+
+**Still requires usability testing.** No user testing of V3 has been conducted, and no results are claimed. Suggested checks:
+- Time to first concept.
+- Whether architects can tell what a remix changed within about five seconds.
+- Whether the schematic diagrams read as intended and don't mislead.
+- Perceived playfulness versus professionalism.
+- Live AI quality of the diagram choices and concise copy.

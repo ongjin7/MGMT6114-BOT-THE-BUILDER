@@ -123,7 +123,7 @@ if (EXPECT === "live") {
   ok(ev.novelty.retrieval === "web_search" && ev.novelty.precedents[0].status === "verified", "live: retrieved precedent verified");
   ok(ev.novelty.precedents[1].sourceUrl === null && ev.novelty.precedents[1].status !== "verified", "live: model-invented URL dropped");
 } else ok(ev.novelty.retrieval === "demo", "demo: no retrieval claimed");
-ok((await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d1.id } })).status === 409, "cannot confirm without explicitly keeping the concept");
+ok(!!d1.diagram && !!d1.change, "each concept version carries its own diagram spec and a plain-English change");
 r = await studio({ action: "refine", refinementId: ev.refinements[0].id });
 p = r.json.project;
 const d2 = p.data.v2.developments.at(-1);
@@ -136,14 +136,14 @@ ok(calls() === 5 && p.data.v2.activeDevelopmentId === d1.id, "rewinding to versi
 r = await studio({ action: "evaluate" });
 p = r.json.project;
 ok(r.json.cached && calls() === 5, "its review is reused from cache");
-r = await studio({ action: "keep" });
-p = r.json.project;
-ok(p.data.v2.readyToConfirmId === d1.id && calls() === 5, "keep the concept (no call)");
+ok((await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d2.id } })).status === 409, "confirming a version that is no longer current is refused");
 
 console.log("Confirm & reveal");
 r = await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d1.id } });
 p = r.json.project;
-ok(r.status === 200 && !!p.data.concept.v2, "HARD HATS ON: confirmed with no AI text call");
+ok(r.status === 200 && !!p.data.concept.v2, "HARD HATS ON (in BUILD): explicit approval confirms with no AI text call");
+ok(JSON.stringify(p.data.concept.v2.diagram) === JSON.stringify(d1.diagram) && p.data.concept.pkg.conceptName === d1.name, "confirmed package uses the restored version's name and diagram");
+ok(p.data.concept.v2.story.at(-1).kind === "final" && p.data.concept.v2.story[0].kind === "ingredients", "gallery story recorded from what actually happened");
 ok(calls() === 5, "confirmation reused the BUILD review");
 const ideas = p.data.concept.v2.contributions.humanIdeas.map((h) => h.text).join(" | ");
 ok(ideas.includes("a building that breathes") && ideas.includes("float it on water") && ideas.includes("A hillside of stages"), "human ideas credited verbatim");

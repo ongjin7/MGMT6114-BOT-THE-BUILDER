@@ -83,7 +83,15 @@ export const POST = handle(async (req: Request) => {
       : concept.pkg;
     const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label));
     const provider = providerFor(mode);
-    const out = await provider.image({ kind: body.kind, prompt, references, conceptName: concept.pkg.conceptName });
+    const out = await provider.image({
+      kind: body.kind,
+      prompt,
+      references,
+      conceptName: concept.pkg.conceptName,
+      spec: concept.v2?.diagram,
+      proposition: concept.v2?.proposition,
+      scale: concept.v2?.scale,
+    });
     const asset = await putAsset(rec.id, body.kind, out.bytes, out.contentType);
 
     const next = await mutateWithRetry(session, rec.id, (d) => {

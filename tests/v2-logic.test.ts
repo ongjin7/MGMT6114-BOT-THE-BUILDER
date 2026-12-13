@@ -26,15 +26,15 @@ function state(): V2State {
     ingredients: [ing("s1", "Opera House", "ai"), ing("own1", "a building that breathes", "human"), ing("w1", "Octopus", "library")],
     botLine: "",
     concepts: [
-      { id: "k1-1", name: "Vertical Opera", idea: "", how: "", tags: [], logic: "hybrid", mechanism: "both" },
-      { id: "k1-2", name: "Terraced Vineyard", idea: "", how: "", tags: [], logic: "conventional", mechanism: "blend" },
+      { id: "k1-1", name: "Vertical Opera", idea: "", how: "", tags: ["Opera House"], logic: "hybrid", mechanism: "both", diagram: { form: "stacked-stages", accent: null, mods: [] } },
+      { id: "k1-2", name: "Terraced Vineyard", idea: "", how: "", tags: [], logic: "conventional", mechanism: "blend", diagram: { form: "stepped-terraces", accent: null, mods: [] } },
     ],
     mock: true,
     at: "t",
   });
   s.activeConceptSetId = "k1";
   const d1: Development = {
-    id: "d1", signature: "sig", botLine: "", name: "The Living Opera", proposition: "P", dna: ["Theatrical", "Productive greenery"],
+    id: "d1", signature: "sig", botLine: "", name: "The Living Opera", proposition: "P", change: "C", diagram: { form: "stacked-stages", accent: "stepped-terraces", mods: [] }, dna: ["Theatrical", "Productive greenery"],
     micro: "mi", meso: "me", macro: "ma", mechanismsApplied: [{ mechanism: "Creative Blending", how: "fused" }], transformations: ["T1"], emergentValue: "E",
     inputs: { conceptSetId: "k1", conceptIds: ["k1-1", "k1-2"], baseDevelopmentId: null, powerUps: ["fuse", "twist"], twist: "float it on water", borrowDomain: "", ownDirection: "" },
     scaleEdits: { macro: "A hillside of stages" }, refinedFrom: null, mock: true, at: "t",
@@ -89,7 +89,9 @@ describe("journey, DNA and package", () => {
   it("Design DNA shows origins of ingredients, joint traits and human interventions", () => {
     const dna = designDna(state());
     expect(dna.find((d) => d.label === "Opera House")?.origin).toBe("ai");
-    expect(dna.find((d) => d.label === "Octopus")?.origin).toBe("library");
+    // Octopus was in the Blender but neither chosen concept used it → not part of this design's DNA.
+    expect(dna.find((d) => d.label === "Octopus")).toBeUndefined();
+    expect(dna.find((d) => d.label === "a building that breathes")?.origin).toBe("human");
     expect(dna.find((d) => d.label === "Theatrical")?.origin).toBe("joint");
     expect(dna.find((d) => d.label === "float it on water")?.origin).toBe("human");
   });

@@ -51,7 +51,7 @@ export function UploadField({
           setDrag(false);
           take(e.dataTransfer.files[0]);
         }}
-        className={`crop mt-2 overflow-hidden border-2 border-dashed transition ${drag ? "border-cobalt bg-cobalt-50" : "border-ink/25 bg-sheet"}`}
+        className={`mt-2 overflow-hidden rounded-2xl border border-dashed transition ${drag ? "border-cobalt bg-cobalt-50" : "border-ink/20 bg-white/60"}`}
         data-active={drag}
       >
         {value ? (
@@ -76,7 +76,7 @@ export function UploadField({
           <button
             type="button"
             onClick={() => input.current?.click()}
-            className="blueprint flex h-44 w-full flex-col items-center justify-center gap-2 text-ink-2 hover:text-cobalt"
+            className="flex h-32 w-full flex-col items-center justify-center gap-1.5 text-ink-2 hover:text-cobalt"
           >
             {busy ? (
               <span className="eyebrow">Preparing image…</span>

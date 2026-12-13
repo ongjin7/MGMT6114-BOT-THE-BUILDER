@@ -4,7 +4,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/client/api";
 import { Wordmark } from "./brand";
-import { DemoBanner } from "./ui";
 import { ModeSwitch } from "./ModeSwitch";
 
 type SessionInfo = Awaited<ReturnType<typeof api.session>>;
@@ -49,8 +48,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen flex-col">
-      {session?.aiMode === "demo" && <DemoBanner />}
-      <header className="sticky top-0 z-30 border-b border-ink/10 bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-ink/5 bg-paper/85 backdrop-blur-md">
         <div className={`mx-auto flex h-16 items-center gap-6 px-5 ${wide ? "max-w-[1600px]" : "max-w-7xl"}`}>
           <Link href="/" aria-label="BOT the Builder — My Studio" onClick={(e) => onNavigate && !onNavigate("/") && e.preventDefault()}>
             <Wordmark compact />

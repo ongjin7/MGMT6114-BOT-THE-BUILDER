@@ -4,7 +4,13 @@
  * always professional. One or two short sentences maximum.
  */
 export const BOT_LINES = {
-  welcome: ["Another boring rectangle? Not on my watch.", "Fresh site, blank page. My favourite kind of trouble."],
+  welcome: ["Another boring rectangle? Not on my watch.", "Inspiration can come from anywhere."],
+  remixReady: ["Let's make something nobody expected.", "Pick a direction. Then let's mess with it."],
+  transformed: ["Look what we just changed.", "Same building? Not any more."],
+  wildcard: ["Ooh, a wildcard. Let's see…", "Shuffling the far corners of my brain…"],
+  setupSite: ["Every great building starts somewhere."],
+  setupPeople: ["Who are we building for?"],
+  setupVision: ["What will make this building unforgettable?"],
   sparkLoading: ["Raiding every domain I can think of…", "Rummaging through opera houses and octopuses…"],
   weirdPick: ["That's weird. I like it.", "Now we're getting somewhere strange.", "Bold. Very bold."],
   ownIdea: ["Ooh, a human original. Into the Blender it goes.", "Your idea, your fingerprints. Noted."],

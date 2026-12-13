@@ -1,403 +1,374 @@
 import "server-only";
-import type { ConceptOption, DevelopmentOut, EvaluationOut, PowerUpKey, SparkOut } from "@/lib/v2/types";
+import { diagramSvg, esc, type DiagramForm, type DiagramMod, type DiagramSpec } from "@/lib/diagrams";
+import type { ConceptOption, DevelopmentOut, EvaluationOut, Ingredient, SparkOut } from "@/lib/v2/types";
+import { ARCHETYPES, INGREDIENT_FORM, type Archetype } from "./demo-archetypes";
 import type { ConceptForModel, DevelopTask, StudioProvider } from "./studio";
 
 /**
- * DEMO MODE implementation — the pre-generated Italian luxury condominium case.
- * No network calls of any kind. Text is hand-written in advance and assembled
- * deterministically from the architect's real choices (ingredients, own ideas,
- * power-ups, twists, refinements), so the workflow behaves like the live one.
- * Everything it returns is flagged mock=true and labelled "Demo" in the UI.
+ * DEMO MODE implementation — no network calls of any kind.
+ *
+ * Every output is derived from one structured source of truth: the concept's
+ * diagram spec (form = primary archetype, accent = fused archetype, mods =
+ * power-ups/refinements). Names, scale-up, review, refinements, package and
+ * images all come from the same archetypes, so they cannot contradict each
+ * other. Where Demo Mode cannot genuinely interpret free text (own idea, twist,
+ * typed domain, own refinement) it records it and says so honestly.
  */
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const A = (f: DiagramForm): Archetype => ARCHETYPES[f];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 const SPARK: SparkOut = {
-  botLine: "Another boring rectangle? Not on my watch.",
+  botLine: "Inspiration can come from anywhere.",
   inspirations: [
-    { name: "Opera House", principle: "Life staged as a spatial performance", icon: "theatre", distance: "near" },
-    { name: "Vineyard", principle: "Productive greenery on terraced landscapes", icon: "leaf", distance: "middle" },
-    { name: "Beehive", principle: "Interconnected cells forming one social community", icon: "hive", distance: "far" },
-    { name: "Ferrari", principle: "Precision, elegance and tuned performance", icon: "car", distance: "far" },
-    { name: "Italian Hill Town", principle: "Vertical neighbourhoods around shared piazzas", icon: "hill", distance: "near" },
-    { name: "Mechanical Watch", principle: "Interdependent parts working in quiet harmony", icon: "gear", distance: "far" },
+    { name: "Opera House", principle: "Life staged as performance", icon: "theatre", distance: "near" },
+    { name: "Vineyard", principle: "Productive, terraced landscapes", icon: "leaf", distance: "middle" },
+    { name: "Beehive", principle: "Interconnected cells, one community", icon: "hive", distance: "far" },
+    { name: "Mechanical Watch", principle: "Interdependent parts in precise harmony", icon: "gear", distance: "far" },
+    { name: "Italian Hill Town", principle: "Vertical neighbourhoods around piazzas", icon: "hill", distance: "near" },
+    { name: "Octopus", principle: "Distributed, adaptable reaching arms", icon: "octopus", distance: "far" },
   ],
   alternates: [
-    { name: "Venetian Canal", principle: "Movement routes doubling as social front doors", icon: "water", distance: "middle" },
-    { name: "Espresso Bar", principle: "Brief daily rituals that build familiarity", icon: "market", distance: "middle" },
-    { name: "Sartoria", principle: "Bespoke layers fitted to each individual", icon: "loom", distance: "far" },
-    { name: "Murano Glass", principle: "Light shaped by craft and colour", icon: "light", distance: "far" },
-    { name: "Roman Aqueduct", principle: "Infrastructure that is also a landmark", icon: "bridge", distance: "near" },
-    { name: "String Quartet", principle: "Four voices listening, one shared tempo", icon: "music", distance: "far" },
+    { name: "Venetian Canal", principle: "Routes that double as front doors", icon: "water", distance: "middle" },
+    { name: "Sartoria", principle: "Bespoke layers fitted to each person", icon: "loom", distance: "far" },
+    { name: "Murano Glass", principle: "Light shaped by craft", icon: "light", distance: "far" },
+    { name: "Roman Aqueduct", principle: "Infrastructure that is also landmark", icon: "bridge", distance: "near" },
+    { name: "Ferrari", principle: "Precision, elegance, tuned performance", icon: "car", distance: "far" },
+    { name: "Lungs", principle: "Branching surfaces that breathe", icon: "lungs", distance: "far" },
   ],
   siteReading: null,
 };
 
-type Base = Omit<ConceptOption, "id"> & { micro: string; meso: string; macro: string; dna: string[]; emergent: string };
+/* ------------------------------- text builders ------------------------------- */
 
-const CONCEPTS: Base[] = [
-  {
-    name: "Terraced Vineyard Residences",
-    idea: "Stepped terraces give every home a productive garden.",
-    how: "Setbacks form private planted terraces; shared harvest decks every five floors turn greenery into a social calendar.",
-    tags: ["Vineyard", "Italian Hill Town"],
-    logic: "conventional",
-    mechanism: "blend",
-    micro: "Each home opens onto its own planted terrace, tended like a vine row.",
-    meso: "Harvest decks every five floors gather neighbours around shared growing.",
-    macro: "A stepped, green silhouette reads as a terraced hillside on the skyline.",
-    dna: ["Italian luxury", "Productive greenery", "Terraced living"],
-    emergent: "Greenery becomes a shared seasonal ritual, not just landscaping.",
-  },
-  {
-    name: "Vertical Opera",
-    idea: "Daily life staged as a vertical performance.",
-    how: "Balconies become theatre boxes around a sky foyer; amenity floors are bookable stages for residents and guests.",
-    tags: ["Opera House", "Beehive"],
-    logic: "hybrid",
-    mechanism: "both",
-    micro: "Private balconies become theatre boxes overlooking a shared stage.",
-    meso: "Sky gardens act as social performance stages between residential tiers.",
-    macro: "The tower reads as a vertical sequence of theatrical spaces and foyers.",
-    dna: ["Italian luxury", "Theatrical spatial experience", "Vertical social spaces"],
-    emergent: "Neighbours become audience and performers, so community has a stage.",
-  },
-  {
-    name: "The Clockwork Palazzo",
-    idea: "Spaces and screens move together like a watch movement.",
-    how: "Pivoting façade louvres and reconfigurable shared rooms interlock daily, so neighbours' spaces mesh like gears.",
-    tags: ["Mechanical Watch", "Ferrari"],
-    logic: "unconventional",
-    mechanism: "analogy",
-    micro: "Residents tune light and privacy with precise, pivoting screens.",
-    meso: "Shared rooms rotate between uses through the day, like meshing gears.",
-    macro: "A finely engineered palazzo whose façade visibly changes with the hours.",
-    dna: ["Italian luxury", "Precision engineering", "Adaptive façade"],
-    emergent: "One building behaves like many, matched to the rhythm of the day.",
-  },
-];
-
-function conceptsFor(names: string[], humanIdeas: string[]) {
-  return CONCEPTS.map((c, i) => {
-    const known = c.tags.filter((t) => names.includes(t));
-    // The hybrid card adopts ingredients the canned concepts don't cover (e.g. the architect's own).
-    const extra = i === 1 ? names.filter((n) => !CONCEPTS.some((x) => x.tags.includes(n))).slice(0, 2) : [];
-    const tags = [...known, ...extra].slice(0, 4);
-    const how = i === 1 && humanIdeas[0] ? `${c.how.replace(/\.$/, "")}, guided by your idea “${humanIdeas[0]}”.` : c.how;
-    return { ...c, how, tags: tags.length ? tags : c.tags };
-  });
-}
-
-const POWER_NOTES: Record<Exclude<PowerUpKey, "twist">, { dna: string; transformation: string; mech: DevelopmentOut["mechanismsApplied"][number] }> = {
-  fuse: {
-    dna: "Living stage",
-    transformation: "Fused directions: terraces become planted stages for seasonal events",
-    mech: { mechanism: "Creative Blending", how: "Performance and productive greenery fused into seasonal garden stages." },
-  },
-  borrow: {
-    dna: "Borrowed principle",
-    transformation: "Borrowed principle reorganises circulation around a daily ritual",
-    mech: { mechanism: "Analogical Thinking", how: "A working principle from another domain reorganises circulation." },
-  },
-  wild: {
-    dna: "Night garden theatre",
-    transformation: "Go wild: the roof opens as an evening garden theatre lit by the terraces",
-    mech: { mechanism: "Analogical Thinking", how: "A distant analogy turns the roof into a nightly garden theatre." },
-  },
-  break: {
-    dna: "No typical floor",
-    transformation: "Broke the repetitive typical floor: every fifth level shifts to create a stage",
-    mech: { mechanism: "Creative Challenge", how: "Challenged the stacked typical floor, the most conventional feature." },
-  },
-};
-
-function developDemo(t: DevelopTask): DevelopmentOut {
-  const picked = t.selected.length ? t.selected : [];
-  const baseConcept: Base = CONCEPTS.find((c) => c.name === picked[0]?.name) ?? CONCEPTS[1];
-  const fromBase: ConceptForModel | null = t.base;
-  const pu = t.powerUps;
-  let name = fromBase?.name ?? baseConcept.name;
-  if (pu.includes("fuse") && picked.length > 1) {
-    name = picked.some((p) => p.name === "Vertical Opera") && picked.some((p) => p.name.includes("Vineyard")) ? "The Living Opera" : `${picked[0].name.split(" ").at(-1)} × ${picked[1].name.split(" ").at(-1)}`;
-  } else if (pu.includes("wild")) name = name.startsWith("The ") ? `${name} After Dark` : `The ${name} After Dark`;
-  else if (pu.includes("break") && !fromBase) name = `${name}, Unstacked`;
-
-  const dna = [...(fromBase?.dna ?? baseConcept.dna)];
-  const transformations: string[] = [];
-  const mechanismsApplied: DevelopmentOut["mechanismsApplied"] = [];
-  for (const p of pu) {
-    if (p === "twist") continue;
-    const n = POWER_NOTES[p];
-    dna.push(p === "borrow" && t.borrowDomain ? `${t.borrowDomain} logic` : n.dna);
-    transformations.push(p === "borrow" && t.borrowDomain ? `Borrowed from ${t.borrowDomain}: its working principle reorganises circulation` : n.transformation);
-    mechanismsApplied.push(n.mech);
-  }
-  if (pu.length === 0 || mechanismsApplied.length === 0) {
-    mechanismsApplied.push(
-      baseConcept.mechanism === "analogy"
-        ? { mechanism: "Analogical Thinking", how: `Transferred the principle of ${baseConcept.tags[0]} into the building's organisation.` }
-        : { mechanism: "Creative Blending", how: `Blended ${baseConcept.tags.join(" and ")} into one spatial system.` },
-    );
-  }
-  if (t.twist) transformations.push(`Your twist: ${t.twist}`);
-  if (t.ownDirection) transformations.push(`Your direction: ${t.ownDirection}`);
-  if (!transformations.length) transformations.push("Scaled the central principle from balcony to skyline");
-
-  const micro = fromBase?.micro ?? baseConcept.micro;
-  const meso = pu.includes("fuse")
-    ? "Shared sky gardens become planted performance stages for seasonal events."
-    : t.twist
-      ? `${(fromBase?.meso ?? baseConcept.meso).replace(/\.$/, "")}, shaped by your twist.`
-      : (fromBase?.meso ?? baseConcept.meso);
-  const macro = pu.includes("wild")
-    ? "A terraced tower crowned by an open-air night garden theatre."
-    : pu.includes("break")
-      ? "Shifting stage floors break the stack into a legible vertical sequence."
-      : (fromBase?.macro ?? baseConcept.macro);
-
+function fusion(p: Archetype, q: Archetype) {
   return {
-    botLine: pu.includes("fuse") ? "Two ideas walk into a building…" : "Now it shapes the whole building, not just the façade.",
-    name,
-    proposition: pu.includes("fuse")
-      ? "A vertical garden opera where neighbours tend, gather and perform across every tier."
-      : `${baseConcept.idea.replace(/\.$/, "")} — shaping homes, shared floors and skyline alike.`,
-    dna: Array.from(new Set(dna)).slice(0, 6),
-    micro,
-    meso,
-    macro,
-    mechanismsApplied: mechanismsApplied.slice(0, 3),
-    transformations: transformations.slice(0, 3),
-    emergentValue: pu.includes("fuse")
-      ? "Greenery and performance together create a seasonal social life neither offers alone."
-      : baseConcept.emergent,
+    name: `The ${q.adj} ${p.noun}`,
+    idea: `${p.essence}, built from ${q.motif}.`,
+    how: `${cap(p.place)} meet ${q.motif}: ${p.gives} that is also ${q.gives}.`,
+    micro: p.micro,
+    meso: q.meso,
+    macro: `${p.essence} shaped by ${q.motif}, across the whole building.`,
+    value: `${cap(p.gives)} that is also ${q.gives}.`,
+    dna: [p.dna[0], p.dna[1], q.dna[0], q.dna[1]],
+    change: `Fused two ideas: ${q.motif} now shape the ${p.place}.`,
+    mech: { mechanism: "Creative Blending" as const, how: `${p.essence} and ${lc(q.essence)} combined into one system.` },
   };
 }
 
-function evaluationDemo(concept: ConceptForModel, bonus: { wild: boolean; refined: boolean }): EvaluationOut {
-  const o = Math.min(5, 3 + (bonus.wild ? 1 : 0) + (concept.dna.length > 4 ? 1 : 0));
+const formsOf = (ings: Ingredient[]) => {
+  const map = new Map<DiagramForm, string[]>();
+  for (const i of ings) {
+    const f = INGREDIENT_FORM[i.name.trim().toLowerCase()];
+    if (f) map.set(f, [...(map.get(f) ?? []), i.name]);
+  }
+  return map;
+};
+
+/* --------------------------------- develop --------------------------------- */
+
+type State = {
+  p: DiagramForm;
+  q: DiagramForm | null;
+  mods: DiagramMod[];
+  name: string;
+  proposition: string;
+  micro: string;
+  meso: string;
+  macro: string;
+  dna: string[];
+  value: string;
+};
+
+function fromConcept(c: Omit<ConceptOption, "id">): State {
+  const p = A(c.diagram.form);
+  if (c.diagram.accent) {
+    const f = fusion(p, A(c.diagram.accent));
+    return { p: p.form, q: c.diagram.accent, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: f.micro, meso: f.meso, macro: f.macro, dna: f.dna, value: f.value };
+  }
+  return { p: p.form, q: null, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: p.micro, meso: p.meso, macro: p.macro, dna: [...p.dna], value: p.value };
+}
+
+function fromBase(b: ConceptForModel): State {
+  return { p: b.diagram.form, q: b.diagram.accent, mods: [...b.diagram.mods], name: b.name, proposition: b.proposition, micro: b.micro, meso: b.meso, macro: b.macro, dna: [...b.dna], value: b.emergentValue };
+}
+
+function developDemo(t: DevelopTask): DevelopmentOut {
+  const notes: string[] = [];
+  let s: State;
+  if (t.base) s = fromBase(t.base);
+  else if (t.selected[0]) s = fromConcept(t.selected[0]);
+  else {
+    const f = [...formsOf(t.ingredients).keys()][0] ?? "stacked-stages";
+    s = fromConcept({ ...A(f).conventional, tags: [], logic: "conventional", mechanism: "analogy", diagram: { form: f, accent: null, mods: [] } });
+  }
+  if (t.ownDirection) notes.push(`Your direction “${t.ownDirection}” is recorded — Demo Mode can't interpret free text; Live AI develops it.`);
+  const p = A(s.p);
+  const changes: string[] = [];
+  const mechs: DevelopmentOut["mechanismsApplied"] = [];
+
+  if (t.powerUps.includes("fuse")) {
+    // Fuse with another selected concept's archetype; otherwise BOT's natural pairing.
+    const candidates = (t.base ? t.selected : t.selected.slice(1)).map((c) => c.diagram.form).filter((f) => f !== s.p);
+    const q = A(candidates[0] ?? (s.q && s.q !== s.p ? s.q : p.partner));
+    const f = fusion(p, q);
+    s = { ...s, q: q.form, name: f.name, proposition: f.idea, meso: f.meso, macro: f.macro, value: f.value, dna: Array.from(new Set([...s.dna.slice(0, 2), ...f.dna.slice(2)])) };
+    changes.push(f.change);
+    mechs.push(f.mech);
+  }
+  if (t.powerUps.includes("break")) {
+    s = { ...s, name: s.q ? `${s.name}, Unstacked` : `${p.noun} Unstacked`, macro: p.breakMacro, mods: [...s.mods, "unstacked"], dna: [...s.dna, "No typical floor"] };
+    changes.push(p.breakChange);
+    mechs.push({ mechanism: "Creative Challenge", how: `Challenged ${p.breakFeature}.` });
+  }
+  if (t.powerUps.includes("wild")) {
+    // Only the first renaming move names the concept; later moves show in the change log, not stacked suffixes.
+    const renamed = t.powerUps.includes("fuse") || t.powerUps.includes("break");
+    s = { ...s, name: renamed ? s.name : `${s.name} ${p.wildWord}`, macro: renamed ? `${s.macro.replace(/\.$/, "")}; ${lc(p.wildMacro)}` : p.wildMacro, mods: [...s.mods, "wild"], dna: [...s.dna, p.wildDna] };
+    changes.push(p.wildChange);
+    mechs.push({ mechanism: "Analogical Thinking", how: `A distant leap: ${lc(p.wildChange)}` });
+  }
+  if (t.powerUps.includes("borrow")) {
+    if (t.borrowDomain && t.borrowDomain.toLowerCase() !== p.borrow.domain.toLowerCase()) {
+      changes.push(`Borrowed a principle from ${t.borrowDomain} — recorded in Demo Mode; Live AI interprets it.`);
+      s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, `${t.borrowDomain} logic`] };
+    } else {
+      changes.push(p.borrow.change);
+      s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, p.borrow.dna] };
+    }
+    mechs.push({ mechanism: "Analogical Thinking", how: `Transferred a working principle from ${t.borrowDomain || p.borrow.domain}.` });
+  }
+  if (t.powerUps.includes("twist") && t.twist) {
+    changes.push(`Your twist “${t.twist}” is recorded — Live AI integrates it into the design.`);
+    s = { ...s, mods: [...s.mods, "twisted"], dna: [...s.dna, "Your twist"] };
+  }
+  if (!mechs.length) {
+    const sel = t.selected[0];
+    mechs.push(
+      sel?.diagram.accent
+        ? fusion(p, A(sel.diagram.accent)).mech
+        : { mechanism: "Analogical Thinking", how: `Transferred “${lc(p.essence)}” into the whole building.` },
+    );
+  }
+  const change = changes[0] ?? (t.base ? "No changes applied." : `Developed “${s.name}” across home, spaces and building.`);
+  return {
+    botLine: changes.length ? "Look what we just changed." : "Now it shapes the whole building, not just the façade.",
+    name: s.name,
+    proposition: s.proposition,
+    change,
+    diagram: { form: s.p, accent: s.q, mods: Array.from(new Set(s.mods)) as DiagramMod[] },
+    dna: Array.from(new Set(s.dna)).slice(-6),
+    micro: s.micro,
+    meso: s.meso,
+    macro: s.macro,
+    mechanismsApplied: mechs.slice(0, 3),
+    transformations: [...changes, ...notes].slice(0, 3),
+    emergentValue: s.value,
+  };
+}
+
+/* -------------------------------- evaluation -------------------------------- */
+
+function evaluationDemo(c: ConceptForModel): EvaluationOut {
+  const p = A(c.diagram.form);
+  const q = c.diagram.accent ? A(c.diagram.accent) : null;
+  const m = c.diagram.mods;
+  const clamp = (n: number) => Math.max(1, Math.min(5, n));
+  const [o, i, u, d, f] = p.scores;
+  const orig = clamp(o + (m.includes("wild") ? 1 : 0) + (m.includes("unstacked") ? 1 : 0) + (q ? 1 : 0) - 1);
+  const feas = clamp(f - (m.includes("wild") ? 1 : 0) + (m.includes("refined") ? 1 : 0));
+  const precedents = [...p.precedents, ...(q ? q.precedents.slice(0, 1) : [])]
+    .filter((x, k, arr) => arr.findIndex((y) => y.name === x.name) === k)
+    .slice(0, 3)
+    .map((x) => ({ ...x, sourceUrl: null, sourceTitle: null, confidence: "uncertain" as const }));
   return {
     botLine: "Brilliant idea. Let's make sure gravity agrees.",
     scores: {
-      originality: { score: o, note: "Performance logic, not a themed façade" },
-      interestingness: { score: 4, note: "A memorable daily and seasonal sequence" },
-      usefulness: { score: 4, note: "Shared floors serve residents' social needs" },
-      integrativeDepth: { score: bonus.refined ? 5 : 4, note: "Principle shapes unit, floor and skyline" },
-      feasibility: { score: bonus.refined ? 4 : bonus.wild ? 2 : 3, note: "Cantilevered terraces need structural study" },
+      originality: { score: orig, note: q ? "Two principles fused, not side by side" : `Rooted in ${lc(p.essence)}` },
+      interestingness: { score: clamp(i + (m.includes("wild") ? 1 : 0)), note: "A memorable way to live" },
+      usefulness: { score: u, note: "Serves residents' daily life" },
+      integrativeDepth: { score: clamp(d + (q ? 1 : 0)), note: "Shapes home, spaces and building" },
+      feasibility: { score: feas, note: m.includes("refined") ? "Simplified by your refinement" : "Needs specialist input" },
     },
-    strongestFeature: "One principle organises homes, shared floors and the skyline.",
-    challenge: bonus.refined
-      ? "Can the shared stages stay lively on weekdays, not only at events?"
-      : "Projecting garden terraces are distinctive but structurally complex. Can a repeatable system keep the theatrical effect?",
-    refinements: bonus.refined
-      ? [
-          { title: "Everyday stage programme", description: "Book stages for co-working, fitness and children's play between events." },
-          { title: "Acoustic buffer floors", description: "Planted buffer zones protect homes from performance noise." },
-          { title: "Community curator role", description: "A residents' committee programmes seasons, harvests and shows." },
-        ]
-      : [
-          { title: "Repeatable terrace module", description: "One precast terrace unit, rotated to vary the theatrical rhythm." },
-          { title: "Climate-tuned stage screens", description: "Operable screens shade stages and keep them usable in rain." },
-          { title: "Seasonal harvest programme", description: "Tie each stage to a planting season and community event." },
-        ],
+    strongestFeature: p.strongest,
+    challenge: m.includes("refined") ? p.nextChallenge : m.includes("unstacked") ? p.breakChallenge : p.challenge,
+    // Don't re-offer refinements this version already contains.
+    refinements: [...p.refinements.filter((r) => !c.dna.includes(r.dna)), ...p.refinements.filter((r) => c.dna.includes(r.dna))].slice(0, 3).map(({ title, description }) => ({ title, description })),
     novelty: {
-      score: o,
-      reasoning: "Vertical greenery is familiar; organising a tower as a garden theatre is less so.",
-      precedents: [
-        { name: "Bosco Verticale", location: "Milan", resemblance: "Dense planted balconies on a residential tower", difference: "Greenery here is a social stage, not mainly ecological cladding", sourceUrl: null, sourceTitle: null, confidence: "uncertain" },
-        { name: "The Interlace", location: "Singapore", resemblance: "Stacked blocks framing shared sky gardens", difference: "Shared floors here are programmed performance stages", sourceUrl: null, sourceTitle: null, confidence: "uncertain" },
-      ],
-      fit: {
-        verdict: "partnership",
-        explanation: "A typical practice can lead the design with structural and landscape specialists.",
-        capabilityGaps: "Terrace structures, planting maintenance, acoustic separation",
-        assumptions: "No information about the practice was provided.",
-      },
-      technicalQuestions: ["Cantilever depth and repeatable structure", "Irrigation and soil loads on terraces", "Acoustic separation between stages and homes"],
+      score: clamp(orig),
+      reasoning: q ? `Each idea has precedents; ${lc(p.essence)} fused with ${q.motif} is less common.` : `Precedents exist for ${lc(p.essence)}; this organises the whole building around it.`,
+      precedents,
+      fit: { verdict: p.fit.verdict, explanation: p.fit.explanation, capabilityGaps: p.fit.gaps, assumptions: "No information about the practice was provided." },
+      technicalQuestions: [...p.questions],
     },
-    package: {
-      designRationale: `${concept.name} organises an Italian-inspired luxury condominium as a vertical garden theatre. Private terraces, shared stages and the skyline follow one principle, giving residents everyday privacy and a seasonal social life.`,
-      developmentSteps: [
-        { title: "Site & feasibility study", description: "Test massing, setbacks and terrace loads on the site." },
-        { title: "Concept design", description: "Develop the stage sequence and terrace module." },
-        { title: "Design development", description: "Coordinate structure, landscape, acoustics and services." },
-        { title: "Authority approvals", description: "Planning, fire and accessibility submissions." },
-        { title: "Tender & construction", description: "Procure and build with landscape establishment." },
-      ],
-      designSpecification: `${concept.name}: a stepped residential tower of planted terraces and projecting theatre-box balconies, with double-height shared garden stages every five floors and a crowning roof garden; warm travertine, bronze screens and dense tropical planting; set among mid-rise neighbours with a tree-lined street frontage (surroundings indicative).`,
-      imagePrompts: {
-        conceptSheet: `Landscape 16:9 concept sheet of ${concept.name}: left, whole-building massing in its street context; right, a sectional perspective of terraces and shared stages.`,
-        day: `Realistic daytime perspective of ${concept.name} in tropical daylight among indicative mid-rise neighbours.`,
-        night: "Change only the lighting of the day render to night with warm interior and terrace lighting.",
-        rain: "Change only the weather of the day render to heavy tropical rain.",
-      },
+    package: packageFor(c, p, q),
+  };
+}
+
+function packageFor(c: ConceptForModel, p: Archetype, q: Archetype | null): EvaluationOut["package"] {
+  return {
+    designRationale: `${c.name} organises the building around one idea: ${lc(c.proposition)} ${c.macro} The same principle shapes each home and the shared spaces.`,
+    developmentSteps: [
+      { title: "Site & feasibility study", description: "Test massing, setbacks and capacity on the site." },
+      { title: "Concept design", description: `Develop the ${p.place} and shared spaces.` },
+      { title: "Design development", description: "Coordinate structure, services and specialist inputs." },
+      { title: "Authority approvals", description: "Planning, fire and accessibility submissions." },
+      { title: "Tender & construction", description: "Procure and build with specialist partners." },
+    ],
+    designSpecification: `${c.name}: ${p.spec}${q ? `, fused with ${q.motif}` : ""}. ${c.macro} Warm stone, bronze and dense planting; surroundings indicative.`,
+    imagePrompts: {
+      conceptSheet: `Concept sheet of ${c.name}: whole building in context; diagram of ${lc(p.essence)}.`,
+      day: `Daytime perspective of ${c.name} in its indicative street context.`,
+      night: "Change only the lighting of the day render to night.",
+      rain: "Change only the weather of the day render to heavy tropical rain.",
     },
   };
 }
+
+/* --------------------------------- provider --------------------------------- */
 
 export const demoProvider: StudioProvider = {
   mode: "demo",
 
   async spark(t) {
-    await pause(500);
+    await pause(450);
     return {
       ...SPARK,
       siteReading: t.images.length
         ? {
-            observed: [`${t.images.length} site reference image(s) received — Demo Mode does not analyse them`],
-            inferred: ["Street frontage assumed on the longest boundary (indicative)"],
-            unknown: ["Exact neighbouring heights", "North orientation"],
+            observed: [`${t.images.length} site reference image(s) received — not analysed in Demo Mode`],
+            inferred: [],
+            unknown: ["Site boundary, orientation and neighbours (Live AI reads the images)"],
             orientation: "unknown (demo)",
-            boundary: "Indicative rectangular plot (demo)",
-            roads: "One primary street frontage (demo)",
-            neighbouringMassing: "Mid-rise residential neighbours (indicative, demo)",
-            openSpaceAndLandscape: "Street trees and a small park (indicative, demo)",
-            imageContextSummary: "Indicative mid-rise residential street with trees (demo).",
+            boundary: "not analysed (demo)",
+            roads: "not analysed (demo)",
+            neighbouringMassing: "indicative only (demo)",
+            openSpaceAndLandscape: "indicative only (demo)",
+            imageContextSummary: "Indicative surroundings (Demo Mode does not analyse site images).",
           }
         : null,
     };
   },
 
   async concepts(t) {
-    await pause(600);
-    const names = t.ingredients.map((i) => i.name);
-    const human = t.ingredients.filter((i) => i.origin === "human").map((i) => i.name);
+    await pause(550);
+    const map = formsOf(t.ingredients);
+    const forms = [...map.keys()];
+    const hasHuman = t.ingredients.some((i) => i.origin === "human");
+    const a = forms[0] ?? "stacked-stages";
+    const bSel = forms[1] ?? null;
+    const b = bSel ?? A(a).partner;
+    const c = forms[2] ?? forms[1] ?? a;
+    const tags = (f: DiagramForm) => map.get(f) ?? [];
+    const f = fusion(A(a), A(b));
+    const concepts: Omit<ConceptOption, "id">[] = [
+      { ...A(a).conventional, tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] } },
+      { name: f.name, idea: f.idea, how: f.how, tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] } },
+      { ...A(c).unconventional, tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] } },
+    ];
     return {
-      botLine: "Three different logics. Pick, combine or overrule me.",
-      concepts: conceptsFor(names, human).map(({ name, idea, how, tags, logic, mechanism }) => ({ name, idea, how, tags, logic, mechanism })),
+      botLine: forms.length === 0
+        ? "Demo Mode can't read free text — here are library directions. Live AI uses your idea."
+        : hasHuman
+          ? "Your own idea is kept as a seed; Live AI would weave it in."
+          : forms.length > 1
+            ? "Two ideas walk into a building…"
+            : "Three different logics. Pick, combine or overrule me.",
+      concepts,
     };
   },
 
   async develop(t) {
-    await pause(700);
+    await pause(650);
     return developDemo(t);
   },
 
   async evaluate(t) {
-    await pause(700);
-    return { out: evaluationDemo(t.concept, { wild: t.concept.dna.some((d) => /night|wild/i.test(d)), refined: false }), retrieved: [], searched: false };
+    await pause(650);
+    return { out: evaluationDemo(t.concept), retrieved: [], searched: false };
   },
 
   async refine(t) {
-    await pause(700);
+    await pause(650);
     const c = t.concept;
+    const p = A(c.diagram.form);
+    const human = t.refinement.origin === "human";
+    const match = human ? undefined : p.refinements.find((r) => t.refinement.text.startsWith(r.title));
+    const scale = { micro: c.micro, meso: c.meso, macro: c.macro, ...(match ? match.scale : {}) };
+    const change = match ? match.change : `Your refinement “${t.refinement.text}” is recorded — Live AI would integrate it.`;
     const development: DevelopmentOut = {
       botLine: "Tightened the bolts, kept the magic.",
       name: c.name,
       proposition: c.proposition,
-      dna: Array.from(new Set([...c.dna, t.refinement.origin === "human" ? "Your refinement" : "Repeatable structure"])).slice(0, 6),
-      micro: c.micro,
-      meso: c.meso,
-      macro: `${c.macro.replace(/\.$/, "")}, built from one repeatable terrace module.`,
-      mechanismsApplied: [{ mechanism: "Creative Challenge", how: `Refined the key weakness: ${t.refinement.text}`.slice(0, 120) }],
-      transformations: [`Refinement: ${t.refinement.text}`],
+      change,
+      diagram: { ...c.diagram, mods: Array.from(new Set([...c.diagram.mods, "refined"])) as DiagramMod[] },
+      dna: Array.from(new Set([...c.dna, match ? match.dna : "Your refinement"])).slice(-6),
+      ...scale,
+      mechanismsApplied: [{ mechanism: "Creative Challenge", how: `Resolved: ${lc(t.previous.challenge)}`.slice(0, 140) }],
+      transformations: [change],
       emergentValue: c.emergentValue,
     };
-    const ev = evaluationDemo({ ...c, ...development }, { wild: false, refined: true });
-    const { novelty: _n, ...evaluation } = ev;
+    const next = evaluationDemo({ ...c, ...development, emergentValue: c.emergentValue, humanScaleEdits: c.humanScaleEdits, transformations: development.transformations });
+    const { novelty: _n, ...evaluation } = next;
     void _n;
     return { development, evaluation };
   },
 
   async image(req) {
-    await pause(600);
-    return { bytes: new TextEncoder().encode(demoIllustration(req.kind, req.conceptName)), contentType: "image/svg+xml" };
+    await pause(500);
+    const spec = req.spec ?? { form: "stacked-stages", accent: null, mods: [] };
+    return { bytes: new TextEncoder().encode(demoIllustration(req.kind, req.conceptName, spec, req.scale, req.proposition)), contentType: "image/svg+xml" };
   },
 };
 
-/* --------------------- Pre-made demo illustrations (SVG) --------------------- */
+/* --------------------- pre-made demo illustrations (SVG) --------------------- */
 
-function esc(s: string) {
-  return s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function nest(svg: string, x: number, y: number, w: number, h: number) {
+  return svg.replace(/^<svg[^>]*viewBox="([^"]+)"[^>]*>/, `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="$1">`);
 }
 
-/** Stepped terraced tower with theatre-box balconies, drawn procedurally. */
-function tower(x: number, ground: number, s: number, palette: { wall: string; line: string; green: string; glass: string; lit?: string }) {
-  let g = "";
-  const floors = 18;
-  for (let f = 0; f < floors; f++) {
-    const step = Math.floor(f / 5);
-    const w = (260 - step * 34) * s;
-    const fx = x + (step * 17 * s);
-    const y = ground - (f + 1) * 30 * s;
-    const stage = f % 5 === 4;
-    g += `<rect x="${fx}" y="${y}" width="${w}" height="${30 * s}" fill="${stage ? palette.green : palette.wall}" stroke="${palette.line}" stroke-width="${1.2 * s}"/>`;
-    if (!stage) {
-      for (let k = 0; k < 5; k++) {
-        const wx = fx + 12 * s + k * (w - 24 * s) / 5;
-        g += `<rect x="${wx}" y="${y + 7 * s}" width="${(w - 24 * s) / 5 - 8 * s}" height="${16 * s}" fill="${palette.lit && (f * 7 + k * 3) % 4 === 0 ? palette.lit : palette.glass}" stroke="${palette.line}" stroke-width="${0.6 * s}"/>`;
-      }
-      // theatre-box balcony
-      g += `<path d="M${fx + w} ${y + 26 * s} q ${18 * s} 0 ${18 * s} -${12 * s}" fill="none" stroke="${palette.line}" stroke-width="${1.2 * s}"/>`;
-      g += `<circle cx="${fx + w + 10 * s}" cy="${y + 20 * s}" r="${4 * s}" fill="${palette.green}"/>`;
-    } else {
-      for (let k = 0; k < 7; k++) g += `<circle cx="${fx + 18 * s + k * (w - 36 * s) / 6}" cy="${y + 10 * s}" r="${7 * s}" fill="${palette.green}" stroke="${palette.line}" stroke-width="${0.5 * s}"/>`;
-    }
+function wrap(text: string, max: number) {
+  const out: string[] = [];
+  let line = "";
+  for (const w of text.split(/\s+/)) {
+    if ((line + " " + w).trim().length > max) {
+      out.push(line.trim());
+      line = w;
+    } else line += ` ${w}`;
   }
-  return g;
+  if (line.trim()) out.push(line.trim());
+  return out;
 }
 
-function neighbours(ground: number, palette: { wall: string; line: string }) {
-  return [
-    [60, 260, 150],
-    [1060, 300, 170],
-    [1270, 220, 190],
-    [230, 180, 120],
-  ]
-    .map(([x, h, w]) => `<rect x="${x}" y="${ground - h}" width="${w}" height="${h}" fill="${palette.wall}" stroke="${palette.line}" stroke-width="1"/>`)
-    .join("");
-}
-
-function trees(ground: number, color: string, line: string) {
-  return Array.from({ length: 12 }, (_, i) => {
-    const x = 40 + i * 125;
-    return `<line x1="${x}" y1="${ground}" x2="${x}" y2="${ground - 30}" stroke="${line}"/><circle cx="${x}" cy="${ground - 42}" r="22" fill="${color}" stroke="${line}" stroke-width="0.8"/>`;
-  }).join("");
-}
-
-function demoIllustration(kind: string, name: string) {
+function demoIllustration(kind: string, name: string, spec: DiagramSpec, scale?: { micro: string; meso: string; macro: string }, proposition?: string) {
   const W = 1536;
   const H = 1024;
-  const ground = 880;
-  const banner = `<rect x="0" y="0" width="${W}" height="64" fill="#e2402a"/><text x="32" y="42" font-family="monospace" font-size="26" fill="#fff">DEMO MODE · pre-made illustration, not AI-generated · ${esc(kind.replace("_", " ").toUpperCase())}</text>`;
-  const caption = (c: string) => `<text x="32" y="${H - 28}" font-family="monospace" font-size="22" fill="${c}">${esc(name)} · surroundings indicative</text>`;
-
   if (kind === "concept_sheet") {
-    const line = { wall: "#ffffff", line: "#1c1d24", green: "#e9e9e9", glass: "#f4f4f4" };
-    let section = "";
-    for (let f = 0; f < 15; f++) {
-      const y = 860 - f * 44;
-      const stage = f % 5 === 4;
-      section += `<rect x="1010" y="${y - 44}" width="300" height="44" fill="${stage ? "#ececec" : "#fff"}" stroke="#1c1d24"/>`;
-      section += `<path d="M1310 ${y - 6} q 40 0 40 -26" fill="none" stroke="#1c1d24" stroke-width="1.5"/>`;
-      if (stage) section += `<text x="1030" y="${y - 16}" font-family="monospace" font-size="14" fill="#555">shared garden stage</text>`;
-    }
-    section += `<path d="M960 860 L1400 860" stroke="#1c1d24" stroke-width="2"/><text x="1010" y="118" font-family="monospace" font-size="18" fill="#1c1d24">SECTION · the creative principle</text><text x="1010" y="142" font-family="monospace" font-size="14" fill="#555">balconies as theatre boxes facing shared stages</text>`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>
-<g stroke="#000" stroke-opacity=".05">${Array.from({ length: 48 }, (_, i) => `<line x1="${i * 32}" y1="0" x2="${i * 32}" y2="${H}"/>`).join("")}</g>
-${neighbours(ground, { wall: "#fafafa", line: "#9a9a9a" })}${tree_line(ground)}${tower(470, ground, 1, line)}
-<line x1="0" y1="${ground}" x2="900" y2="${ground}" stroke="#1c1d24" stroke-width="2"/><text x="40" y="180" font-family="monospace" font-size="18" fill="#1c1d24">WHOLE BUILDING · massing in context</text>
-<line x1="930" y1="140" x2="930" y2="940" stroke="#1c1d24" stroke-dasharray="6 6"/>${section}${banner}${caption("#1c1d24")}</svg>`;
+    const main = nest(diagramSvg(spec, { width: 900, height: 700, palette: "line", context: true }), 30, 150, 900, 700);
+    const panels = (["micro", "meso", "macro"] as const)
+      .map((k, i) => {
+        const y = 170 + i * 250;
+        const label = k === "micro" ? "THE HOME" : k === "meso" ? "THE SPACES" : "THE BUILDING";
+        const lines = wrap(scale?.[k] ?? "", 27)
+          .map((l, j) => `<text x="1170" y="${y + 70 + j * 30}" font-family="Georgia, serif" font-style="italic" font-size="24" fill="#1c1d24">${esc(l)}</text>`)
+          .join("");
+        const mini = nest(diagramSvg(spec, { width: 200, height: 160, palette: "line", ghost: k !== "macro" }), 960, y, 190, 170);
+        return `<line x1="960" y1="${y - 14}" x2="${W - 40}" y2="${y - 14}" stroke="#1c1d24" stroke-opacity=".15"/>${mini}<text x="1170" y="${y + 30}" font-family="monospace" font-size="20" letter-spacing="3" fill="#293fd5">${label}</text>${lines}`;
+      })
+      .join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#ffffff"/>
+<text x="40" y="70" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="52" fill="#1c1d24">${esc(name.toUpperCase())}</text>
+<text x="40" y="112" font-family="Georgia, serif" font-style="italic" font-size="26" fill="#4a4b55">${esc(proposition ?? "")}</text>
+<text x="40" y="168" font-family="monospace" font-size="18" letter-spacing="3" fill="#7b7c86">WHOLE BUILDING · IN CONTEXT</text>
+<line x1="940" y1="150" x2="940" y2="${H - 80}" stroke="#1c1d24" stroke-dasharray="6 6" stroke-opacity=".4"/>
+${main}${panels}<text x="40" y="${H - 28}" font-family="monospace" font-size="18" fill="#7b7c86">DEMO MODE · pre-made schematic illustration, not AI-generated · surroundings indicative</text></svg>`;
   }
-
-  const sky = { day: "#cfe3f5", night: "#0c1233", rain: "#6c7886" }[kind] ?? "#cfe3f5";
-  const pal =
-    kind === "night"
-      ? { wall: "#2a2f45", line: "#0b0d18", green: "#1f4a32", glass: "#1b2340", lit: "#f6d27a" }
-      : kind === "rain"
-        ? { wall: "#b9b2a4", line: "#4b4b52", green: "#4f6b4a", glass: "#7d8796" }
-        : { wall: "#e7dcc5", line: "#5b5040", green: "#6f9b57", glass: "#9cc1dd" };
-  const rain =
-    kind === "rain"
-      ? Array.from({ length: 160 }, (_, i) => `<line x1="${(i * 97) % W}" y1="${(i * 61) % H}" x2="${((i * 97) % W) - 12}" y2="${((i * 61) % H) + 36}" stroke="#e8eef4" stroke-opacity=".7" stroke-width="1.5"/>`).join("")
-      : "";
-  const stars = kind === "night" ? Array.from({ length: 60 }, (_, i) => `<circle cx="${(i * 233) % W}" cy="${80 + ((i * 97) % 380)}" r="1.4" fill="#fff" fill-opacity=".7"/>`).join("") : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${sky}"/>${stars}
-${neighbours(ground, { wall: kind === "night" ? "#1d2238" : kind === "rain" ? "#8f95a0" : "#d9d4c8", line: pal.line })}
-${tower(600, ground, 1.05, pal)}
-<rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="${kind === "night" ? "#151a2e" : kind === "rain" ? "#55606c" : "#b9b6ad"}"/>
-${trees(ground, pal.green, pal.line)}${rain}${banner}${caption(kind === "day" ? "#1c1d24" : "#f4f1e7")}</svg>`;
-}
-
-function tree_line(ground: number) {
-  return Array.from({ length: 8 }, (_, i) => `<circle cx="${60 + i * 110}" cy="${ground - 24}" r="18" fill="none" stroke="#1c1d24" stroke-width="1"/>`).join("");
+  const palette = kind === "night" ? "night" : kind === "rain" ? "rain" : "day";
+  const scene = nest(diagramSvg(spec, { width: 1536, height: 1024, palette, context: true }), 0, 0, W, H);
+  const fg = kind === "day" ? "#1c1d24" : "#f4f1e7";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${scene}
+<text x="40" y="70" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="40" fill="${fg}">${esc(name.toUpperCase())}</text>
+<text x="40" y="${H - 28}" font-family="monospace" font-size="18" fill="${fg}" opacity=".8">DEMO MODE · pre-made schematic ${esc(kind)} view, not AI-generated · surroundings indicative</text></svg>`;
 }

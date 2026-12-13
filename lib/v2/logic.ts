@@ -3,6 +3,7 @@
  * human–AI contribution tracking, creative journey and the confirmed package.
  */
 import type { ConceptPackage } from "../schemas";
+import type { DiagramSpec } from "../diagrams";
 import { POWER_UPS } from "./types";
 import type {
   ConceptOption,
@@ -91,11 +92,21 @@ export function lineage(s: V2State, devId: string | null): Development[] {
 export type DnaItem = { label: string; origin: Origin; note?: string };
 
 /** Compact Design DNA: ingredients (with origin), developed traits (joint) and human interventions. */
+/** Ingredients the concept actually drew on (via its source concepts' tags); all of them before a concept exists. */
+export function usedIngredients(s: V2State, devId: string | null = s.activeDevelopmentId): Ingredient[] {
+  const chain = lineage(s, devId);
+  const set = chain.length ? s.conceptSets.find((x) => x.id === chain[0].inputs.conceptSetId) : activeSet(s);
+  if (!set) return [];
+  if (!chain.length) return set.ingredients;
+  const tags = new Set(set.concepts.filter((c) => chain[0].inputs.conceptIds.includes(c.id)).flatMap((c) => c.tags.map((t) => t.toLowerCase())));
+  const used = set.ingredients.filter((i) => tags.has(i.name.toLowerCase()) || i.origin === "human");
+  return used.length ? used : set.ingredients;
+}
+
 export function designDna(s: V2State): DnaItem[] {
   const out: DnaItem[] = [];
-  const set = activeSet(s);
   const dev = activeDev(s);
-  for (const i of set?.ingredients ?? []) out.push({ label: i.name, origin: i.origin, note: i.principle });
+  for (const i of usedIngredients(s)) out.push({ label: i.name, origin: i.origin, note: i.principle });
   if (dev) {
     for (const t of dev.dna) out.push({ label: t, origin: "joint" });
     for (const d of lineage(s, dev.id)) {
@@ -217,6 +228,7 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
     pkg,
     extras: {
       proposition: dev.proposition,
+      diagram: dev.diagram,
       dna: designDna({ ...s, activeDevelopmentId: devId }),
       scale,
       mechanisms: mech,
@@ -225,13 +237,41 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
       ingredients: set?.ingredients ?? [],
       contributions: c,
       journey: journeyChain(s, devId),
+      story: story(s, devId),
       evaluation: ev,
     },
   };
 }
 
+export type StoryStep =
+  | { kind: "ingredients"; items: Ingredient[] }
+  | { kind: "concept"; label: string; diagram?: DiagramSpec }
+  | { kind: "power"; powers: string[] }
+  | { kind: "refine"; label: string; origin: "ai" | "human" }
+  | { kind: "final"; label: string; diagram: DiagramSpec };
+
+/** Structured creative journey for the gallery's visual narrative — only what actually happened. */
+export function story(s: V2State, devId: string | null = s.activeDevelopmentId): StoryStep[] {
+  const chain = lineage(s, devId);
+  if (!chain.length) return [];
+  const set = s.conceptSets.find((x) => x.id === chain[0].inputs.conceptSetId);
+  const steps: StoryStep[] = [{ kind: "ingredients", items: usedIngredients(s, devId) }];
+  const picked = (set?.concepts ?? []).filter((c) => chain[0].inputs.conceptIds.includes(c.id));
+  for (const c of picked) steps.push({ kind: "concept", label: c.name, diagram: c.diagram });
+  if (chain[0].inputs.ownDirection) steps.push({ kind: "concept", label: "Your own direction" });
+  for (const d of chain) {
+    if (d.refinedFrom) steps.push({ kind: "refine", label: d.refinedFrom.origin === "human" ? "Your refinement" : d.refinedFrom.refinement.split(" — ")[0], origin: d.refinedFrom.origin });
+    else if (d.inputs.powerUps.length) steps.push({ kind: "power", powers: d.inputs.powerUps });
+  }
+  const last = chain.at(-1)!;
+  steps.push({ kind: "final", label: last.name, diagram: last.diagram });
+  return steps;
+}
+
 export type V2ConfirmedExtras = {
+  story: StoryStep[];
   proposition: string;
+  diagram: DiagramSpec;
   dna: DnaItem[];
   scale: { micro: string; meso: string; macro: string };
   mechanisms: { mechanism: string; how: string[] }[];

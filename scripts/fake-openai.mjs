@@ -29,6 +29,8 @@ const DEV = (extra = "") => ({
   botLine: "[FAKE-API] developed",
   name: `Fake Living Opera${extra}`,
   proposition: "[FAKE-API] proposition",
+  change: "[FAKE-API] what changed",
+  diagram: { form: "stacked-stages", accent: "stepped-terraces", mods: extra ? ["refined"] : [] },
   dna: ["Fake trait A", "Fake trait B", "Fake trait C"],
   micro: "[FAKE-API] micro",
   meso: "[FAKE-API] meso",
@@ -97,7 +99,7 @@ async function responses(req, res, raw) {
   else if (format === "concepts")
     obj = {
       botLine: "[FAKE-API] concepts",
-      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy" })),
+      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy", diagram: { form: ["stepped-terraces", "stacked-stages", "branching-arms"][i], accent: i === 1 ? "stepped-terraces" : null, mods: [] } })),
     };
   else if (format === "develop") obj = DEV();
   else if (format === "evaluate") {

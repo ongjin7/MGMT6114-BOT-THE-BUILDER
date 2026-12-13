@@ -2,11 +2,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { IsoCity } from "@/components/brand";
+import { EvolutionHero } from "@/components/v3/EvolutionHero";
 import { ButtonLink, ErrorNote, Tag, fmtDate } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 import type { ProjectSummary } from "@/lib/project-types";
-import { STAGES } from "@/lib/schemas";
 
 export function Dashboard() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -25,45 +24,37 @@ export function Dashboard() {
 
   return (
     <AppShell>
-      <div className="blueprint">
-        <section className="mx-auto grid max-w-7xl gap-10 px-5 pb-10 pt-12 lg:grid-cols-[1.1fr_1fr] lg:pt-16">
+      <div>
+        <section className="mx-auto grid max-w-7xl items-center gap-10 px-5 pb-6 pt-10 lg:grid-cols-[0.9fr_1.1fr]">
           <div className="animate-rise">
             <div className="flex items-center gap-3">
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-signal font-display text-2xl font-bold ring-2 ring-ink">JO</span>
-              <span className="eyebrow text-ink-2">My Studio · 01</span>
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-signal font-display text-xl font-bold ring-1 ring-ink/40">JO</span>
+              <span className="eyebrow text-ink-3">My Studio</span>
             </div>
-            <h1 className="display mt-6 text-[clamp(3.4rem,8vw,6.5rem)]">
+            <h1 className="mt-5 font-display text-[clamp(2.4rem,4.6vw,3.8rem)] font-extrabold uppercase leading-[0.95] tracking-tight">
               Welcome back, <span className="text-cobalt">JO</span>
             </h1>
-            <p className="mt-5 font-display text-[clamp(1.6rem,3vw,2.4rem)] font-extrabold uppercase tracking-wide">
-              <span className="text-cobalt">Borrow.</span> <span className="text-ink">Blend.</span> <span className="bg-signal px-1.5">Build.</span>
+            <p className="mt-3 font-display text-[clamp(1.3rem,2.2vw,1.8rem)] font-extrabold uppercase tracking-wide">
+              <span className="text-cobalt">Borrow.</span> <span>Blend.</span> <span className="rounded-sm bg-signal px-1.5">Build.</span>
             </p>
-            <p className="editorial mt-2 max-w-xl text-xl text-ink-2">Three playful rounds from a spark of inspiration to a concept sheet. Make creativity feel like play.</p>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <ButtonLink href="/setup" variant="primary" className="!px-7 !py-4 !text-sm">
-                + Start New Build →
-              </ButtonLink>
-              <a href="#saved" className="eyebrow text-ink-2 underline-offset-4 hover:text-cobalt hover:underline">
-                Saved Project Builds ↓
-              </a>
+            <p className="editorial mt-2 max-w-md text-lg text-ink-2">Make creativity feel like play.</p>
+            <div className="mt-7 flex flex-wrap items-center gap-5">
+              <Link href="/setup" className="group inline-flex items-center gap-3 rounded-full bg-ink px-7 py-4 font-mono text-sm uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
+                Start new build
+                <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-signal text-ink transition group-hover:translate-x-1">+</span>
+              </Link>
+              <a href="#saved" className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">Saved builds ↓</a>
             </div>
           </div>
-          <div className="relative hidden lg:block">
-            <IsoCity className="w-full" />
-            <div className="absolute bottom-2 left-0 flex gap-6">
-              {["Spark", "Remix", "Build"].map((s, i) => (
-                <span key={s} className="eyebrow text-ink-3">
-                  <span className="text-route">●</span> {String(i + 1).padStart(2, "0")} {s}
-                </span>
-              ))}
-            </div>
+          <div className="hidden lg:block">
+            <EvolutionHero />
           </div>
         </section>
       </div>
 
       <section id="saved" className="mx-auto max-w-7xl px-5 pb-20 pt-6">
-        <div className="flex items-end justify-between border-b-2 border-ink pb-3">
-          <h2 className="display text-4xl">
+        <div className="flex items-end justify-between border-b border-ink/15 pb-3">
+          <h2 className="font-display text-3xl font-bold uppercase tracking-tight">
             Saved Project Builds{" "}
             {projects && <span className="font-mono text-base font-normal text-ink-3">({projects.length})</span>}
           </h2>
@@ -81,7 +72,7 @@ export function Dashboard() {
         )}
 
         {projects?.length === 0 && (
-          <div className="mt-8 grid items-center gap-8 border border-dashed border-ink/30 bg-sheet p-10 md:grid-cols-[auto_1fr]">
+          <div className="mt-8 grid items-center gap-8 rounded-3xl border border-dashed border-ink/20 bg-white/60 p-10 md:grid-cols-[auto_1fr]">
             <svg viewBox="0 0 120 90" className="h-28 w-36" aria-hidden>
               <path d="M10 70 L60 45 L110 70 L60 95 Z" fill="none" stroke="#293fd5" strokeDasharray="4 4" />
               <path d="M40 60 L60 50 L80 60 V30 L60 20 L40 30 Z" fill="#fff" stroke="#1c1d24" />
@@ -103,12 +94,12 @@ export function Dashboard() {
         {projects && projects.length > 0 && (
           <ul className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((p, i) => (
-              <li key={p.id} className="animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
+              <li key={p.id} className="min-w-0 animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
                 <Link
                   href={`/concept?id=${p.id}`}
-                  className="crop group block bg-sheet shadow-[var(--shadow-card)] transition hover:-translate-y-1 hover:shadow-[var(--shadow-lift)]"
+                  className="group block overflow-hidden rounded-2xl bg-white ring-1 ring-ink/5 transition hover:-translate-y-1 hover:shadow-[0_24px_50px_-28px_rgba(23,37,143,.5)]"
                 >
-                  <div className="relative aspect-[3/2] overflow-hidden bg-ink">
+                  <div className="relative aspect-[3/2] overflow-hidden bg-[#121319]">
                     {p.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
@@ -118,7 +109,7 @@ export function Dashboard() {
                       </div>
                     )}
                     <span className="absolute left-3 top-3">
-                      <Tag tone="ink">{STAGES[p.stage - 1].name}</Tag>
+                      {p.conceptName ? <Tag tone="ink">Confirmed</Tag> : <Tag tone="line">In progress</Tag>}
                     </span>
                   </div>
                   <div className="flex items-start justify-between gap-3 p-4">

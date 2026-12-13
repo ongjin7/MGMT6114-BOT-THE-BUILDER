@@ -162,6 +162,8 @@ function developInputs(v2: V2State, body: Extract<StudioRequest, { action: "deve
   const conceptIds = body.conceptIds.filter((cid) => set.concepts.some((c) => c.id === cid));
   if (!base && !conceptIds.length && !body.ownDirection) throw new HttpError(400, "Pick a concept, combine several, or write your own direction.");
   const powerUps = Array.from(new Set(body.powerUps)).filter((p) => (p === "twist" ? !!body.twist : true));
+  // Selecting several directions IS a combination: record it honestly as Fuse it.
+  if (!base && conceptIds.length > 1 && !powerUps.includes("fuse")) powerUps.unshift("fuse");
   if (powerUps.includes("fuse") && conceptIds.length + (body.ownDirection ? 1 : 0) + (base ? 1 : 0) < 2) {
     throw new HttpError(400, "Fuse it needs two or more concepts (or a concept plus your own direction).");
   }
@@ -235,6 +237,7 @@ function forModel(d: Development): ConceptForModel {
   return {
     name: d.name,
     proposition: d.proposition,
+    diagram: d.diagram,
     dna: d.dna,
     ...s,
     humanScaleEdits: Object.entries(d.scaleEdits).map(([k, v]) => `${k}: ${v}`),
@@ -247,14 +250,15 @@ function tidyDevelopment(d: DevelopmentOut): DevelopmentOut {
   return {
     ...d,
     botLine: words(d.botLine, 16),
-    name: words(d.name, 6),
-    proposition: words(d.proposition, 28),
-    dna: d.dna.map((x) => words(x, 5)).slice(0, 6),
-    micro: words(d.micro, 22),
-    meso: words(d.meso, 22),
-    macro: words(d.macro, 24),
-    transformations: d.transformations.map((x) => words(x, 18)).slice(0, 3),
-    emergentValue: words(d.emergentValue, 26),
+    name: words(d.name, 7),
+    proposition: words(d.proposition, 18),
+    change: words(d.change, 30),
+    dna: d.dna.map((x) => words(x, 4)).slice(0, 6),
+    micro: words(d.micro, 18),
+    meso: words(d.meso, 18),
+    macro: words(d.macro, 18),
+    transformations: d.transformations.map((x) => words(x, 28)).slice(0, 3),
+    emergentValue: words(d.emergentValue, 20),
   };
 }
 
@@ -333,9 +337,9 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
       const concepts: ConceptOption[] = out.concepts.slice(0, 3).map((c, i) => ({
         ...c,
         id: `${setId}-${i + 1}`,
-        name: words(c.name, 6),
-        idea: words(c.idea, 18),
-        how: words(c.how, 28),
+        name: words(c.name, 7),
+        idea: words(c.idea, 16),
+        how: words(c.how, 30),
         tags: c.tags.slice(0, 4),
       }));
       v2.conceptSets.push({ id: setId, signature: ingredientSignature(ingredients), ingredients, botLine: words(out.botLine, 16), concepts, mock, at: now() });

@@ -4,17 +4,21 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
-import { Button, ButtonLink, ErrorNote, Tag } from "@/components/ui";
+import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
-import { Blender, BotSays, DesignDNA, IngredientCard, OriginBadge, RoundTracker, ScalePanels, Scorecard } from "@/components/v2/parts";
+import { Scorecard } from "@/components/v2/parts";
+import { Diagram } from "@/components/v3/Diagram";
+import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, ScaleVignette, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
+import type { DiagramSpec } from "@/lib/diagrams";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
-import { activeDev, activeSet, designDna, effectiveScale, evalFor, journeyChain, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type Ingredient, type PowerUpKey, type RoundKey, type V2State } from "@/lib/v2/types";
+import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
+import { POWER_UPS, type Development, type Ingredient, type PowerUpKey, type RoundKey, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
+const SHORT: Record<PowerUpKey, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
 
 export function StudioView() {
   const id = useSearchParams().get("id");
@@ -26,8 +30,7 @@ export function StudioView() {
   const [view, setView] = useState<RoundKey | null>(null);
   const [moment, setMoment] = useState<{ m: BotMoment; seed: number; text?: string }>({ m: "welcome", seed: 0 });
   const started = useRef(false);
-
-  const say = (m: BotMoment, text?: string) => setMoment((p) => ({ m, seed: p.seed + 1, text }));
+  const say = useCallback((m: BotMoment, text?: string) => setMoment((p) => ({ m, seed: p.seed + 1, text })), []);
 
   const load = useCallback(async () => {
     if (!id) return null;
@@ -60,7 +63,7 @@ export function StudioView() {
         setPending(null);
       }
     },
-    [load],
+    [load, say],
   );
 
   // Load, then run SPARK (AI call 1) once if this build has no inspirations yet.
@@ -75,7 +78,7 @@ export function StudioView() {
         const v2 = project.data.v2;
         if (v2 && !v2.spark && !project.data.pendingRequest && !started.current) {
           started.current = true;
-          act("BOT is gathering inspirations", "sparkLoading", { action: "spark", projectId: project.id, revision: project.revision }, (p) =>
+          act("Gathering inspirations", "sparkLoading", { action: "spark", projectId: project.id, revision: project.revision }, (p) =>
             setMoment((x) => ({ m: "welcome", seed: x.seed + 1, text: p.data.v2?.spark?.botLine })),
           );
         }
@@ -94,140 +97,112 @@ export function StudioView() {
   }, [project?.unsavedChanges]);
 
   const guardNav = (href: string) =>
-    !project?.unsavedChanges ||
-    href.startsWith("/studio") ||
-    href.startsWith("/concept") ||
-    window.confirm("This build isn't saved to My Studio yet. Leave anyway? It stays reachable from this page's link.");
+    !project?.unsavedChanges || href.startsWith("/studio") || href.startsWith("/concept") || window.confirm("This build isn't saved to My Studio yet. Leave anyway?");
 
-  if (!id) {
-    return (
-      <AppShell>
-        <Centered title="No build open" body="Start a new build or open one from My Studio." />
-      </AppShell>
-    );
-  }
-  if (loadError && !project) {
-    return (
-      <AppShell>
-        <div className="mx-auto max-w-xl p-10">
-          <ErrorNote message={loadError} onRetry={load} />
-        </div>
-      </AppShell>
-    );
-  }
+  if (!id) return <AppShell><Centered title="No build open" body="Start a new build or open one from My Studio." /></AppShell>;
+  if (loadError && !project) return <AppShell><div className="mx-auto max-w-xl p-10"><ErrorNote message={loadError} onRetry={load} /></div></AppShell>;
   if (project && !project.data.v2) return <LegacyNotice project={project} />;
 
   const v2 = project?.data.v2 as V2State | undefined;
   const round: RoundKey = view ?? v2?.round ?? "spark";
-  const reachable = { spark: !!v2?.spark, remix: !!v2?.conceptSets.length, build: !!(v2 && activeDev(v2)) };
+  const dev = v2 ? activeDev(v2) : null;
+  const reachable = { spark: !!v2?.spark, remix: !!v2?.conceptSets.length, build: !!dev };
   const base = project ? { projectId: project.id, revision: project.revision } : {};
   const busy = !!pending;
-  const dev = v2 ? activeDev(v2) : null;
   const line = pending ? botLine(pending.moment, moment.seed) : (moment.text ?? botLine(moment.m, moment.seed));
-  const liveCalls = v2?.aiCalls.filter((c) => !c.mock).length ?? 0;
+
+  const evaluate = () => act("Reviewing on the drawing board", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })));
 
   return (
     <AppShell projectId={id} wide onNavigate={guardNav}>
-      <div className="blueprint min-h-[calc(100vh-4rem)]">
-        <div className="mx-auto max-w-[1500px] px-4 pb-24 pt-6 sm:px-6">
-          {/* Top: rounds + BOT */}
-          <div className="grid items-end gap-4 lg:grid-cols-[1fr_auto]">
-            <RoundTracker round={round} reachable={reachable} onGo={(r) => setView(r)} />
-            <div className="flex items-center gap-2 text-xs text-ink-3 lg:justify-end">
-              {v2?.mode === "demo" ? (
-                <Tag tone="route">Demo build · pre-generated · no API usage</Tag>
-              ) : (
-                <Tag tone="ok">Live AI build · {liveCalls} AI call{liveCalls === 1 ? "" : "s"} so far</Tag>
-              )}
+      <div className="min-h-[calc(100vh-4rem)] bg-paper">
+        <div className="mx-auto max-w-[1440px] px-5 pb-28 pt-6 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <SlimProgress round={round} reachable={reachable} onGo={(r) => setView(r)} />
+            {v2 && round !== "build" && <DnaStrip items={designDna(v2)} className="hidden max-w-[52%] justify-end lg:flex" />}
+          </div>
+
+          <div className="mt-8">
+            <Bot line={line} busy={busy} />
+          </div>
+
+          {error && (
+            <ErrorNote
+              className="mt-6 rounded-xl"
+              message={error.message}
+              onRetry={error.retry ? () => act(error.retry!.label, error.retry!.moment, { ...error.retry!.body, revision: project?.revision }) : load}
+            />
+          )}
+          {busy && <Working label={pending!.label} />}
+
+          {project && v2 && !busy && round === "spark" && (
+            <Spark
+              project={project}
+              v2={v2}
+              onSay={say}
+              onCreate={(ingredients) => act("Mixing your ingredients", "conceptsLoading", { ...base, action: "concepts", ingredients }, (_p, c) => say(c ? "restore" : "remixReady"))}
+            />
+          )}
+          {project && v2 && !busy && round === "remix" && (
+            <Remix
+              v2={v2}
+              onSay={say}
+              onDevelop={(payload) => act("Remixing", "developLoading", { ...base, action: "develop", ...payload }, (_p, c) => say(c ? "restore" : "transformed"))}
+              onEditScale={(devId, k, v) => act("Saving your edit", "scaleEdited", { ...base, action: "edit_scale", developmentId: devId, [k]: v })}
+              onRestore={(devId) => act("Rewinding", "restore", { ...base, action: "restore", round: "remix", developmentId: devId })}
+              onBuild={() => (dev && evalFor(v2, dev.id) ? setView("build") : evaluate())}
+              onBackToSpark={() => setView("spark")}
+            />
+          )}
+          {project && v2 && !busy && round === "build" && dev && (
+            <Build
+              project={project}
+              v2={v2}
+              dev={dev}
+              onEvaluate={evaluate}
+              onRefine={(payload) => act("Refining", "refineLoading", { ...base, action: "refine", ...payload }, () => say("transformed"))}
+              onRestore={(devId) => act("Rewinding", "restore", { ...base, action: "restore", round: "build", developmentId: devId })}
+              onBack={() => setView("remix")}
+              onConfirm={async () => {
+                say("confirm");
+                setPending({ label: "Hard hats on", moment: "confirm", body: {} });
+                try {
+                  const { project: p } = await api.confirm(project.id, project.revision, dev.id);
+                  router.push(`/concept?id=${p.id}&reveal=1`);
+                } catch (e) {
+                  await load();
+                  setError({ message: e instanceof ApiError ? e.message : "Could not confirm." });
+                  setPending(null);
+                }
+              }}
+            />
+          )}
+          {project && v2 && !busy && !v2.spark && !project.data.pendingRequest && (
+            <div className="mt-8"><PrimaryCta onClick={() => act("Gathering inspirations", "sparkLoading", { ...base, action: "spark" })}>Start with BOT</PrimaryCta></div>
+          )}
+
+          {v2 && v2.journey.length > 0 && (
+            <div className="mt-20">
+              <Disclosure title="Creative journey" meta={`${v2.journey.length} steps · ${v2.aiCalls.filter((c) => !c.mock).length} live AI calls`}>
+                <ol className="space-y-1.5 border-l border-ink/15 pl-4 text-sm">
+                  {v2.journey.map((j, i) => (
+                    <li key={i} className="text-ink-2">
+                      <span className="eyebrow mr-2 !text-[0.6rem] text-ink-3">{j.actor === "human" ? "You" : j.actor === "ai" ? "BOT" : "Together"}</span>
+                      {j.label}
+                      {j.mechanisms && <span className="text-ink-3"> · {j.mechanisms.join(", ")}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </Disclosure>
             </div>
-          </div>
-
-          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <main className="min-w-0">
-              <BotSays line={line} thinking={busy} />
-              {error && (
-                <ErrorNote
-                  className="mt-4"
-                  message={error.message}
-                  onRetry={error.retry ? () => act(error.retry!.label, error.retry!.moment, { ...error.retry!.body, revision: project?.revision }) : load}
-                />
-              )}
-              {busy && <Working label={pending!.label} />}
-
-              {project && v2 && !busy && round === "spark" && (
-                <SparkRound project={project} v2={v2} onSay={say} onCreate={(ingredients) => act("Mixing your ingredients", "conceptsLoading", { ...base, action: "concepts", ingredients }, (_p, c) => say(c ? "restore" : "conceptsReady"))} />
-              )}
-              {project && v2 && !busy && round === "remix" && (
-                <RemixRound
-                  v2={v2}
-                  onSay={say}
-                  onDevelop={(payload) => act("Remixing and scaling up", "developLoading", { ...base, action: "develop", ...payload }, (_p, c) => say(c ? "restore" : "developed"))}
-                  onEditScale={(devId, k, v) => act("Saving your edit", "scaleEdited", { ...base, action: "edit_scale", developmentId: devId, [k]: v })}
-                  onRestore={(devId) => act("Rewinding", "restore", { ...base, action: "restore", round: "remix", developmentId: devId })}
-                  onBuild={() => act("Reviewing the concept", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })))}
-                  onBackToSpark={() => setView("spark")}
-                />
-              )}
-              {project && v2 && !busy && round === "build" && dev && (
-                <BuildRound
-                  project={project}
-                  v2={v2}
-                  onSay={say}
-                  onEvaluate={() => act("Reviewing the concept", "evaluateLoading", { ...base, action: "evaluate" })}
-                  onRefine={(payload) => act("Refining", "refineLoading", { ...base, action: "refine", ...payload })}
-                  onKeep={() => act("Locking it in", "keep", { ...base, action: "keep" })}
-                  onRestore={(devId) => act("Rewinding", "restore", { ...base, action: "restore", round: "build", developmentId: devId })}
-                  onRevisit={(r) => setView(r)}
-                  onConfirm={async () => {
-                    say("confirm");
-                    setPending({ label: "Hard hats on", moment: "confirm", body: {} });
-                    try {
-                      const { project: p } = await api.confirm(project.id, project.revision, dev.id);
-                      router.push(`/concept?id=${p.id}&reveal=1`);
-                    } catch (e) {
-                      await load();
-                      setError({ message: e instanceof ApiError ? e.message : "Could not confirm." });
-                      setPending(null);
-                    }
-                  }}
-                />
-              )}
-              {project && v2 && !busy && !v2.spark && !project.data.pendingRequest && (
-                <div className="mt-6">
-                  <Button onClick={() => act("BOT is gathering inspirations", "sparkLoading", { ...base, action: "spark" })}>Start with BOT →</Button>
-                </div>
-              )}
-            </main>
-
-            <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-              {v2 && (
-                <div className="border-2 border-ink bg-sheet p-4 shadow-[4px_4px_0_#1c1d24]">
-                  <DesignDNA title={dev?.name ?? null} items={designDna(v2)} />
-                </div>
-              )}
-              {v2 && v2.journey.length > 0 && (
-                <details className="border border-ink/15 bg-white p-3">
-                  <summary className="eyebrow cursor-pointer text-ink-2">Creative journey ({v2.journey.length})</summary>
-                  <ol className="mt-3 space-y-2 border-l-2 border-route/40 pl-3">
-                    {v2.journey.map((j, i) => (
-                      <li key={i} className="text-xs">
-                        <OriginBadge origin={j.actor === "human" ? "human" : j.actor === "ai" ? "ai" : "joint"} /> <span className="ml-1">{j.label}</span>
-                        {j.aiCall && <span className="ml-1 text-ink-3">· AI call</span>}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-              {project?.unsavedChanges && <p className="text-xs text-ink-3">Save this build from the Concept Gallery to keep it in My Studio.</p>}
-            </aside>
-          </div>
+          )}
         </div>
       </div>
     </AppShell>
   );
 }
 
-/* =============================== 01 · SPARK =============================== */
+/* ================================ 01 · SPARK ================================ */
 
 function useDraft<T>(key: string, init: () => T) {
   const [v, setV] = useState<T>(() => {
@@ -247,146 +222,216 @@ function useDraft<T>(key: string, init: () => T) {
   return [v, setV] as const;
 }
 
-function SparkRound({
-  project,
-  v2,
-  onSay,
-  onCreate,
-}: {
-  project: ClientProject;
-  v2: V2State;
-  onSay: (m: BotMoment) => void;
-  onCreate: (ings: Ingredient[]) => void;
-}) {
+function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V2State; onSay: (m: BotMoment) => void; onCreate: (i: Ingredient[]) => void }) {
   const spark = v2.spark;
   const set = activeSet(v2);
-  // Board state is client-only until LET'S CREATE: selecting, dragging, drawing wildcards and undo cost nothing.
-  const [board, setBoard] = useDraft<{ extras: Ingredient[]; picked: string[]; shuffled: boolean; history: string[][] }>(`bot-board-${project.id}`, () => ({
+  // Board state is client-only until the architect submits: selecting, dragging, wildcards and undo cost nothing.
+  const [board, setBoard] = useDraft<{ extras: Ingredient[]; picked: string[]; shuffled: boolean; history: string[][] }>(`bot-board3-${project.id}`, () => ({
     extras: (set?.ingredients ?? []).filter((i) => i.origin !== "ai"),
     picked: (set?.ingredients ?? []).map((i) => i.id),
     shuffled: false,
     history: [],
   }));
-  const [own, setOwn] = useState("");
-
   if (!spark) return null;
   const deck = board.shuffled ? spark.alternates : spark.inspirations;
   const all = [...spark.inspirations, ...spark.alternates, ...board.extras];
   const picked = board.picked.map((pid) => all.find((a) => a.id === pid)).filter((x): x is Ingredient => !!x);
   const visible = [...deck, ...board.extras.filter((e) => !deck.some((d) => d.id === e.id))];
-
-  const commit = (next: Partial<typeof board>) => setBoard((b) => ({ ...b, ...next, history: [...b.history.slice(-20), b.picked] }));
+  const push = (next: Partial<typeof board>) => setBoard((b) => ({ ...b, ...next, history: [...b.history.slice(-20), b.picked] }));
   const toggle = (ing: Ingredient) => {
     const on = board.picked.includes(ing.id);
-    commit({ picked: on ? board.picked.filter((x) => x !== ing.id) : [...board.picked, ing.id].slice(0, 8) });
-    if (!on && ing.distance === "far") onSay("weirdPick");
+    push({ picked: on ? board.picked.filter((x) => x !== ing.id) : [...board.picked, ing.id].slice(0, 6) });
+    if (!on && (ing.distance === "far" || ing.origin === "library")) onSay("weirdPick");
   };
+  const add = (ing: Ingredient) => setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 6), history: [...b.history, b.picked] }));
 
   return (
-    <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_460px]">
       <div className="min-w-0">
-        {/* MY OWN IDEA — prominent human inspiration */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = own.trim();
-            if (!name) return;
-            const ing: Ingredient = { id: `own-${Date.now().toString(36)}`, name: name.slice(0, 60), principle: "", icon: "seed", distance: "middle", origin: "human" };
-            setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 8), history: [...b.history, b.picked] }));
-            setOwn("");
-            onSay("ownIdea");
-          }}
-          className="flex flex-col gap-2 border-2 border-ink bg-signal p-3 shadow-[4px_4px_0_#1c1d24] sm:flex-row sm:items-center"
-        >
-          <label htmlFor="own" className="display shrink-0 text-2xl">My own idea</label>
-          <input
-            id="own"
-            value={own}
-            onChange={(e) => setOwn(e.target.value)}
-            maxLength={60}
-            placeholder="a phrase, principle or inspiration — e.g. “a building that breathes”"
-            className="min-w-0 flex-1 border-b-2 border-ink bg-transparent px-1 py-1.5 text-lg outline-none placeholder:text-ink/50"
-          />
-          <Button type="submit" variant="dark" disabled={!own.trim()} className="!py-2">
-            + Add card
-          </Button>
-        </form>
-
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <span className="eyebrow mr-auto text-ink-2">{board.shuffled ? "Alternative" : "Contextual"} inspirations · drag or tap into the Blender</span>
-          <ToolButton
-            icon="spark"
-            onClick={() => {
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+          <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The ingredients</h2>
+          <span className="text-sm text-ink-3">Tap or drag into the Blender</span>
+          <span className="ml-auto flex gap-2">
+            <GhostButton icon={<Icon name="loom" className="h-4 w-4" />} onClick={() => { setBoard((b) => ({ ...b, shuffled: !b.shuffled })); onSay("shuffle"); }}>Shuffle</GhostButton>
+            <GhostButton icon={<PowerIcon k="undo" className="h-4 w-4" />} disabled={!board.history.length} onClick={() => setBoard((b) => ({ ...b, picked: b.history.at(-1) ?? b.picked, history: b.history.slice(0, -1) }))}>Undo</GhostButton>
+          </span>
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {visible.map((ing, i) => (
+            <Token key={ing.id} ing={ing} index={i} selected={board.picked.includes(ing.id)} onToggle={() => toggle(ing)} />
+          ))}
+          <WildcardTile
+            onDraw={() => {
               const w = drawWildcard(all.map((a) => a.name));
-              if (!w) return;
-              setBoard((b) => ({ ...b, extras: [...b.extras, w], picked: [...b.picked, w.id].slice(0, 8), history: [...b.history, b.picked] }));
+              if (w) add(w);
               onSay("weirdPick");
             }}
-          >
-            Surprise me
-          </ToolButton>
-          <ToolButton
-            icon="loom"
-            onClick={() => {
-              setBoard((b) => ({ ...b, shuffled: !b.shuffled }));
-              onSay("shuffle");
+          />
+          <OwnIdeaTile
+            onAdd={(text) => {
+              add({ id: `own-${Date.now().toString(36)}`, name: text.slice(0, 60), principle: "", icon: "seed", distance: "middle", origin: "human" });
+              onSay("ownIdea");
             }}
-          >
-            Shuffle
-          </ToolButton>
-          <ToolButton icon="compass" disabled={!board.history.length} onClick={() => setBoard((b) => ({ ...b, picked: b.history.at(-1) ?? b.picked, history: b.history.slice(0, -1) }))}>
-            Undo
-          </ToolButton>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
-          {visible.map((ing, i) => (
-            <IngredientCard key={ing.id} ing={ing} index={i} selected={board.picked.includes(ing.id)} onToggle={() => toggle(ing)} />
-          ))}
+          />
         </div>
       </div>
 
-      <div className="xl:sticky xl:top-24 xl:self-start">
+      <div className="lg:sticky lg:top-24 lg:self-start">
         <Blender
           items={picked}
-          onDropId={(did) => {
+          onDrop={(did) => {
             const ing = all.find((a) => a.id === did);
             if (ing && !board.picked.includes(did)) toggle(ing);
           }}
-          onRemove={(rid) => commit({ picked: board.picked.filter((x) => x !== rid) })}
-        >
-          <button
-            disabled={picked.length === 0}
-            onClick={() => onCreate(picked)}
-            className="mt-5 w-full border-2 border-ink bg-signal py-4 font-display text-2xl font-extrabold uppercase tracking-wide text-ink shadow-[0_6px_0_#1c1d24] transition hover:translate-y-[2px] hover:shadow-[0_3px_0_#1c1d24] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Let&apos;s create →
-          </button>
-          <p className="mt-2 text-center text-xs text-cobalt-100">
-            {picked.length < 2 ? "Tip: two or more ingredients make a better blend." : `${picked.length} ingredients · one AI call`}
-          </p>
-        </Blender>
+          onRemove={(rid) => push({ picked: board.picked.filter((x) => x !== rid) })}
+          onCreate={() => onCreate(picked)}
+        />
       </div>
     </div>
   );
 }
 
-function ToolButton({ icon, children, onClick, disabled }: { icon: Parameters<typeof Icon>[0]["name"]; children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
+function WildcardTile({ onDraw }: { onDraw: () => void }) {
+  const [flip, setFlip] = useState(false);
   return (
     <button
-      onClick={onClick}
-      disabled={disabled}
-      className="flex items-center gap-1.5 border-2 border-ink bg-white px-3 py-1.5 font-mono text-[0.72rem] uppercase tracking-wider shadow-[2px_2px_0_#1c1d24] transition hover:-translate-y-0.5 hover:bg-cobalt-50 disabled:opacity-40 disabled:hover:translate-y-0"
+      type="button"
+      onClick={() => {
+        setFlip(true);
+        setTimeout(onDraw, 280);
+        setTimeout(() => setFlip(false), 620);
+      }}
+      title="Surprise me: draw a wildcard from an unexpected domain (no AI call)"
+      aria-label="Surprise me — draw a wildcard ingredient"
+      className="group flex flex-col items-center rounded-[22px] bg-ink px-3 pb-4 pt-5 text-center text-paper transition hover:-translate-y-1 [perspective:600px]"
     >
-      <Icon name={icon} className="h-4 w-4" />
-      {children}
+      <span className={`relative flex h-24 w-24 items-center justify-center rounded-full bg-route ring-4 ring-route/30 ${flip ? "animate-[flip_.6s_ease-in-out]" : ""}`}>
+        <span className="font-display text-6xl font-extrabold text-white">?</span>
+        <span aria-hidden className="absolute inset-1.5 rounded-full border border-dashed border-white/40" />
+      </span>
+      <span className="mt-3 font-display text-xl font-bold uppercase leading-none">Surprise me</span>
+      <span className="mt-1.5 text-[0.82rem] text-paper/70">A wildcard from far away</span>
     </button>
   );
 }
 
-/* =============================== 02 · REMIX =============================== */
+function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="group flex flex-col items-center rounded-[22px] border-2 border-dashed border-ink/20 px-3 pb-4 pt-5 text-center transition hover:-translate-y-1 hover:border-signal hover:bg-white">
+        <span className="flex h-24 w-24 items-center justify-center rounded-full bg-signal-50 ring-1 ring-ink/10">
+          <svg viewBox="0 0 32 32" className="h-11 w-11" fill="none" stroke="#1c1d24" strokeWidth="1.6" strokeLinecap="round"><path d="M16 9v14M9 16h14" /><path d="M22 6l4 4" opacity=".5" /></svg>
+        </span>
+        <span className="mt-3 font-display text-xl font-bold uppercase leading-none">My own idea</span>
+        <span className="mt-1.5 text-[0.82rem] text-ink-3">A phrase is plenty</span>
+      </button>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        onAdd(text.trim());
+        setText("");
+        setOpen(false);
+      }}
+      className="flex animate-pop flex-col justify-center rounded-[22px] bg-signal-50 p-4 ring-2 ring-signal"
+    >
+      <label htmlFor="own" className="eyebrow text-ink-2">My own idea</label>
+      <input id="own" autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={60} placeholder="a building that breathes" className="hand mt-2 border-b-2 border-ink/30 bg-transparent py-1 text-2xl outline-none focus:border-ink" />
+      <div className="mt-3 flex gap-2">
+        <button type="submit" disabled={!text.trim()} className="rounded-full bg-ink px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-paper disabled:opacity-40">Add</button>
+        <button type="button" onClick={() => setOpen(false)} className="font-mono text-xs uppercase tracking-wider text-ink-3">Cancel</button>
+      </div>
+    </form>
+  );
+}
 
-function RemixRound({
+function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; onDrop: (id: string) => void; onRemove: (id: string) => void; onCreate: () => void }) {
+  const [over, setOver] = useState(false);
+  const mixing = items.length >= 2;
+  const R = 112;
+  return (
+    <section
+      aria-label="The Blender"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const id = e.dataTransfer.getData("text/ingredient");
+        if (id) onDrop(id);
+      }}
+      className="flex flex-col items-center"
+    >
+      <div className="flex w-full items-baseline justify-between">
+        <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The Blender</h2>
+        <span className="eyebrow text-ink-3">{items.length ? `${items.length} in the mix` : "empty"}</span>
+      </div>
+      <div className={`relative mt-4 h-[340px] w-[340px] rounded-full transition ${over ? "scale-[1.03]" : ""}`}>
+        {/* bowl */}
+        <div className={`absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_40%,#ffffff_0%,#edf0fd_55%,#cbd1f7_100%)] shadow-[inset_0_-18px_40px_rgba(23,37,143,.18),0_30px_60px_-30px_rgba(23,37,143,.5)] ${over ? "ring-4 ring-signal" : "ring-1 ring-cobalt/20"}`} />
+        <svg viewBox="0 0 340 340" className={`absolute inset-0 ${mixing ? "animate-[orbit_18s_linear_infinite]" : ""}`} aria-hidden>
+          <circle cx="170" cy="170" r="150" fill="none" stroke="#293fd5" strokeOpacity=".25" strokeDasharray="2 9" />
+          <circle cx="170" cy="170" r={R} fill="none" stroke="#293fd5" strokeOpacity=".15" />
+          {mixing && <path d="M60 170 C 110 110, 230 230, 280 170" fill="none" stroke="#f1cf54" strokeWidth="3" strokeLinecap="round" opacity=".9" />}
+        </svg>
+        {/* ingredients inside the bowl */}
+        <div className={`absolute inset-0 ${mixing ? "animate-[orbit_18s_linear_infinite]" : ""}`}>
+          {items.map((i, k) => {
+            const a = (k / Math.max(items.length, 1)) * Math.PI * 2 - Math.PI / 2;
+            const x = items.length === 1 ? 170 : 170 + Math.cos(a) * R;
+            const y = items.length === 1 ? 170 : 170 + Math.sin(a) * R;
+            return (
+              <div key={i.id} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }}>
+                <div className={mixing ? "animate-[orbit_18s_linear_infinite_reverse]" : ""}>
+                  <button
+                    onClick={() => onRemove(i.id)}
+                    title={`${i.name} — click to take out`}
+                    aria-label={`Take ${i.name} out of the Blender`}
+                    className={`group flex h-20 w-20 animate-pop flex-col items-center justify-center rounded-full bg-white shadow-[0_10px_24px_-14px_rgba(23,37,143,.7)] ring-2 transition hover:ring-route ${i.origin === "human" ? "ring-signal" : i.origin === "library" ? "ring-route/60" : "ring-cobalt/40"}`}
+                  >
+                    <Icon name={i.icon} className="h-9 w-9 text-cobalt group-hover:opacity-30" />
+                    <span className="absolute hidden text-lg text-route group-hover:block">×</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {items.length === 0 && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-cobalt/70">
+            <svg viewBox="0 0 40 40" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M20 6v20m-7-7 7 7 7-7" /><path d="M8 32h24" /></svg>
+            <span className="mt-2 font-display text-xl font-semibold uppercase">Drop ingredients here</span>
+          </div>
+        )}
+      </div>
+      <ul className="mt-5 flex min-h-8 flex-wrap justify-center gap-1.5">
+        {items.map((i) => (
+          <li key={i.id} className="flex animate-pop items-center gap-1 rounded-full bg-white py-1 pl-3 pr-1 text-sm ring-1 ring-ink/10">
+            {i.name}
+            <button onClick={() => onRemove(i.id)} aria-label={`Remove ${i.name}`} className="flex h-5 w-5 items-center justify-center rounded-full text-ink-3 hover:bg-route hover:text-white">×</button>
+          </li>
+        ))}
+      </ul>
+      <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-5">
+        {items.length >= 2 ? "Blend my ideas" : "Let's create"}
+      </PrimaryCta>
+      <p className="mt-2 text-xs text-ink-3">{items.length ? "One AI call · selecting is free" : "One inspiration is enough to start"}</p>
+    </section>
+  );
+}
+
+/* ================================ 02 · REMIX ================================ */
+
+const LOGIC_LABEL = { conventional: "Close to practice", hybrid: "Hybrid", unconventional: "Unconventional" } as const;
+
+function Remix({
   v2,
   onSay,
   onDevelop,
@@ -405,411 +450,518 @@ function RemixRound({
 }) {
   const set = activeSet(v2);
   const dev = activeDev(v2);
+  const hasDev = !!dev && dev.inputs.conceptSetId === set?.id;
+  const [mode, setMode] = useState<"explore" | "reveal" | "again">(hasDev ? "reveal" : "explore");
+  if (!set) return null;
+
+  if (mode === "reveal" && hasDev && dev) {
+    return (
+      <Reveal
+        v2={v2}
+        dev={dev}
+        onEditScale={onEditScale}
+        onRestore={onRestore}
+        onUndo={() => {
+          const parent = dev.refinedFrom?.developmentId ?? dev.inputs.baseDevelopmentId;
+          if (parent) onRestore(parent);
+          else setMode("explore");
+        }}
+        onAgain={() => setMode("again")}
+        onOther={() => setMode("explore")}
+        onBuild={onBuild}
+      />
+    );
+  }
+  return (
+    <Workbench
+      v2={v2}
+      base={mode === "again" && dev ? dev : null}
+      onSay={onSay}
+      onDevelop={onDevelop}
+      onBackToSpark={onBackToSpark}
+      onCancel={hasDev ? () => setMode("reveal") : undefined}
+    />
+  );
+}
+
+function Workbench({
+  v2,
+  base,
+  onSay,
+  onDevelop,
+  onBackToSpark,
+  onCancel,
+}: {
+  v2: V2State;
+  base: Development | null;
+  onSay: (m: BotMoment) => void;
+  onDevelop: (p: Record<string, unknown>) => void;
+  onBackToSpark: () => void;
+  onCancel?: () => void;
+}) {
+  const set = activeSet(v2)!;
   const [picked, setPicked] = useState<string[]>([]);
   const [powers, setPowers] = useState<PowerUpKey[]>([]);
   const [twist, setTwist] = useState("");
   const [domain, setDomain] = useState("");
   const [ownDir, setOwnDir] = useState("");
-  const [onBase, setOnBase] = useState(true);
-  const versions = useMemo(() => v2.developments.filter((d) => d.inputs.conceptSetId === set?.id && !d.refinedFrom), [v2.developments, set?.id]);
-  if (!set) return null;
-
-  const baseDev = dev && onBase && !dev.refinedFrom ? dev : null;
-  const sources = picked.length + (ownDir.trim() ? 1 : 0) + (baseDev ? 1 : 0);
-  const canFuse = sources >= 2;
-  const effective = powers.filter((p) => (p === "fuse" ? canFuse : p === "twist" ? !!twist.trim() : true));
-  const canGo = !!baseDev || picked.length > 0 || !!ownDir.trim();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
   const sayFor: Record<PowerUpKey, BotMoment> = { fuse: "powerFuse", borrow: "powerBorrow", wild: "powerWild", break: "powerBreak", twist: "powerTwist" };
 
+  const objects: { key: string; name: string; diagram?: DiagramSpec }[] = [
+    ...(base ? [{ key: base.id, name: base.name, diagram: base.diagram }] : []),
+    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, diagram: c.diagram })),
+    ...(ownDir.trim() ? [{ key: "own", name: "Your direction" }] : []),
+  ];
+  const canFuse = objects.length >= 2;
+  const effective = powers.filter((p) => (p === "fuse" ? canFuse : p === "twist" ? !!twist.trim() : true));
+  const canGo = objects.length > 0 && !(powers.includes("twist") && !twist.trim());
+  const toggleP = (k: PowerUpKey) => {
+    const on = powers.includes(k);
+    setPowers((x) => (on ? x.filter((p) => p !== k) : [...x, k]));
+    if (!on) onSay(sayFor[k]);
+  };
+
   return (
-    <div className="mt-6 space-y-8">
-      {/* Developed concept (if any) */}
-      {dev && (
-        <section className="border-2 border-ink bg-sheet p-5 shadow-[6px_6px_0_#293fd5]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <span className="eyebrow text-cobalt">Developed concept {dev.mock && "· demo"}</span>
-              <h2 className="display mt-1 text-[clamp(2rem,4vw,3.2rem)]">{dev.name}</h2>
-              <p className="editorial mt-1 text-xl text-ink-2">{dev.proposition}</p>
-            </div>
-            {versions.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1">
-                <span className="eyebrow mr-1 text-ink-3">Versions</span>
-                {versions.map((d, i) => (
+    <div className="mt-10">
+      {!base && (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+            <h2 className="font-display text-3xl font-bold uppercase tracking-tight">Three directions</h2>
+            <span className="text-sm text-ink-3">Pick one, combine two, or bring your own</span>
+            <button onClick={onBackToSpark} className="ml-auto font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Change ingredients</button>
+          </div>
+          <div className="mt-8 grid gap-10 md:grid-cols-3">
+            {set.concepts.map((c, i) => {
+              const on = picked.includes(c.id);
+              return (
+                <article key={c.id} style={{ animationDelay: `${i * 90}ms` }} className="flex animate-rise flex-col">
                   <button
-                    key={d.id}
-                    onClick={() => d.id !== dev.id && onRestore(d.id)}
-                    aria-pressed={d.id === dev.id}
-                    title={d.name}
-                    className={`h-8 w-8 border-2 font-mono text-xs ${d.id === dev.id ? "border-ink bg-ink text-paper" : "border-ink/30 bg-white hover:border-cobalt"}`}
+                    onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                    aria-pressed={on}
+                    aria-label={`${c.name}: ${c.idea}`}
+                    className={`group relative rounded-[28px] p-3 text-left transition ${on ? "bg-white shadow-[0_24px_50px_-28px_rgba(23,37,143,.6)] ring-2 ring-cobalt" : "hover:bg-white/70"}`}
                   >
-                    {i + 1}
+                    <Diagram spec={c.diagram} className="h-56 w-full transition duration-500 group-hover:scale-[1.03]" />
+                    {on && <span className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full bg-cobalt text-sm text-white">✓</span>}
+                    <div className="px-2 pb-2">
+                      <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
+                      <h3 className="mt-1 font-display text-3xl font-bold uppercase leading-none tracking-tight">{c.name}</h3>
+                      <p className="mt-2 text-[1.02rem] leading-snug text-ink-2">{c.idea}</p>
+                    </div>
                   </button>
-                ))}
-              </div>
+                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-5 font-mono text-[0.68rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
+                    {why === c.id ? "− Hide reasoning" : "+ How it works"}
+                  </button>
+                  {why === c.id && (
+                    <div className="animate-rise px-5 pt-2 text-sm text-ink-2">
+                      <p>{c.how}</p>
+                      <p className="mt-2 text-xs text-ink-3">
+                        {c.mechanism === "analogy" ? "Analogical Thinking" : c.mechanism === "blend" ? "Creative Blending" : "Analogical Thinking + Creative Blending"}
+                        {c.tags.length > 0 && ` · from ${c.tags.join(", ")}`}
+                      </p>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+          <div className="mt-6 px-3">
+            {!ownOpen ? (
+              <button onClick={() => setOwnOpen(true)} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">+ None of these? Bring your own direction</button>
+            ) : (
+              <input autoFocus value={ownDir} onChange={(e) => setOwnDir(e.target.value)} maxLength={240} placeholder="Your direction, in a line" className="hand w-full max-w-xl border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />
             )}
           </div>
-          <div className="mt-5">
-            <ScalePanels scale={effectiveScale(dev)} edited={dev.scaleEdits} onEdit={(k, val) => onEditScale(dev.id, k, val)} />
+        </>
+      )}
+
+      {/* The workbench */}
+      {(objects.length > 0 || base) && (
+        <section className="drafting mt-12 animate-rise rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Workbench">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div>
+              <span className="eyebrow text-cobalt">The workbench</span>
+              <h3 className="font-display text-2xl font-bold uppercase tracking-tight">{base ? `Remix “${base.name}”` : "Plan your remix"}</h3>
+            </div>
+            {onCancel && <button onClick={onCancel} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">Cancel</button>}
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {dev.mechanismsApplied.map((m, i) => (
-              <span key={i} title={m.how} className="border border-cobalt/40 bg-cobalt-50 px-2 py-1 text-xs text-navy">
-                <strong>{m.mechanism}</strong> · {m.how}
-              </span>
+
+          {/* objects on the bench + planned-effect stickers (decorative previews, not results) */}
+          <div className="relative mt-6 flex min-h-[240px] flex-wrap items-center justify-center" style={{ gap: powers.includes("fuse") && canFuse ? "0rem" : "3rem" }}>
+            {objects.map((o, i) => (
+              <div key={o.key} className={`relative transition-all duration-700 ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
+                {o.diagram ? (
+                  <div className="relative">
+                    <Diagram spec={o.diagram} className={objects.length > 1 ? "h-60 w-80" : "h-72 w-[26rem]"} />
+                    {i === 0 && powers.includes("break") && <span aria-hidden className="absolute inset-y-6 left-1/2 border-l-2 border-dashed border-route" />}
+                  </div>
+                ) : (
+                  <div className="hand flex h-56 w-72 items-center justify-center p-6 text-center text-3xl text-ink-2">“{ownDir}”</div>
+                )}
+                <p className="text-center font-display text-lg font-bold uppercase">{o.name}</p>
+              </div>
             ))}
+            {powers.includes("wild") && <span aria-hidden className="absolute right-[12%] top-2 flex h-14 w-14 animate-[pop_.4s_ease-out,orbit_8s_linear_infinite] items-center justify-center rounded-full bg-route text-2xl font-extrabold text-white">?</span>}
+            {powers.includes("borrow") && (
+              <span aria-hidden className="absolute left-[6%] top-6 flex animate-[slide-in-left_.5s_ease-out] items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3 text-sm shadow ring-1 ring-ink/10">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cobalt-50 text-cobalt"><PowerIcon k="borrow" className="h-5 w-5" /></span>
+                {domain || "a new domain"}
+              </span>
+            )}
+            {powers.includes("twist") && twist && <span aria-hidden className="hand absolute bottom-4 right-[8%] max-w-[16rem] rotate-[-4deg] animate-pop text-2xl text-route">“{twist}”</span>}
           </div>
-          <p className="mt-3 text-sm text-ink-2">
-            <strong className="text-ink">Emergent value:</strong> {dev.emergentValue}
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
-            <span className="mr-auto text-xs text-ink-3">Happy with it? No more rounds needed.</span>
-            <Button variant="signal" onClick={onBuild} className="!px-7 !py-3.5 !text-sm">
-              On to Build →
-            </Button>
+          <p className="text-center text-xs text-ink-3">{powers.length ? "Planned moves — nothing changes until you remix" : "Add a power-up, or develop it as it is"}</p>
+
+          {/* toolbar */}
+          <div role="toolbar" aria-label="Creative power-ups" className="mx-auto mt-6 flex max-w-3xl flex-wrap items-start justify-center gap-2 rounded-full bg-white/90 p-2 ring-1 ring-ink/10">
+            {POWER_UPS.map((p) => {
+              const on = powers.includes(p.key);
+              const disabled = p.key === "fuse" && !canFuse && !on;
+              return (
+                <button
+                  key={p.key}
+                  onClick={() => toggleP(p.key)}
+                  disabled={disabled}
+                  aria-pressed={on}
+                  title={`${p.hint}${disabled ? " (needs two directions)" : ""}`}
+                  aria-label={`${SHORT[p.key]}: ${p.hint}`}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2.5 transition ${on ? "bg-ink text-signal" : "text-ink-2 hover:bg-cobalt-50 hover:text-cobalt"} disabled:opacity-35`}
+                >
+                  <PowerIcon k={p.key} className="h-5 w-5" />
+                  <span className="font-mono text-[0.72rem] uppercase tracking-wider">{SHORT[p.key]}</span>
+                </button>
+              );
+            })}
+            {powers.length > 0 && (
+              <button onClick={() => setPowers([])} title="Clear the planned moves" className="flex items-center gap-2 rounded-full px-4 py-2.5 text-ink-3 hover:text-route">
+                <PowerIcon k="undo" className="h-5 w-5" />
+                <span className="font-mono text-[0.72rem] uppercase tracking-wider">Undo</span>
+              </button>
+            )}
+          </div>
+          {(powers.includes("borrow") || powers.includes("twist")) && (
+            <div className="mx-auto mt-4 flex max-w-2xl flex-col gap-3 sm:flex-row">
+              {powers.includes("borrow") && <input value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… (optional)" className="flex-1 rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
+              {powers.includes("twist") && <input value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your twist, in a few words" className="hand flex-1 rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
+            </div>
+          )}
+
+          <div className="mt-8 flex flex-col items-center gap-2">
+            <PrimaryCta
+              disabled={!canGo}
+              onClick={() =>
+                onDevelop({
+                  conceptIds: base ? picked : picked,
+                  baseDevelopmentId: base?.id ?? null,
+                  powerUps: effective,
+                  twist: twist.trim(),
+                  borrowDomain: domain.trim(),
+                  ownDirection: base ? "" : ownDir.trim(),
+                })
+              }
+            >
+              {effective.length || objects.length > 1 ? "Remix my design" : "Develop this concept"}
+            </PrimaryCta>
+            <span className="text-xs text-ink-3">One AI call · includes home, spaces and building</span>
           </div>
         </section>
       )}
-
-      {/* Concept cards */}
-      <section>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="display text-3xl">{dev ? "Or remix from the directions" : "Three directions"}</h3>
-          <button onClick={onBackToSpark} className="eyebrow text-ink-3 hover:text-cobalt">← Change ingredients</button>
-        </div>
-        <p className="mt-1 text-sm text-ink-2">Pick one, combine several, or write your own. Selecting costs nothing.</p>
-        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {set.concepts.map((c, i) => {
-            const on = picked.includes(c.id);
-            return (
-              <button
-                key={c.id}
-                onClick={() => {
-                  setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]));
-                  setOnBase(false);
-                }}
-                aria-pressed={on}
-                aria-label={`${c.name} (${c.logic}): ${c.idea} ${c.how}`}
-                data-active={on}
-                style={{ animationDelay: `${i * 80}ms` }}
-                className={`crop relative flex animate-pop flex-col border-2 bg-white p-4 text-left transition ${on ? "-translate-y-1 border-cobalt shadow-[5px_5px_0_#293fd5]" : "border-ink/15 hover:-translate-y-1 hover:border-ink hover:shadow-[5px_5px_0_#1c1d24]"}`}
-              >
-                <span className="flex flex-wrap gap-1">
-                  <Tag tone={c.logic === "unconventional" ? "route" : c.logic === "conventional" ? "line" : "cobalt"}>{c.logic}</Tag>
-                  <Tag tone="ink">{c.mechanism === "analogy" ? "Borrow" : c.mechanism === "blend" ? "Blend" : "Borrow + Blend"}</Tag>
-                </span>
-                <span className="mt-3 font-display text-2xl font-bold uppercase leading-none">{c.name}</span>
-                <span className="mt-2 text-[0.95rem] font-medium leading-snug">{c.idea}</span>
-                <span className="mt-1.5 text-sm leading-snug text-ink-2">{c.how}</span>
-                <span className="mt-3 flex flex-wrap gap-1">
-                  {c.tags.map((t) => (
-                    <span key={t} className="bg-paper px-1.5 py-0.5 text-[0.7rem] text-ink-2">{t}</span>
-                  ))}
-                </span>
-                {on && <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center bg-cobalt text-sm text-white">✓</span>}
-              </button>
-            );
-          })}
-          <label className="flex flex-col border-2 border-dashed border-ink/40 bg-sheet p-4 focus-within:border-ink">
-            <span className="flex items-center gap-2"><OriginBadge origin="human" /><span className="eyebrow text-ink-2">Your own direction</span></span>
-            <textarea
-              value={ownDir}
-              onChange={(e) => {
-                setOwnDir(e.target.value);
-                if (e.target.value) setOnBase(false);
-              }}
-              maxLength={240}
-              rows={4}
-              placeholder="None of these? Describe yours in a line."
-              className="mt-2 flex-1 resize-none bg-transparent text-sm outline-none"
-            />
-          </label>
-        </div>
-      </section>
-
-      {/* Power-ups */}
-      <section className="border-2 border-ink bg-ink p-5 text-paper">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="display text-3xl text-white">Creative power-ups</h3>
-          {dev && !dev.refinedFrom && (
-            <label className="flex items-center gap-2 text-sm text-cobalt-100">
-              <input type="checkbox" checked={onBase} onChange={(e) => setOnBase(e.target.checked)} className="accent-[#f1cf54]" />
-              Apply to “{dev.name}”
-            </label>
-          )}
-        </div>
-        <p className="mt-1 text-sm text-cobalt-100">Combine as many as fit. Nothing happens until you press the button.</p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {POWER_UPS.map((p) => {
-            const on = powers.includes(p.key);
-            const blocked = p.key === "fuse" && !canFuse;
-            return (
-              <button
-                key={p.key}
-                onClick={() => {
-                  setPowers((x) => (on ? x.filter((k) => k !== p.key) : [...x, p.key]));
-                  if (!on) onSay(sayFor[p.key]);
-                }}
-                aria-pressed={on}
-                aria-label={`${p.label} — ${p.mechanism}: ${p.hint}`}
-                title={p.hint}
-                className={`flex flex-col border-2 p-3 text-left transition ${on ? "border-signal bg-signal text-ink" : "border-white/20 hover:border-signal"} ${blocked && on ? "opacity-60" : ""}`}
-              >
-                <span className="display text-xl">{p.label}</span>
-                <span className={`eyebrow !text-[0.55rem] ${on ? "text-ink/70" : "text-cobalt-100"}`}>{p.mechanism}</span>
-                <span className={`mt-1 text-xs leading-snug ${on ? "text-ink/80" : "text-white/70"}`}>{p.hint}</span>
-              </button>
-            );
-          })}
-        </div>
-        {powers.includes("fuse") && !canFuse && <p className="mt-2 text-sm text-signal">Fuse it needs two concepts (or a concept plus your own direction).</p>}
-        {(powers.includes("borrow") || powers.includes("twist")) && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {powers.includes("borrow") && (
-              <input value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… (optional — e.g. airport, coral reef)" className="border-b-2 border-white/40 bg-transparent px-1 py-2 outline-none placeholder:text-white/50 focus:border-signal" />
-            )}
-            {powers.includes("twist") && (
-              <input value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your twist, in a few words" className="border-b-2 border-signal bg-transparent px-1 py-2 outline-none placeholder:text-white/50" />
-            )}
-          </div>
-        )}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
-          <span className="mr-auto text-xs text-cobalt-100">
-            {canGo ? `${baseDev ? `Starting from “${baseDev.name}”` : `${picked.length} direction${picked.length === 1 ? "" : "s"}${ownDir.trim() ? " + your own" : ""}`} · one AI call (scale-up included)` : "Pick a direction to remix."}
-          </span>
-          <button
-            disabled={!canGo || (powers.includes("twist") && !twist.trim())}
-            onClick={() =>
-              onDevelop({
-                conceptIds: baseDev ? [] : picked,
-                baseDevelopmentId: baseDev?.id ?? null,
-                powerUps: effective,
-                twist: twist.trim(),
-                borrowDomain: domain.trim(),
-                ownDirection: baseDev ? "" : ownDir.trim(),
-              })
-            }
-            className="border-2 border-signal bg-signal px-6 py-3 font-display text-xl font-extrabold uppercase text-ink shadow-[0_5px_0_#f1cf54aa] transition hover:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {effective.length ? "Remix my concept →" : "Develop this concept →"}
-          </button>
-        </div>
-      </section>
     </div>
   );
 }
 
-/* =============================== 03 · BUILD =============================== */
+function Reveal({
+  v2,
+  dev,
+  onEditScale,
+  onRestore,
+  onUndo,
+  onAgain,
+  onOther,
+  onBuild,
+}: {
+  v2: V2State;
+  dev: Development;
+  onEditScale: (devId: string, k: "micro" | "meso" | "macro", v: string) => void;
+  onRestore: (devId: string) => void;
+  onUndo: () => void;
+  onAgain: () => void;
+  onOther: () => void;
+  onBuild: () => void;
+}) {
+  const set = v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)!;
+  const parentId = dev.refinedFrom?.developmentId ?? dev.inputs.baseDevelopmentId;
+  const parent = parentId ? v2.developments.find((d) => d.id === parentId) : null;
+  const sources = parent ? [{ name: parent.name, diagram: parent.diagram }] : set.concepts.filter((c) => dev.inputs.conceptIds.includes(c.id)).map((c) => ({ name: c.name, diagram: c.diagram }));
+  const actions = dev.refinedFrom ? [dev.refinedFrom.origin === "human" ? "Your refinement" : "Refined"] : dev.inputs.powerUps.map((p) => SHORT[p]);
+  const chain = lineage(v2, dev.id);
+  const scale = effectiveScale(dev);
 
-function BuildRound({
+  return (
+    <div className="mt-10">
+      {/* evolution timeline */}
+      <nav aria-label="Design evolution" className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="eyebrow mr-1 text-ink-3">Evolution</span>
+        {chain.map((d, i) => {
+          const parentOf = v2.developments.find((x) => x.id === (d.refinedFrom?.developmentId ?? d.inputs.baseDevelopmentId));
+          const step = d.refinedFrom ? "Refine" : d.inputs.powerUps.map((p) => SHORT[p]).join(" + ") || "Develop";
+          return (
+            <span key={d.id} className="flex items-center gap-2">
+              {i === 0 && !parentOf && <span className="text-ink-3">{set.concepts.filter((c) => d.inputs.conceptIds.includes(c.id)).map((c) => c.name).join(" + ") || "Your direction"} →</span>}
+              <span className="rounded-full bg-cobalt-50 px-2 py-0.5 font-mono text-[0.68rem] uppercase text-cobalt">{step}</span>
+              <span aria-hidden>→</span>
+              <button onClick={() => d.id !== dev.id && onRestore(d.id)} aria-current={d.id === dev.id ? "true" : undefined} className={`rounded-full px-3 py-1 transition ${d.id === dev.id ? "bg-ink text-paper" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}>
+                {d.name}
+              </button>
+            </span>
+          );
+        })}
+      </nav>
+
+      {/* before → action → after */}
+      <section className="mt-8 grid items-center gap-6 md:grid-cols-[1fr_auto_1.4fr]" aria-label="Transformation">
+        <div className="text-center">
+          <div className="flex justify-center gap-2">
+            {sources.map((s) => (s.diagram ? <Diagram key={s.name} spec={s.diagram} ghost className={sources.length > 1 ? "h-44 w-48" : "h-60 w-72"} /> : null))}
+          </div>
+          <p className="mt-1 font-mono text-xs uppercase tracking-wider text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
+        </div>
+        <div className="flex flex-col items-center gap-2">
+          {actions.length ? actions.map((a) => {
+            const k = (Object.keys(SHORT) as PowerUpKey[]).find((x) => SHORT[x] === a);
+            return (
+              <span key={a} className="flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 text-signal">
+                {k && <PowerIcon k={k} className="h-4 w-4" />}
+                <span className="font-mono text-[0.68rem] uppercase tracking-wider">{a}</span>
+              </span>
+            );
+          }) : <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.68rem] uppercase text-cobalt">Developed</span>}
+          <span aria-hidden className="text-3xl text-route md:rotate-0">→</span>
+        </div>
+        <div className="text-center">
+          <Diagram spec={dev.diagram} className="mx-auto h-72 w-full max-w-md animate-pop" />
+          <h2 className="font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+          <p className="mt-1 text-ink-2">{dev.proposition}</p>
+        </div>
+      </section>
+
+      <p className="editorial mx-auto mt-8 max-w-3xl text-center text-2xl leading-snug">“{dev.change}”</p>
+
+      {/* whole-building scale-up */}
+      <section className="mt-14 grid gap-8 md:grid-cols-3" aria-label="Whole-building scale-up">
+        <ScaleItem label="The Home" sub="Micro · individual experience" text={scale.micro} edited={!!dev.scaleEdits.micro} art={<ScaleVignette k="micro" />} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
+        <ScaleItem label="The Spaces" sub="Meso · shared spaces" text={scale.meso} edited={!!dev.scaleEdits.meso} art={<ScaleVignette k="meso" />} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
+        <ScaleItem label="The Building" sub="Macro · whole building & context" text={scale.macro} edited={!!dev.scaleEdits.macro} art={<Diagram spec={dev.diagram} className="h-20 w-24" />} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
+      </section>
+
+      <section className="mx-auto mt-14 max-w-2xl text-center">
+        <span className="eyebrow text-cobalt">What makes it special?</span>
+        <p className="mt-2 font-display text-[clamp(1.5rem,2.6vw,2.1rem)] font-bold uppercase leading-tight">{dev.emergentValue}</p>
+      </section>
+
+      <div className="mt-12 flex flex-wrap items-center justify-center gap-3">
+        <GhostButton icon={<PowerIcon k="undo" className="h-4 w-4" />} onClick={onUndo}>Undo</GhostButton>
+        <GhostButton icon={<PowerIcon k="wild" className="h-4 w-4" />} onClick={onAgain}>Remix again</GhostButton>
+        <PrimaryCta onClick={onBuild}>Continue to Build</PrimaryCta>
+      </div>
+      <div className="mt-4 text-center">
+        <button onClick={onOther} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">Other directions</button>
+      </div>
+
+      <div className="mx-auto mt-12 max-w-4xl">
+        <Disclosure title="Why it works" meta="mechanisms & transformations">
+          <ul className="space-y-2 text-sm">
+            {dev.mechanismsApplied.map((m, i) => <li key={i}><strong>{m.mechanism}:</strong> <span className="text-ink-2">{m.how}</span></li>)}
+            {dev.transformations.map((t, i) => <li key={`t${i}`} className="text-ink-2">• {t}</li>)}
+          </ul>
+        </Disclosure>
+      </div>
+    </div>
+  );
+}
+
+function ScaleItem({ label, sub, text, art, edited, onEdit }: { label: string; sub: string; text: string; art: React.ReactNode; edited: boolean; onEdit: (v: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(text);
+  return (
+    <article className="flex gap-4" title={sub}>
+      <div className="shrink-0">{art}</div>
+      <div className="min-w-0">
+        <h4 className="font-display text-xl font-bold uppercase leading-none">{label}</h4>
+        {editing ? (
+          <div className="mt-2">
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={2} autoFocus className="hand w-full rounded-lg bg-white p-2 text-xl outline-none ring-1 ring-cobalt" aria-label={`Edit ${label}`} />
+            <div className="mt-1 flex gap-3">
+              <button onClick={() => { onEdit(draft.trim()); setEditing(false); }} className="font-mono text-[0.68rem] uppercase tracking-wider text-cobalt">Save</button>
+              <button onClick={() => setEditing(false)} className="font-mono text-[0.68rem] uppercase tracking-wider text-ink-3">Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className={`mt-1.5 leading-snug ${edited ? "hand text-xl" : "text-ink-2"}`}>{text}</p>
+            <button onClick={() => { setDraft(text); setEditing(true); }} className="mt-1 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt">{edited ? "Your edit · adjust" : "Adjust"}</button>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/* ================================ 03 · BUILD ================================ */
+
+function Build({
   project,
   v2,
-  onSay,
+  dev,
   onEvaluate,
   onRefine,
-  onKeep,
   onRestore,
-  onRevisit,
+  onBack,
   onConfirm,
 }: {
   project: ClientProject;
   v2: V2State;
-  onSay: (m: BotMoment) => void;
+  dev: Development;
   onEvaluate: () => void;
   onRefine: (p: Record<string, unknown>) => void;
-  onKeep: () => void;
   onRestore: (devId: string) => void;
-  onRevisit: (r: RoundKey) => void;
+  onBack: () => void;
   onConfirm: () => void;
 }) {
-  const dev = activeDev(v2)!;
   const ev = evalFor(v2, dev.id);
   const [choice, setChoice] = useState<string | null>(null);
-  const [ownFix, setOwnFix] = useState("");
-  const chain = lineage(v2, dev.id);
-  const kept = v2.readyToConfirmId === dev.id;
-  void onSay;
+  const [own, setOwn] = useState<string | null>(null);
+  const chain = useMemo(() => lineage(v2, dev.id), [v2, dev.id]);
+  const scale = effectiveScale(dev);
+  const live = project.projectMode === "live";
 
   if (!ev) {
     return (
-      <div className="mt-6 border-2 border-ink bg-sheet p-6">
-        <h2 className="display text-3xl">{dev.name}</h2>
+      <div className="mt-12 text-center">
+        <Diagram spec={dev.diagram} className="mx-auto h-64 w-80" />
+        <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
-        <Button className="mt-4" onClick={onEvaluate}>Review it →</Button>
+        <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
       </div>
     );
   }
+  const chosen = ev.refinements.find((r) => r.id === choice);
 
   return (
-    <div className="mt-6 space-y-6">
-      {/* Review board */}
-      <section className="border-2 border-ink bg-sheet shadow-[6px_6px_0_#1c1d24]">
-        <div className="blueprint flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink p-5">
-          <div className="min-w-0">
-            <span className="eyebrow text-cobalt">Design review board {ev.mock && "· demo"}</span>
-            <h2 className="display mt-1 text-[clamp(2.2rem,5vw,4rem)]">{dev.name}</h2>
-            <p className="editorial mt-1 text-xl text-ink-2">{dev.proposition}</p>
-          </div>
+    <div className="mt-10">
+      <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
+        {/* the drawing board */}
+        <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
+          <Diagram spec={dev.diagram} context className="h-[380px] w-full" />
+          <h2 className="mt-4 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+          <p className="editorial mt-2 text-xl text-ink-2">{dev.proposition}</p>
+          {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="eyebrow mr-2">What changed</span>{dev.change}</p>}
+          <DnaStrip items={designDna(v2)} className="mt-5" />
           {chain.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="mt-5 flex flex-wrap items-center gap-1.5 text-xs">
               <span className="eyebrow mr-1 text-ink-3">Versions</span>
               {chain.map((d, i) => (
-                <button
-                  key={d.id}
-                  onClick={() => d.id !== dev.id && onRestore(d.id)}
-                  aria-pressed={d.id === dev.id}
-                  title={d.refinedFrom ? `Refined: ${d.refinedFrom.refinement}` : d.name}
-                  className={`h-8 w-8 border-2 font-mono text-xs ${d.id === dev.id ? "border-ink bg-ink text-paper" : "border-ink/30 bg-white hover:border-cobalt"}`}
-                >
-                  {i + 1}
+                <button key={d.id} onClick={() => d.id !== dev.id && onRestore(d.id)} title={d.change} className={`rounded-full px-2.5 py-1 ${d.id === dev.id ? "bg-ink text-paper" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}>
+                  {i + 1}. {d.refinedFrom ? "Refined" : d.name}
                 </button>
               ))}
             </div>
           )}
-        </div>
-        <div className="grid gap-px bg-ink/15 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="space-y-5 bg-sheet p-5">
-            <ScalePanels scale={effectiveScale(dev)} edited={dev.scaleEdits} />
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="border-l-4 border-cobalt bg-white p-3">
-                <div className="eyebrow text-cobalt">Strongest creative feature</div>
-                <p className="mt-1">{ev.strongestFeature}</p>
-              </div>
-              <div className="border-l-4 border-route bg-white p-3">
-                <div className="eyebrow text-route">The challenge</div>
-                <p className="editorial mt-1 text-lg leading-snug">“{ev.challenge}”</p>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white p-5">
-            <Scorecard scores={ev.scores} />
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Challenge & refinement */}
-      {!kept && (
-        <section>
-          <h3 className="display text-3xl">Refine, keep or rewind?</h3>
-          <p className="mt-1 text-sm text-ink-2">You decide. Refinements keep the creative value — they don&apos;t play it safe.</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
+        {/* one last challenge + approval */}
+        <section className="flex flex-col" aria-label="One last challenge">
+          <span className="eyebrow text-route">One last challenge</span>
+          <p className="editorial mt-3 text-[1.7rem] leading-snug">“{ev.challenge}”</p>
+          <div className="mt-6 flex flex-wrap gap-2">
             {ev.refinements.map((r) => (
               <button
                 key={r.id}
                 onClick={() => {
                   setChoice(choice === r.id ? null : r.id);
-                  setOwnFix("");
+                  setOwn(null);
                 }}
                 aria-pressed={choice === r.id}
-                className={`border-2 bg-white p-4 text-left transition ${choice === r.id ? "-translate-y-1 border-cobalt shadow-[4px_4px_0_#293fd5]" : "border-ink/15 hover:border-ink"}`}
+                aria-label={`${r.title}: ${r.description}`}
+                title={r.description}
+                className={`rounded-full px-4 py-2 text-sm transition ${choice === r.id ? "bg-cobalt text-white" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}
               >
-                <span className="font-display text-xl font-bold uppercase leading-none">{r.title}</span>
-                <span className="mt-2 block text-sm text-ink-2">{r.description}</span>
+                {r.title}
               </button>
             ))}
-          </div>
-          <div className="mt-3 flex flex-col gap-2 border-2 border-dashed border-ink/40 bg-sheet p-3 sm:flex-row sm:items-center">
-            <OriginBadge origin="human" />
-            <input
-              value={ownFix}
-              onChange={(e) => {
-                setOwnFix(e.target.value);
-                if (e.target.value) setChoice(null);
-              }}
-              maxLength={300}
-              placeholder="…or your own solution to the challenge"
-              className="min-w-0 flex-1 bg-transparent py-1.5 outline-none"
-            />
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button disabled={!choice && !ownFix.trim()} onClick={() => onRefine({ refinementId: choice, ownSolution: ownFix.trim() })}>
-              Apply refinement · 1 AI call
-            </Button>
-            <Button variant="signal" onClick={onKeep}>Keep this concept ✓</Button>
-            <span className="ml-auto flex gap-3 text-sm">
-              <button onClick={() => onRevisit("remix")} className="eyebrow text-ink-3 hover:text-cobalt">← Revisit Remix</button>
-              <button onClick={() => onRevisit("spark")} className="eyebrow text-ink-3 hover:text-cobalt">← Revisit Spark</button>
-            </span>
-          </div>
-        </section>
-      )}
-
-      {/* Novelty & fit — collapsed by default */}
-      <details className="border-2 border-ink/20 bg-white p-4">
-        <summary className="flex cursor-pointer flex-wrap items-center gap-3">
-          <span className="display text-2xl">Novelty & fit</span>
-          <span className="flex gap-1" aria-label={`Novelty ${ev.novelty.score} of 5`}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span key={n} className={`h-2.5 w-5 ${n <= ev.novelty.score ? "bg-signal ring-1 ring-ink" : "bg-ink/10"}`} />
-            ))}
-          </span>
-          <span className="text-sm text-ink-3">indicative · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — no retrieval" : "not verified"}{ev.novelty.reusedFrom ? " · reused from earlier review" : ""}</span>
-        </summary>
-        <p className="mt-3 text-sm">{ev.novelty.reasoning}</p>
-        <ul className="mt-3 grid gap-2 md:grid-cols-3">
-          {ev.novelty.precedents.map((p, i) => (
-            <li key={i} className="border border-ink/10 p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong>{p.name}</strong>
-                {p.location && <span className="text-ink-3">{p.location}</span>}
-                <Tag tone={p.status === "verified" ? "ok" : p.status === "uncertain" ? "signal" : "line"}>{p.status}</Tag>
-              </div>
-              <p className="mt-1 text-ink-2">Differs: {p.difference}</p>
-              {p.sourceUrl ? (
-                <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a>
-              ) : (
-                <p className="mt-1 text-xs text-ink-3">No verified source.</p>
-              )}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3 grid gap-3 text-sm md:grid-cols-2">
-          <p><strong>Fit with practice:</strong> {ev.novelty.fit.explanation} <span className="text-ink-3">Gaps: {ev.novelty.fit.capabilityGaps}. Assumes: {ev.novelty.fit.assumptions}</span></p>
-          <div>
-            <strong>Open technical questions</strong>
-            <ul className="mt-1 list-disc pl-5 text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-          </div>
-        </div>
-      </details>
-
-      {/* Final confirmation */}
-      {kept && (
-        <section className="animate-pop border-4 border-ink bg-signal p-6 shadow-[8px_8px_0_#1c1d24]">
-          <span className="eyebrow text-ink">Final confirmation</span>
-          <h3 className="display mt-1 text-[clamp(2.4rem,5vw,4rem)]">{dev.name}</h3>
-          <p className="mt-1 text-lg">{dev.proposition}</p>
-          <p className="mt-3 text-sm"><strong>Journey:</strong> {journeyChain(v2, dev.id).join(" → ")}</p>
-          <p className="mt-2 text-sm">
-            Next: BOT draws the <strong>architectural concept sheet</strong>
-            {v2.mode === "live" ? " (1 image · uses API credit)" : " (pre-made demo illustration)"}. Day, night and rain perspectives are optional and only made when you ask.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              onClick={onConfirm}
-              className="border-4 border-ink bg-ink px-8 py-4 font-display text-[clamp(1.4rem,3vw,2.2rem)] font-extrabold uppercase tracking-wide text-signal shadow-[0_7px_0_#000] transition hover:translate-y-[3px] hover:shadow-[0_4px_0_#000]"
-            >
-              Hard hats on — let&apos;s build ⛑
+            <button onClick={() => { setOwn(own === null ? "" : null); setChoice(null); }} className={`rounded-full px-4 py-2 text-sm transition ${own !== null ? "bg-signal" : "ring-1 ring-dashed ring-ink/30 hover:bg-white"}`}>
+              + My own solution
             </button>
-            <button onClick={() => onRestore(dev.id)} className="eyebrow text-ink/70 hover:text-ink">Not yet — keep refining</button>
+          </div>
+          {chosen && <p className="mt-3 animate-rise text-sm text-ink-2">{chosen.description}</p>}
+          {own !== null && <input autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={300} placeholder="How would you solve it?" className="hand mt-3 animate-rise border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />}
+          {(chosen || (own && own.trim())) && (
+            <div className="mt-4 animate-rise">
+              <GhostButton onClick={() => onRefine({ refinementId: choice, ownSolution: (own ?? "").trim() })} icon={<PowerIcon k="break" className="h-4 w-4" />}>
+                Apply refinement{live ? " · 1 AI call" : ""}
+              </GhostButton>
+            </div>
+          )}
+
+          <div className="mt-auto border-t border-ink/10 pt-8">
+            <p className="text-sm text-ink-2">Happy with it? Approving this version draws the concept sheet.</p>
+            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Hard hats on — let&apos;s build</PrimaryCta>
+            <p className="mt-2 text-xs text-ink-3">{live ? "Generates 1 image (uses API credit). Other views only on request." : "Pre-made demo illustration — no API usage."}</p>
+            <button onClick={onBack} className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Back to Remix</button>
           </div>
         </section>
-      )}
-      <p className="text-xs text-ink-3">Indicative AI assessment for early-stage ideation. No engineering, environmental or regulatory validation is implied.{project.data.v2?.mode === "demo" && " Demo content is pre-generated."}</p>
+      </div>
+
+      <div className="mt-14 max-w-5xl">
+        <Disclosure title="Design assessment" meta="indicative · preliminary">
+          <div className="grid gap-10 md:grid-cols-[1fr_320px]">
+            <div className="space-y-5 text-sm">
+              <p><span className="eyebrow block text-cobalt">Strongest creative feature</span>{ev.strongestFeature}</p>
+              <div>
+                <span className="eyebrow block text-ink-3">Whole-building scale-up</span>
+                <ul className="mt-1 space-y-1 text-ink-2">
+                  <li><strong>Home:</strong> {scale.micro}</li>
+                  <li><strong>Spaces:</strong> {scale.meso}</li>
+                  <li><strong>Building:</strong> {scale.macro}</li>
+                </ul>
+              </div>
+              <div>
+                <span className="eyebrow block text-ink-3">Novelty {ev.novelty.score}/5 · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — not verified" : "not verified"}</span>
+                <p className="mt-1 text-ink-2">{ev.novelty.reasoning}</p>
+                <ul className="mt-2 space-y-1.5">
+                  {ev.novelty.precedents.map((p, i) => (
+                    <li key={i}>
+                      <strong>{p.name}</strong>{p.location && `, ${p.location}`} <span className="text-ink-3">({p.status})</span> — <span className="text-ink-2">{p.difference}</span>
+                      {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-cobalt underline">source ↗</a>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="text-ink-2"><strong>Fit with practice:</strong> {ev.novelty.fit.explanation} <span className="text-ink-3">Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
+              <p className="text-ink-2"><strong>Open questions:</strong> {ev.novelty.technicalQuestions.join(" · ")}</p>
+              <p className="text-xs text-ink-3">AI assessment for early-stage ideation only. No engineering, regulatory or environmental validation is implied.</p>
+            </div>
+            <Scorecard scores={ev.scores} />
+          </div>
+        </Disclosure>
+      </div>
     </div>
   );
 }
 
-/* ------------------------------- Misc pieces ------------------------------- */
+/* --------------------------------- misc --------------------------------- */
 
 function Working({ label }: { label: string }) {
   return (
-    <div className="mt-6" role="status" aria-live="polite">
-      <div className="eyebrow text-cobalt">{label}…</div>
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="shimmer h-36 border-2 border-ink/10 bg-sheet" style={{ animationDelay: `${i * 120}ms` }} />
-        ))}
+    <div className="mt-12 flex flex-col items-center" role="status" aria-live="polite">
+      <div className="relative h-40 w-40">
+        <div className="absolute inset-0 animate-[orbit_6s_linear_infinite] rounded-full border-2 border-dashed border-cobalt/30" />
+        <div className="absolute inset-6 animate-[orbit_4s_linear_infinite_reverse] rounded-full border border-signal" />
+        <BotMascot className="absolute inset-0 m-auto h-20 w-16 animate-[bob_1s_ease-in-out_infinite]" mood="thinking" />
       </div>
+      <p className="mt-4 font-mono text-xs uppercase tracking-[0.16em] text-cobalt">{label}…</p>
     </div>
   );
 }
@@ -838,7 +990,7 @@ function LegacyNotice({ project }: { project: ClientProject }) {
         <BotMascot className="mx-auto h-24 w-20" />
         <h1 className="display mt-4 text-4xl">Made with the classic studio</h1>
         <p className="mt-2 text-ink-2">
-          “{project.name ?? "This build"}” was created with the original six-stage studio. Its gallery is unchanged. To use Spark → Remix → Build, start a new build from the same brief and site images.
+          “{project.name ?? "This build"}” was created with the original six-stage studio. Its gallery is unchanged. To play Spark → Remix → Build, start a new build from the same brief and site images.
         </p>
         {err && <ErrorNote message={err} className="mt-4" />}
         <div className="mt-6 flex flex-wrap justify-center gap-3">

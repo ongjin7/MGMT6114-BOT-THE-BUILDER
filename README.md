@@ -6,7 +6,12 @@ BOT's creative behaviour is governed by the team's ARCHITECT master prompt (`pro
 
 > Academic MVP (SMU MGMT6110). Outputs are illustrative. No engineering, regulatory, environmental or survey validation is implied.
 
-**How the six ARCHITECT stages map to the three rounds, the power-ups and contribution tracking:** see [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+**How the six ARCHITECT stages map to the three rounds, the power-ups and contribution tracking:** see [`docs/WORKFLOW.md`](docs/WORKFLOW.md). **How V1 → V2 → V3 evolved, with evidence:** see [`docs/PROTOTYPE-LOG.md`](docs/PROTOTYPE-LOG.md). Checkpoints: tags `v1-prototype`, `v2-prototype`; V3 on branch `v3-visual-playground`.
+
+### V3 visual system
+- `lib/diagrams.ts`: schematic isometric massing diagrams (nine forms, fusion accents, power-up modifications), as pure SVG with no image API. The same spec renders on the REMIX cards, the workbench, the reveal, the BUILD board and the gallery story, and (in Demo Mode) the concept sheet and day/night/rain views.
+- `components/v3/`: diagram, ingredient tokens, the slim progress line, BOT, the Design DNA strip, custom power-up icons, scale vignettes and the evolution hero.
+- `lib/server/ai/demo-archetypes.ts`: the pre-written Demo knowledge base. Each archetype has one form, so a demo concept can't contradict itself.
 
 ## Pages
 
@@ -61,7 +66,7 @@ lib/server/ai/
   demo-provider.ts                DEMO implementation (pre-generated, no network)
 prompts/bot-the-builder.md        ARCHITECT runtime prompt (source of truth, unmodified)
 scripts/fake-openai.mjs           LOCAL TEST FIXTURE: fake OpenAI HTTP API
-scripts/smoke-test.mjs            end-to-end journey (Demo: 50 checks · Live via fake API: 66)
+scripts/smoke-test.mjs            end-to-end journey (Demo: 52 checks · Live via fake API: 68)
 ```
 
 ### How the ARCHITECT prompt is used
@@ -131,10 +136,16 @@ The Demo run asserts that the fake API received **zero** requests. The Live run 
    - Optional: `BOT_ACCESS_CODE` (gate the site), `BOT_DEFAULT_MODE=live` (everyone live; not recommended for shared links), `OPENAI_TEXT_MODEL`, `OPENAI_TEXT_MODEL_LIGHT`, `OPENAI_REASONING_MAIN`, `OPENAI_REASONING_LIGHT`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY`, `OPENAI_WEB_SEARCH=off`, `QUOTA_*`.
 3. Redeploy.
 
+## Demo assets (V1 renders)
+
+Real photorealistic V1 renders can be added to Demo Mode as a **featured demonstration case**. To keep them truthful, they must be attached only to the concept they actually depict. Required:
+- `concept-sheet.png`, `day.jpg`, `night.jpg`, `rain.jpg` from one V1 build (download them from its Concept Gallery);
+- that build's brief, chosen inspirations, concept name and short description (or the saved-build name in My Studio, so the record can be exported).
+
 ## Limitations
 
 - **Real OpenAI calls have not been made in development** (by design). The full live path ran against the local fake API. Real reply quality, the light model's suitability for inspirations and concepts, real web-search citations, and image quality need checking with your key.
-- **Demo content is one case.** In Demo Mode, BOT's ideas follow the Italian luxury condominium case whatever brief is entered (Setup says so). Demo images are pre-made line illustrations, not your earlier live renders. Those weren't available in the repository.
+- **Demo content comes from a pre-written library** (nine archetypes, Italian luxury condominium context) and follows the architect's actual ingredient, concept, power-up and refinement choices. Free text (own idea, twist, typed domain, own refinement) is recorded and labelled as needing Live AI. Demo images are schematic SVG views of the confirmed concept's own diagram, not photorealistic renders. Your V1 live renders weren't available in the repository (see "Demo assets").
 - **Single-account demo** (JO), not a multi-user account system.
 - **Drag and drop** is native HTML5 on desktop. Tapping or clicking works everywhere, including mobile.
 - **Classic six-stage builds** keep their original gallery. Continuing them uses "New build from this brief".

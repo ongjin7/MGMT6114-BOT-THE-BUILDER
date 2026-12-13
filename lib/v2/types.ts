@@ -8,6 +8,7 @@
  *   BUILD  = 5 Evaluation & Refinement, 6 Final Confirmation
  */
 import { z } from "zod";
+import { DIAGRAM_FORMS, DIAGRAM_MODS } from "../diagrams";
 
 export const ROUNDS = [
   { key: "spark", n: "01", name: "Spark", tagline: "Inspiration can come from anywhere.", stages: [1] },
@@ -51,9 +52,16 @@ export type PowerUpKey = (typeof POWER_UPS)[number]["key"];
 /* ----------------------------- AI output schemas ----------------------------- */
 // Word limits live in descriptions (the model) and are also enforced by trimming on the server.
 
+/** Structured schematic diagram for a concept — the single visual source of truth. */
+export const diagramSchema = z.object({
+  form: z.enum(DIAGRAM_FORMS).describe("Massing form that best expresses the concept's creative principle"),
+  accent: z.enum(DIAGRAM_FORMS).nullable().describe("A second form fused in (Creative Blending), else null"),
+  mods: z.array(z.enum(DIAGRAM_MODS)).max(4).describe("unstacked=Break it, wild=Go wild, borrowed=Borrow it, twisted=architect's twist, refined=refinement"),
+});
+
 const ingredientOut = z.object({
-  name: z.string().describe("Inspiration source, 1–3 words, e.g. 'Opera House'"),
-  principle: z.string().describe("Transferable working principle, 5–10 words"),
+  name: z.string().describe("Inspiration source, max 3 words, e.g. 'Opera House'"),
+  principle: z.string().describe("Transferable working principle, 5–8 words"),
   icon: z.enum(ICONS),
   distance: z.enum(DISTANCES).describe("Conceptual distance from architecture"),
 });
@@ -79,9 +87,10 @@ export const sparkSchema = z.object({
 export type SparkOut = z.infer<typeof sparkSchema>;
 
 export const conceptOptionSchema = z.object({
-  name: z.string().describe("Memorable concept name, 2–4 words"),
-  idea: z.string().describe("Central idea in one sentence, max 16 words"),
-  how: z.string().describe("How the creative principle works architecturally, max 24 words"),
+  name: z.string().describe("Memorable concept name, max 5 words"),
+  idea: z.string().describe("One-line creative proposition, max 12 words"),
+  how: z.string().describe("How the principle works architecturally, max 25 words"),
+  diagram: diagramSchema,
   tags: z.array(z.string()).max(4).describe("Names of the ingredients it uses"),
   logic: z.enum(["conventional", "hybrid", "unconventional"]),
   mechanism: z.enum(["analogy", "blend", "both"]),
@@ -94,18 +103,20 @@ export type ConceptOption = z.infer<typeof conceptOptionSchema> & { id: string }
 
 export const developmentSchema = z.object({
   botLine: z.string().describe("One short sentence (max 14 words)"),
-  name: z.string().describe("Concept name, 2–4 words"),
-  proposition: z.string().describe("One-sentence creative proposition, max 22 words"),
-  dna: z.array(z.string()).min(3).max(6).describe("Design DNA traits, 1–4 words each"),
-  micro: z.string().describe("MICRO human experience, max 16 words"),
-  meso: z.string().describe("MESO spaces and relationships, max 16 words"),
-  macro: z.string().describe("MACRO whole building, massing, identity, urban context, max 18 words"),
+  name: z.string().describe("Concept name, max 5 words"),
+  proposition: z.string().describe("One-line creative proposition, max 12 words"),
+  change: z.string().describe("Plain English: the single most important design change in this step, max 20 words"),
+  diagram: diagramSchema,
+  dna: z.array(z.string()).min(3).max(6).describe("Design DNA traits, max 3 words each"),
+  micro: z.string().describe("THE HOME (micro, individual experience), max 12 words"),
+  meso: z.string().describe("THE SPACES (meso, shared spaces and relationships), max 12 words"),
+  macro: z.string().describe("THE BUILDING (macro, whole building and urban context), max 12 words"),
   mechanismsApplied: z
     .array(z.object({ mechanism: z.enum(["Analogical Thinking", "Creative Blending", "Creative Challenge"]), how: z.string().describe("max 18 words") }))
     .min(1)
     .max(3),
   transformations: z.array(z.string()).max(3).describe("Meaningful architectural transformations, max 14 words each"),
-  emergentValue: z.string().describe("What becomes possible through the combination, max 20 words"),
+  emergentValue: z.string().describe("What makes it special: the new architectural value, max 15 words"),
 });
 export type DevelopmentOut = z.infer<typeof developmentSchema>;
 
@@ -121,9 +132,9 @@ export const evaluationSchema2 = z.object({
     feasibility: score.describe("Preliminary feasibility only"),
   }),
   strongestFeature: z.string().describe("max 16 words"),
-  challenge: z.string().describe("The most meaningful unresolved design issue as a question to the architect, max 30 words"),
+  challenge: z.string().describe("The most important unresolved issue of THIS concept, as a question, max 25 words"),
   refinements: z
-    .array(z.object({ title: z.string().describe("2–5 words"), description: z.string().describe("max 18 words") }))
+    .array(z.object({ title: z.string().describe("2–4 words"), description: z.string().describe("max 15 words") }))
     .length(3)
     .describe("Refinements that keep the concept's creative value"),
   novelty: z.object({

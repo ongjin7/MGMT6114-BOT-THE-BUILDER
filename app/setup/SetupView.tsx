@@ -49,6 +49,8 @@ const EXAMPLE: Form = {
   mandatoryConstraints: "Comply with local setbacks and fire egress; universal accessibility throughout.",
 };
 
+const PRIORITY_CHIPS = ["Memorable identity", "Community life", "Greenery", "Natural ventilation", "Privacy", "Flexibility", "Craft & materials", "Wellbeing", "Views", "Sustainability"];
+
 const TYPES = ["Residential condominium", "Public library", "Primary school", "Community hub", "Office", "Hotel", "Museum", "Mixed-use development", "Healthcare clinic"];
 
 export function SetupView() {
@@ -111,138 +113,132 @@ export function SetupView() {
     }
   }
 
-  const field = (k: keyof Form, label: string, opts: { required?: boolean; area?: boolean; placeholder?: string; type?: string; list?: string; hint?: string } = {}) => (
-    <div>
-      <label htmlFor={`f-${k}`} className="flex items-baseline justify-between">
-        <span className="eyebrow text-ink-2">{label}</span>
-        <span className={`eyebrow ${opts.required ? "text-cobalt" : "text-ink-3"}`}>{opts.required ? "Required" : "Optional"}</span>
-      </label>
-      {opts.area ? (
-        <textarea
-          id={`f-${k}`}
-          value={form[k]}
-          onChange={(e) => set(k)(e.target.value)}
-          placeholder={opts.placeholder}
-          rows={3}
-          aria-invalid={!!errors[k]}
-          className="mt-2 w-full resize-y border border-ink/20 bg-white px-3 py-2.5 text-[0.95rem] outline-none transition focus:border-cobalt focus:shadow-[0_0_0_3px_rgb(41_63_213/0.12)] aria-[invalid=true]:border-route"
-        />
-      ) : (
-        <input
-          id={`f-${k}`}
-          value={form[k]}
-          onChange={(e) => set(k)(e.target.value)}
-          placeholder={opts.placeholder}
-          type={opts.type ?? "text"}
-          list={opts.list}
-          inputMode={opts.type === "number" ? "numeric" : undefined}
-          aria-invalid={!!errors[k]}
-          className="mt-2 w-full border border-ink/20 bg-white px-3 py-2.5 text-[0.95rem] outline-none transition focus:border-cobalt focus:shadow-[0_0_0_3px_rgb(41_63_213/0.12)] aria-[invalid=true]:border-route"
-        />
-      )}
-      {opts.hint && !errors[k] && <p className="mt-1 text-xs text-ink-3">{opts.hint}</p>}
-      {errors[k] && <p className="mt-1 text-xs text-route">{errors[k]}</p>}
-    </div>
-  );
+  type Kind = "required" | "flexible" | "mandatory" | "unverified" | "optional";
+  const KIND: Record<Kind, [string, string]> = {
+    required: ["Required", "text-cobalt"],
+    flexible: ["Flexible preference", "text-ink-3"],
+    mandatory: ["Must-have · mandatory", "text-route"],
+    unverified: ["Assumptions · to verify", "text-ink-3"],
+    optional: ["Optional", "text-ink-3"],
+  };
+  const field = (k: keyof Form, label: string, opts: { required?: boolean; kind?: Kind; area?: boolean; placeholder?: string; type?: string; list?: string; hint?: string } = {}) => {
+    const kind: Kind = opts.kind ?? (opts.required ? "required" : "optional");
+    const cls =
+      "mt-1 w-full border-0 border-b border-ink/20 bg-transparent px-0 py-2 text-[1.05rem] outline-none transition placeholder:text-ink-3/60 focus:border-cobalt aria-[invalid=true]:border-route";
+    return (
+      <div>
+        <label htmlFor={`f-${k}`} className="flex items-baseline justify-between gap-3">
+          <span className="text-sm font-medium text-ink-2">{label}</span>
+          <span className={`eyebrow !text-[0.58rem] ${KIND[kind][1]}`}>{KIND[kind][0]}</span>
+        </label>
+        {opts.area ? (
+          <textarea id={`f-${k}`} value={form[k]} onChange={(e) => set(k)(e.target.value)} placeholder={opts.placeholder} rows={1} aria-invalid={!!errors[k]} className={`${cls} resize-none [field-sizing:content]`} />
+        ) : (
+          <input id={`f-${k}`} value={form[k]} onChange={(e) => set(k)(e.target.value)} placeholder={opts.placeholder} type={opts.type ?? "text"} list={opts.list} inputMode={opts.type === "number" ? "numeric" : undefined} aria-invalid={!!errors[k]} className={cls} />
+        )}
+        {opts.hint && !errors[k] && <p className="mt-1 text-xs text-ink-3">{opts.hint}</p>}
+        {errors[k] && <p className="mt-1 text-xs text-route">{errors[k]}</p>}
+      </div>
+    );
+  };
+  const done = (keys: (keyof Form)[]) => keys.every((k) => String(form[k]).trim().length > 0);
+  const chips = form.designPriorities.split(",").map((x) => x.trim()).filter(Boolean);
+  const toggleChip = (c: string) => {
+    const has = chips.some((x) => x.toLowerCase() === c.toLowerCase());
+    set("designPriorities")((has ? chips.filter((x) => x.toLowerCase() !== c.toLowerCase()) : [...chips, c]).join(", "));
+  };
 
   return (
     <AppShell>
-      <form onSubmit={begin} noValidate className="mx-auto grid max-w-7xl gap-10 px-5 pb-28 pt-10 lg:grid-cols-[220px_1fr]">
+      <form onSubmit={begin} noValidate className="mx-auto grid max-w-6xl gap-12 px-5 pb-32 pt-10 lg:grid-cols-[200px_1fr]">
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-1">
-            <div className="eyebrow mb-4 text-ink-3">Brief</div>
             {[
-              ["01", "Site & location", "s-site"],
-              ["02", "Scale", "s-scale"],
-              ["03", "People & programme", "s-people"],
-              ["04", "Design intent", "s-intent"],
-              ["05", "Constraints", "s-constraints"],
-            ].map(([n, t, id]) => (
-              <a key={id} href={`#${id}`} className="flex items-center gap-3 border-l-2 border-ink/10 py-2 pl-3 text-sm text-ink-2 hover:border-cobalt hover:text-cobalt">
-                <span className="eyebrow text-ink-3">{n}</span>
-                {t}
+              ["The site", "s-site", done(["buildingType", "location", "siteDescription", "surroundings", "storeys"])],
+              ["The people", "s-people", done(["userRequirements", "components"])],
+              ["The vision", "s-vision", done(["designPriorities"])],
+            ].map(([t, id, ok]) => (
+              <a key={id as string} href={`#${id}`} className="flex items-center gap-3 py-2 text-sm text-ink-2 hover:text-cobalt">
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[0.6rem] ${ok ? "bg-cobalt text-white" : "border border-ink/25"}`}>{ok ? "✓" : ""}</span>
+                <span className="font-display text-lg font-bold uppercase">{t as string}</span>
               </a>
             ))}
-            <div className="mt-8 border border-ink/10 bg-sheet p-4">
-              <BotMascot className="h-12 w-10" />
-              <p className="editorial mt-2 text-lg leading-snug text-ink-2">
-                Short phrases are plenty. I&apos;ll ask focused questions as we go.
-              </p>
-            </div>
           </div>
         </aside>
 
         <div className="min-w-0">
-          <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-5">
+          <header className="flex flex-wrap items-end justify-between gap-4 pb-2">
             <div>
-              <span className="eyebrow text-cobalt">Project Setup · 02</span>
-              <h1 className="display mt-2 text-[clamp(2.8rem,6vw,4.8rem)]">Define the brief</h1>
-              <p className="editorial mt-2 text-xl text-ink-2">Tell BOT about the site, the people and what matters most.</p>
+              <span className="eyebrow text-ink-3">Project Setup</span>
+              <h1 className="mt-2 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">The brief</h1>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setForm(EXAMPLE);
-                setErrors({});
-              }}
-              className="eyebrow border border-dashed border-ink/40 px-3 py-2 text-ink-2 hover:border-cobalt hover:text-cobalt"
-            >
-              {mode === "demo" ? "Reload demo brief" : "Fill example: Italian luxury condo"}
+            <button type="button" onClick={() => { setForm(EXAMPLE); setErrors({}); }} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">
+              {mode === "demo" ? "↺ Reload demo brief" : "Fill example: Italian luxury condo"}
             </button>
           </header>
           {mode === "demo" && (
-            <div className="mt-4 flex gap-3 border-l-4 border-route bg-white p-3 text-sm">
-              <strong className="shrink-0 text-route">Demo Mode</strong>
-              <span className="text-ink-2">
-                The brief below is the demonstration case — an Italian luxury condominium. BOT&apos;s ideas in Demo Mode are pre-generated for this case
-                (they still respond to your choices and own ideas). Switch to Live AI from the header badge for your own briefs.
-              </span>
-            </div>
+            <p className="mt-3 max-w-2xl text-sm text-ink-3">
+              <span className="font-medium text-route">Demo Mode</span> · this is the demonstration case. BOT&apos;s ideas come from a pre-written library and follow your choices; Live AI reads your own brief.
+            </p>
           )}
 
-          <Group id="s-site" n="01" title="Site & location" note="Site references help BOT reconstruct believable surroundings in the final visuals.">
-            <div className="grid gap-5 md:grid-cols-2">
+          <Group id="s-site" title="The site" bot="Every great building starts somewhere." done={done(["buildingType", "location", "siteDescription", "surroundings", "storeys"])}>
+            <div className="grid gap-6 md:grid-cols-2">
               {field("buildingType", "Building type", { required: true, list: "types", placeholder: "e.g. Public library" })}
               {field("location", "Address / postal code", { required: true, placeholder: "e.g. Singapore 238859" })}
             </div>
-            {field("siteDescription", "Site description", { required: true, area: true, placeholder: "Plot shape, slope, existing trees, access…" })}
-            {field("surroundings", "Surroundings", { required: true, area: true, placeholder: "Neighbouring buildings, roads, parks, views…" })}
-            <div className="grid gap-5 md:grid-cols-2">
-              <UploadField label="Site plan image" hint="JPEG · PNG · WebP" value={sitePlan} onChange={setSitePlan} />
-              <UploadField label="Location map / surroundings" hint="Map or aerial reference" value={locationMap} onChange={setLocationMap} />
-            </div>
-            <p className="text-xs text-ink-3">
-              Images are resized in your browser (long edge ≤ 1600px, orientation preserved) and stored privately with this project.
-            </p>
-          </Group>
-
-          <Group id="s-scale" n="02" title="Scale">
-            <div className="grid gap-5 md:grid-cols-2">
-              {field("storeys", "Number of storeys", { required: true, type: "number", placeholder: "e.g. 12" })}
+            {field("siteDescription", "Site", { required: true, area: true, placeholder: "Plot shape, slope, trees, access…" })}
+            {field("surroundings", "Surroundings", { required: true, area: true, placeholder: "Neighbours, roads, parks, views…" })}
+            <div className="grid gap-6 md:grid-cols-2">
+              {field("storeys", "Storeys", { required: true, type: "number", placeholder: "e.g. 12" })}
               {field("grossFloorArea", "Gross floor area (m²)", { type: "number", placeholder: "e.g. 18000" })}
             </div>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-medium text-ink-2">Site references</span>
+                <span className="eyebrow !text-[0.58rem] text-ink-3">Optional · stored privately</span>
+              </div>
+              <div className="mt-2 grid gap-4 md:grid-cols-2">
+                <UploadField label="Site plan" hint="JPEG · PNG · WebP" value={sitePlan} onChange={setSitePlan} />
+                <UploadField label="Location map / reference" hint="Map, aerial or photo" value={locationMap} onChange={setLocationMap} />
+              </div>
+              <p className="mt-2 text-xs text-ink-3">BOT won&apos;t invent missing site facts — unknowns stay marked as indicative.</p>
+            </div>
           </Group>
 
-          <Group id="s-people" n="03" title="People & programme">
-            {field("userRequirements", "Target users & requirements", { required: true, area: true, placeholder: "Who is it for and what do they need?" })}
-            {field("components", "Functional components", { required: true, area: true, placeholder: "Spaces and functions the building must contain" })}
+          <Group id="s-people" title="The people" bot="Who are we building for?" done={done(["userRequirements", "components"])}>
+            {field("userRequirements", "Who it's for & how it should feel", { required: true, area: true, placeholder: "Users, needs, experience…" })}
+            {field("components", "Spaces, functions & amenities", { required: true, area: true, placeholder: "What the building must contain" })}
           </Group>
 
-          <Group id="s-intent" n="04" title="Design intent">
-            {field("designPriorities", "Design priorities", { required: true, area: true, placeholder: "e.g. community, daylight, identity" })}
-            <div className="grid gap-5 md:grid-cols-2">
-              {field("style", "Architectural style & identity", { placeholder: "e.g. tropical modernism" })}
-              {field("greenFeatures", "Green features", { placeholder: "e.g. vertical greenery, rainwater harvesting" })}
+          <Group id="s-vision" title="The vision" bot="What will make this building unforgettable?" done={done(["designPriorities"])}>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-medium text-ink-2">Design priorities</span>
+                <span className="eyebrow !text-[0.58rem] text-cobalt">Required · pick any</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {PRIORITY_CHIPS.map((c) => {
+                  const on = chips.some((x) => x.toLowerCase() === c.toLowerCase());
+                  return (
+                    <button key={c} type="button" onClick={() => toggleChip(c)} aria-pressed={on} className={`rounded-full px-3.5 py-1.5 text-sm transition ${on ? "bg-ink text-paper" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}>
+                      {c}
+                    </button>
+                  );
+                })}
+              </div>
+              {field("designPriorities", "", { area: true, kind: "flexible", placeholder: "…or write your own, separated by commas" })}
             </div>
             <div className="grid gap-6 md:grid-cols-2">
-              <Priority label="Functional priority" value={Number(form.functionalLevel)} onChange={(v) => set("functionalLevel")(String(v))} lo="Flexible" hi="Uncompromising" />
-              <Priority label="Aesthetic priority" value={Number(form.aestheticLevel)} onChange={(v) => set("aestheticLevel")(String(v))} lo="Quiet" hi="Distinctive" />
+              {field("style", "Architectural identity", { kind: "flexible", placeholder: "e.g. Italian luxury, tropical modernism" })}
+              {field("greenFeatures", "Sustainability", { kind: "flexible", placeholder: "e.g. vertical greenery, rainwater" })}
             </div>
-            {field("additionalDetails", "Additional details", { area: true })}
-          </Group>
-
-          <Group id="s-constraints" n="05" title="Mandatory constraints" note="BOT will never relax safety, accessibility or legal requirements.">
-            {field("mandatoryConstraints", "Mandatory constraints", { area: true, placeholder: "Setbacks, height limits, heritage rules, budget caps…" })}
+            <div className="grid gap-6 md:grid-cols-2">
+              <Priority label="Function" value={Number(form.functionalLevel)} onChange={(v) => set("functionalLevel")(String(v))} lo="Flexible" hi="Uncompromising" />
+              <Priority label="Aesthetic ambition" value={Number(form.aestheticLevel)} onChange={(v) => set("aestheticLevel")(String(v))} lo="Quiet" hi="Distinctive" />
+            </div>
+            {field("mandatoryConstraints", "Mandatory constraints", { kind: "mandatory", area: true, placeholder: "Setbacks, height limits, heritage, budget caps…", hint: "Safety, accessibility and legal requirements always apply — even when you go wild." })}
+            {field("additionalDetails", "Assumptions & things to verify", { kind: "unverified", area: true, placeholder: "Anything uncertain or still to confirm" })}
           </Group>
 
           <datalist id="types">
@@ -254,17 +250,17 @@ export function SetupView() {
           {fatal && <ErrorNote message={fatal} className="mt-6" />}
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-paper/95 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/5 bg-paper/90 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3">
             <span className="hidden text-sm text-ink-2 sm:block">
               {Object.values(errors).some(Boolean) ? (
                 <span className="text-route">Please complete the highlighted fields.</span>
               ) : (
-                <>Next: BOT opens the Creative Studio with its first question.</>
+                <>Next: BOT lays out inspiration ingredients.</>
               )}
             </span>
-            <Button type="submit" loading={!!phase} className="ml-auto !px-8 !py-4 !text-sm">
-              {phase === "creating" ? "Creating project…" : phase === "uploading" ? "Uploading references…" : "Begin Ideation →"}
+            <Button type="submit" loading={!!phase} className="ml-auto !rounded-full !bg-ink !px-8 !py-4 !text-sm !shadow-none hover:!bg-cobalt">
+              {phase === "creating" ? "Creating project…" : phase === "uploading" ? "Uploading references…" : "Let's spark something →"}
             </Button>
           </div>
         </div>
@@ -273,17 +269,18 @@ export function SetupView() {
   );
 }
 
-function Group({ id, n, title, note, children }: { id: string; n: string; title: string; note?: string; children: ReactNode }) {
+function Group({ id, title, bot, done, children }: { id: string; title: string; bot: string; done: boolean; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-24 border-b border-ink/10 py-9">
-      <div className="mb-6 flex items-baseline gap-4">
-        <span className="display text-5xl text-cobalt-100">{n}</span>
-        <div>
-          <h2 className="display text-3xl">{title}</h2>
-          {note && <p className="mt-1 text-sm text-ink-2">{note}</p>}
-        </div>
+    <section id={id} className="scroll-mt-24 pt-14">
+      <div className="mb-8 flex flex-wrap items-end gap-x-5 gap-y-3">
+        <h2 className="font-display text-3xl font-bold uppercase tracking-tight">{title}</h2>
+        {done && <span className="mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-cobalt text-xs text-white" aria-label="Complete">✓</span>}
+        <span className="mb-0.5 flex items-center gap-2 text-ink-2">
+          <BotMascot className="h-8 w-6" />
+          <span className="editorial text-lg">{bot}</span>
+        </span>
       </div>
-      <div className="space-y-5">{children}</div>
+      <div className="space-y-7">{children}</div>
     </section>
   );
 }
@@ -291,7 +288,7 @@ function Group({ id, n, title, note, children }: { id: string; n: string; title:
 /** 1–5 priority as stacked storeys — tap a level. */
 function Priority({ label, value, onChange, lo, hi }: { label: string; value: number; onChange: (v: number) => void; lo: string; hi: string }) {
   return (
-    <fieldset className="border border-ink/15 bg-white p-4">
+    <fieldset className="rounded-2xl bg-white/70 p-4 ring-1 ring-ink/10">
       <legend className="flex w-full items-center justify-between px-1">
         <span className="eyebrow text-ink-2">{label}</span>
       </legend>
@@ -305,7 +302,7 @@ function Priority({ label, value, onChange, lo, hi }: { label: string; value: nu
               aria-checked={value === n}
               aria-label={`${n} of 5`}
               onClick={() => onChange(n)}
-              className={`w-9 border border-ink transition-all ${n <= value ? "bg-cobalt" : "bg-paper hover:bg-cobalt-100"} ${value === n ? "ring-2 ring-signal ring-offset-1" : ""}`}
+              className={`w-8 rounded-sm transition-all ${n <= value ? "bg-cobalt" : "bg-ink/10 hover:bg-cobalt-100"} ${value === n ? "ring-2 ring-signal ring-offset-1" : ""}`}
               style={{ height: 14 + n * 9 }}
             />
           ))}

@@ -9,8 +9,40 @@ import { Button, ButtonLink, ErrorNote, Spinner, Tag, fmtDate } from "@/componen
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
-import { DesignDNA, OriginBadge, ScalePanels, Scorecard } from "@/components/v2/parts";
+import { Scorecard } from "@/components/v2/parts";
+import { Icon } from "@/components/v2/Icon";
+import { Diagram } from "@/components/v3/Diagram";
+import { Disclosure, DnaStrip, PowerIcon, ScaleVignette } from "@/components/v3/kit";
+import { POWER_UPS, type PowerUpKey } from "@/lib/v2/types";
 import type { ImageKind } from "@/lib/schemas";
+
+function ViewIcon({ k }: { k: ImageKind }) {
+  const p = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
+      {k === "concept_sheet" && (<><rect x="4" y="7" width="24" height="18" rx="1" {...p} /><path d="M16 7v18M8 21V13l4-2v10M20 13h5M20 17h5M20 21h3" {...p} /></>)}
+      {k === "day" && (<><circle cx="16" cy="16" r="5" {...p} /><path d="M16 4v3M16 25v3M4 16h3M25 16h3M7.5 7.5l2 2M22.5 22.5l2 2M7.5 24.5l2-2M22.5 9.5l2-2" {...p} /></>)}
+      {k === "night" && (<path d="M21 6a10 10 0 1 0 5 17A9 9 0 0 1 21 6z" {...p} />)}
+      {k === "rain" && (<><path d="M9 17h14a5 5 0 0 0 0-10 7 7 0 0 0-13-1 5 5 0 0 0-1 11z" {...p} /><path d="M11 21l-2 5M17 21l-2 5M23 21l-2 5" {...p} /></>)}
+    </svg>
+  );
+}
+
+/** Subtle reveal: BOT celebrates briefly without stealing the stage from the architecture. */
+function Celebration() {
+  const [show, setShow] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setShow(false), 6500);
+    return () => clearTimeout(t);
+  }, []);
+  if (!show) return null;
+  return (
+    <div role="status" className="fixed bottom-6 left-6 z-40 flex animate-pop items-end gap-3">
+      <BotMascot className="h-16 w-12 animate-[bob_1.2s_ease-in-out_infinite]" />
+      <p className="rounded-2xl rounded-bl-sm bg-white px-4 py-2.5 font-display text-lg font-semibold shadow-[0_12px_30px_-16px_rgba(28,29,36,.6)] ring-1 ring-ink/10">Look what we built together.</p>
+    </div>
+  );
+}
 
 const TABS: { kind: ImageKind; label: string; icon: string; blurb: string }[] = [
   { kind: "concept_sheet", label: "Concept Sheet", icon: "▦", blurb: "Whole-building design and the creative principle, in line drawing." },
@@ -133,76 +165,46 @@ export function ConceptView() {
         </div>
       )}
 
-      {project && c && revealed && (
-        <div className="animate-pop border-b-2 border-ink bg-signal">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-4 px-5 py-4">
-            <BotMascot className="h-14 w-11" />
-            <p className="display text-[clamp(1.6rem,3.5vw,2.6rem)]">Look what we built together.</p>
-            <span className="ml-auto text-sm">Now save it to My Studio — or add day, night and rain views below.</span>
-          </div>
-        </div>
-      )}
+      {project && c && revealed && <Celebration />}
 
       {project && c && pkg && (
         <>
-          {/* Title band */}
-          <section className="border-b border-ink/10 bg-paper">
-            <div className="mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-6 px-5 pb-6 pt-10">
+          {/* Compact editorial header */}
+          <section className="bg-paper">
+            <div className="mx-auto flex max-w-[1500px] flex-wrap items-end justify-between gap-6 px-5 pb-6 pt-8 sm:px-8">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="eyebrow text-cobalt">Concept Gallery · 04</span>
-                  {project.status === "saved" ? <Tag tone="ok">Saved · {project.name}</Tag> : <Tag tone="signal">Not yet saved</Tag>}
-                  {c.mock && <Tag tone="route">Demo sample package</Tag>}
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="eyebrow text-ink-3">Concept Gallery</span>
+                  <span className={`eyebrow ${project.status === "saved" ? "text-ok" : "text-ink-3"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Not saved yet"}</span>
+                  {c.mock && <span className="eyebrow text-route">Pre-generated demonstration</span>}
                 </div>
-                <h1 className="display mt-3 text-[clamp(3rem,7vw,6rem)]">{pkg.conceptName}</h1>
-                <p className="editorial mt-3 max-w-3xl text-xl leading-relaxed text-ink-2">{pkg.designRationale}</p>
+                <h1 className="mt-2 font-display text-[clamp(2.2rem,4.2vw,3.6rem)] font-extrabold uppercase leading-none tracking-tight">{pkg.conceptName}</h1>
+                <p className="editorial mt-2 max-w-2xl text-xl text-ink-2">{c.v2?.proposition ?? pkg.designRationale}</p>
               </div>
-              <div className="flex flex-wrap gap-3">
-                <Button variant="secondary" onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))}>
+              <div className="flex flex-wrap items-center gap-3">
+                <button onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">
                   ← Return to Studio
-                </Button>
-                <Button variant="signal" onClick={() => setSaveOpen(true)} className="!px-7">
-                  {project.status === "saved" ? "Update Saved Build" : "Save Project Build →"}
-                </Button>
+                </button>
+                <button onClick={() => setSaveOpen(true)} className="group inline-flex items-center gap-3 rounded-full bg-ink px-6 py-3 font-mono text-xs uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
+                  {project.status === "saved" ? "Update saved build" : "Save project build"}
+                  <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-ink">✓</span>
+                </button>
               </div>
             </div>
           </section>
 
           {justSaved && (
-            <div role="status" className="animate-rise bg-ok text-white">
-              <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <span>
-                  <strong>Saved.</strong> “{project.name}” is in your Saved Project Builds.
-                </span>
-                <Link href="/" className="eyebrow rounded-[2px] bg-white px-3 py-2 text-ok hover:bg-paper">
-                  Back to My Studio →
-                </Link>
+            <div role="status" className="mx-auto max-w-[1500px] animate-rise px-5 sm:px-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ok/10 px-5 py-3 text-ok">
+                <span><strong>Saved.</strong> “{project.name}” is in your Saved Project Builds.</span>
+                <Link href="/" className="font-mono text-xs uppercase tracking-wider hover:underline">Back to My Studio →</Link>
               </div>
             </div>
           )}
 
           {/* Exhibition wall */}
-          <section className="blueprint-dark bg-ink text-paper">
-            <div className="mx-auto max-w-[1600px] px-5 py-8">
-              <div role="tablist" aria-label="Concept views" className="flex flex-wrap gap-2">
-                {TABS.map((t) => {
-                  const has = !!project.data.images[t.kind];
-                  const running = imgs[t.kind]?.status === "running" || !!project.data.pendingImages[t.kind];
-                  return (
-                    <button
-                      key={t.kind}
-                      role="tab"
-                      aria-selected={tab === t.kind}
-                      onClick={() => setTab(t.kind)}
-                      className={`flex items-center gap-2 border px-4 py-2.5 text-sm transition ${tab === t.kind ? "border-signal bg-signal text-ink" : "border-white/20 text-paper hover:border-cobalt-100"}`}
-                    >
-                      <span aria-hidden>{t.icon}</span>
-                      <span className="font-medium">{t.label}</span>
-                      {running ? <Spinner className="h-3 w-3" /> : has ? <span className="h-1.5 w-1.5 rounded-full bg-ok" /> : <span className="h-1.5 w-1.5 rounded-full bg-white/30" />}
-                    </button>
-                  );
-                })}
-              </div>
+          <section className="mt-4 bg-[#121319] text-paper">
+            <div className="mx-auto grid max-w-[1500px] gap-6 px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_200px]">
               <ImagePanel
                 key={tab}
                 tab={TABS.find((t) => t.kind === tab)!}
@@ -214,8 +216,36 @@ export function ConceptView() {
                   generate("day", c.conceptVersion);
                 }}
               />
-              <p className="mt-4 text-xs text-cobalt-100/80">
-                Illustrative concept visualisation. Surroundings are indicative where reference data is incomplete; views may not be exactly consistent; no engineering, regulatory or survey validation is implied.
+              <div role="tablist" aria-label="Views" className="flex gap-3 overflow-x-auto lg:flex-col">
+                {TABS.map((t) => {
+                  const img = project.data.images[t.kind];
+                  const running = imgs[t.kind]?.status === "running" || !!project.data.pendingImages[t.kind];
+                  return (
+                    <button
+                      key={t.kind}
+                      role="tab"
+                      aria-selected={tab === t.kind}
+                      onClick={() => setTab(t.kind)}
+                      className={`group relative w-40 shrink-0 overflow-hidden rounded-xl text-left transition lg:w-full ${tab === t.kind ? "ring-2 ring-signal" : "ring-1 ring-white/10 hover:ring-white/40"}`}
+                    >
+                      <span className="block aspect-[3/2] bg-white/5">
+                        {img ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={img.url} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="flex h-full w-full items-center justify-center text-cobalt-100/70">{running ? <Spinner className="h-5 w-5" /> : <ViewIcon k={t.kind} />}</span>
+                        )}
+                      </span>
+                      <span className="flex items-center justify-between px-3 py-2 text-xs">
+                        <span className="font-mono uppercase tracking-wider">{t.label}</span>
+                        <span className="text-white/40">{img ? "" : running ? "…" : "+"}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-white/40 lg:col-span-2">
+                Schematic and illustrative visualisations. Surroundings are indicative; views may not be exactly consistent; no engineering, regulatory or survey validation is implied.
               </p>
             </div>
           </section>
@@ -608,148 +638,141 @@ function Archive({ project }: { project: ClientProject }) {
 function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
   const x = c.v2;
   const ev = x.evaluation;
+  const story = x.story ?? [];
   const groups: { title: string; origin: "human" | "ai" | "joint"; items: { text: string; where: string }[]; note?: string }[] = [
-    { title: "Original human ideas", origin: "human", items: x.contributions.humanIdeas, note: "The architect's own words, recorded verbatim." },
+    { title: "Original human ideas", origin: "human", items: x.contributions.humanIdeas, note: "Your own words, recorded verbatim." },
     { title: "AI suggestions", origin: "ai", items: x.contributions.aiSuggestions },
     { title: "Developed together", origin: "joint", items: x.contributions.joint },
-    { title: "Human decisions", origin: "human", items: x.contributions.decisions, note: "Selecting BOT's options is a decision, not an original idea." },
+    { title: "Human decisions", origin: "human", items: x.contributions.decisions, note: "Choosing BOT's options is a decision, not an original idea." },
   ];
   return (
-    <div className="mx-auto max-w-[1600px] space-y-14 px-5 py-14">
-      {/* Proposition + DNA + journey */}
-      <section className="grid gap-8 lg:grid-cols-[1.2fr_1fr]">
-        <div>
-          <span className="eyebrow text-cobalt">Creative proposition</span>
-          <p className="display mt-2 text-[clamp(1.8rem,3.6vw,3rem)] leading-[1.02]">{x.proposition}</p>
-          <div className="mt-6">
-            <span className="eyebrow text-ink-3">Creative journey</span>
-            <ol className="mt-2 flex flex-wrap items-center gap-2">
-              {x.journey.map((step, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <span className={`border-2 px-2.5 py-1 text-sm ${i === x.journey.length - 1 ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white"}`}>{step}</span>
-                  {i < x.journey.length - 1 && <span className="text-route">→</span>}
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-        <div className="border-2 border-ink bg-sheet p-5 shadow-[5px_5px_0_#1c1d24]">
-          <DesignDNA title={c.pkg.conceptName} items={x.dna} />
-        </div>
-      </section>
-
-      {/* Creative development */}
-      <section>
-        <GalleryHeading n="01" title="Creative development" />
-        <ScalePanels scale={x.scale} edited={{}} />
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          <div>
-            <div className="eyebrow text-ink-3">Mechanisms actually applied</div>
-            <ul className="mt-2 space-y-2">
-              {x.mechanisms.map((m) => (
-                <li key={m.mechanism} className="border-l-4 border-cobalt bg-white p-3 text-sm">
-                  <strong>{m.mechanism}</strong>
-                  <span className="mt-1 block text-ink-2">{m.how.join(" ")}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <div className="eyebrow text-ink-3">Source concepts & transferable principles</div>
-            <ul className="mt-2 space-y-1.5">
-              {x.ingredients.map((i) => (
-                <li key={i.id} className="flex items-start gap-2 text-sm">
-                  <OriginBadge origin={i.origin} />
-                  <span><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <div className="eyebrow text-ink-3">Transformations & emergent value</div>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            <p className="mt-3 border-l-4 border-signal bg-white p-3 text-sm"><strong>Emergent value:</strong> {x.emergentValue}</p>
-          </div>
-        </div>
-        <p className="mt-6 border-l-4 border-route bg-white p-4"><span className="eyebrow block text-route">Unresolved design issue</span>{ev.challenge}</p>
-      </section>
-
-      {/* Who contributed what */}
-      <section>
-        <GalleryHeading n="02" title="Who contributed what" />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {groups.map((g) => (
-            <div key={g.title} className={`border-t-4 bg-white p-4 ${g.origin === "human" ? "border-signal" : g.origin === "ai" ? "border-cobalt" : "border-ink"}`}>
-              <div className="flex items-center gap-2"><OriginBadge origin={g.origin} /><span className="font-display text-lg font-bold uppercase">{g.title}</span></div>
-              {g.note && <p className="mt-1 text-xs text-ink-3">{g.note}</p>}
-              {g.items.length ? (
-                <ul className="mt-3 space-y-2 text-sm">
-                  {g.items.map((it, i) => (
-                    <li key={i}>
-                      <span className={g.title === "Original human ideas" ? "editorial text-base" : ""}>{it.text}</span>
-                      <span className="eyebrow block !text-[0.55rem] text-ink-3">{it.where}</span>
-                    </li>
+    <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
+      {/* The story behind your building — a visual narrative */}
+      <section aria-label="The story behind your building">
+        <span className="eyebrow text-cobalt">The story behind your building</span>
+        <ol className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-6">
+          {story.map((st, i) => (
+            <li key={i} className="flex items-center gap-4">
+              {st.kind === "ingredients" && (
+                <span className="flex items-center gap-2">
+                  {st.items.map((ing) => (
+                    <span key={ing.id} title={`${ing.name} — ${ing.principle || "your idea"}`} className="flex flex-col items-center">
+                      <span className={`flex h-14 w-14 items-center justify-center rounded-full ring-1 ring-ink/10 ${ing.origin === "human" ? "bg-signal-50" : ing.origin === "library" ? "bg-[#fde7e2] text-route" : "bg-cobalt-50 text-cobalt"}`}>
+                        <Icon name={ing.icon} className="h-7 w-7" />
+                      </span>
+                      <span className="mt-1 max-w-[6rem] truncate text-[0.7rem] text-ink-2">{ing.name}</span>
+                    </span>
                   ))}
-                </ul>
-              ) : (
-                <p className="mt-3 text-sm text-ink-3">None recorded.</p>
+                </span>
               )}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Novelty & fit */}
-      <section className="grid gap-8 lg:grid-cols-[1fr_340px]">
-        <div>
-          <GalleryHeading n="03" title="Novelty & fit" />
-          <div className="flex items-center gap-4">
-            <span className="display text-6xl text-cobalt">{ev.novelty.score}<span className="text-2xl text-ink-3">/5</span></span>
-            <p className="text-sm text-ink-2"><span className="eyebrow block text-ink-3">Indicative novelty</span>{ev.novelty.reasoning}</p>
-          </div>
-          <ul className="mt-4 grid gap-3 md:grid-cols-3">
-            {ev.novelty.precedents.map((p, i) => (
-              <li key={i} className="border border-ink/10 bg-white p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2"><strong>{p.name}</strong>{p.location && <span className="text-ink-3">{p.location}</span>}<Tag tone={p.status === "verified" ? "ok" : p.status === "uncertain" ? "signal" : "line"}>{p.status}</Tag></div>
-                <p className="mt-1 text-ink-2">Resembles: {p.resemblance}</p>
-                <p className="mt-1 text-ink-2">Differs: {p.difference}</p>
-                {p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a> : <p className="mt-1 text-xs text-ink-3">No verified source.</p>}
-              </li>
-            ))}
-          </ul>
-          <details className="mt-4 border border-ink/10 bg-white p-4 text-sm">
-            <summary className="eyebrow cursor-pointer text-ink-2">Fit with practice & technical questions</summary>
-            <p className="mt-2"><strong>{ev.novelty.fit.verdict.replace("_", " ")}:</strong> {ev.novelty.fit.explanation}</p>
-            <p className="mt-1 text-ink-2">Capability gaps: {ev.novelty.fit.capabilityGaps}. Assumptions: {ev.novelty.fit.assumptions}</p>
-            <ul className="mt-2 list-disc pl-5 text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-          </details>
-        </div>
-        <div className="border-2 border-ink bg-white p-5"><Scorecard scores={ev.scores} /></div>
-      </section>
-
-      {/* Development steps */}
-      <section>
-        <GalleryHeading n="04" title="Development steps" />
-        <ol className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {c.pkg.developmentSteps.map((s, i) => (
-            <li key={i} className="relative border-t-4 border-route bg-white p-4">
-              <span className="font-mono text-sm text-route">{String(i + 1).padStart(2, "0")}</span>
-              <div className="font-display text-lg font-bold uppercase leading-tight">{s.title}</div>
-              <p className="mt-1 text-sm text-ink-2">{s.description}</p>
+              {st.kind === "concept" && (
+                <span className="flex flex-col items-center">
+                  {st.diagram ? <Diagram spec={st.diagram} className="h-20 w-24" /> : <span className="hand text-xl">your direction</span>}
+                  <span className="text-[0.72rem] text-ink-2">{st.label}</span>
+                </span>
+              )}
+              {st.kind === "power" && (
+                <span className="flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-signal">
+                  {st.powers.map((k) => <PowerIcon key={k} k={k as PowerUpKey} className="h-4 w-4" />)}
+                  <span className="ml-1 font-mono text-[0.66rem] uppercase tracking-wider">{st.powers.map((k) => POWER_UPS.find((p) => p.key === k)?.label).join(" + ")}</span>
+                </span>
+              )}
+              {st.kind === "refine" && <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.66rem] uppercase tracking-wider text-cobalt">Refined · {st.label}</span>}
+              {st.kind === "final" && (
+                <span className="flex flex-col items-center">
+                  <Diagram spec={st.diagram} className="h-28 w-36" />
+                  <span className="font-display text-lg font-bold uppercase">{st.label}</span>
+                </span>
+              )}
+              {i < story.length - 1 && <span aria-hidden className="text-xl text-route">→</span>}
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-xs text-ink-3">Concept-level only. Indicative AI assessment; no engineering, environmental or regulatory validation is implied.</p>
       </section>
+
+      <section className="mt-14 grid gap-10 md:grid-cols-[1fr_1fr]">
+        <div>
+          <span className="eyebrow text-cobalt">What makes it special?</span>
+          <p className="mt-2 font-display text-[clamp(1.5rem,2.4vw,2rem)] font-bold uppercase leading-tight">{x.emergentValue}</p>
+        </div>
+        <DnaStrip items={x.dna} className="content-start" />
+      </section>
+
+      <div className="mt-14">
+        <Disclosure title="Creative development" meta="mechanisms, sources, transformations">
+          <div className="grid gap-8 text-sm md:grid-cols-3">
+            <div>
+              <span className="eyebrow block text-ink-3">Mechanisms actually applied</span>
+              <ul className="mt-2 space-y-2">{x.mechanisms.map((m) => <li key={m.mechanism}><strong>{m.mechanism}</strong><span className="block text-ink-2">{m.how.join(" ")}</span></li>)}</ul>
+            </div>
+            <div>
+              <span className="eyebrow block text-ink-3">Source concepts & principles</span>
+              <ul className="mt-2 space-y-1">{x.ingredients.map((i) => <li key={i.id}><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>} <span className="text-ink-3">({i.origin === "human" ? "your idea" : i.origin === "library" ? "wildcard" : "BOT"})</span></li>)}</ul>
+            </div>
+            <div>
+              <span className="eyebrow block text-ink-3">Transformations</span>
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-ink-2">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </div>
+          </div>
+        </Disclosure>
+        <Disclosure title="Architectural scale-up" meta="home · spaces · building">
+          <div className="grid gap-8 md:grid-cols-3">
+            <div className="flex gap-3"><ScaleVignette k="micro" className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Home</strong>{x.scale.micro}</p></div>
+            <div className="flex gap-3"><ScaleVignette k="meso" className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Spaces</strong>{x.scale.meso}</p></div>
+            <div className="flex gap-3"><Diagram spec={x.diagram} className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Building</strong>{x.scale.macro}</p></div>
+          </div>
+        </Disclosure>
+        <Disclosure title="Human–AI contributions" meta={`${x.contributions.humanIdeas.length} original human ideas`}>
+          <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4">
+            {groups.map((g) => (
+              <div key={g.title}>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${g.origin === "human" ? "bg-signal ring-1 ring-ink/50" : g.origin === "ai" ? "bg-cobalt" : "bg-[linear-gradient(90deg,#f1cf54_50%,#293fd5_50%)]"}`} /><span className="font-display text-lg font-bold uppercase">{g.title}</span></div>
+                {g.note && <p className="mt-1 text-xs text-ink-3">{g.note}</p>}
+                {g.items.length ? (
+                  <ul className="mt-2 space-y-1.5 text-sm">{g.items.map((it, i) => <li key={i}><span className={g.title === "Original human ideas" ? "hand text-xl" : ""}>{it.text}</span><span className="eyebrow block !text-[0.55rem] text-ink-3">{it.where}</span></li>)}</ul>
+                ) : (
+                  <p className="mt-2 text-sm text-ink-3">None recorded.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Disclosure>
+        <Disclosure title="Novelty & fit" meta={`novelty ${ev.novelty.score}/5 · indicative`}>
+          <div className="grid gap-10 md:grid-cols-[1fr_300px]">
+            <div className="space-y-4 text-sm">
+              <p className="text-ink-2">{ev.novelty.reasoning}</p>
+              <ul className="space-y-2">
+                {ev.novelty.precedents.map((p, i) => (
+                  <li key={i}>
+                    <strong>{p.name}</strong>{p.location && `, ${p.location}`} <span className="text-ink-3">({p.status})</span>
+                    <span className="block text-ink-2">Differs: {p.difference}</span>
+                    {p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a> : <span className="text-xs text-ink-3">No verified source.</span>}
+                  </li>
+                ))}
+              </ul>
+              <p><strong>Fit with practice:</strong> <span className="text-ink-2">{ev.novelty.fit.explanation} Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
+            </div>
+            <Scorecard scores={ev.scores} />
+          </div>
+        </Disclosure>
+        <Disclosure title="Development steps" meta="concept level">
+          <ol className="grid gap-4 md:grid-cols-5">
+            {c.pkg.developmentSteps.map((s, i) => (
+              <li key={i} className="border-t-2 border-route pt-2 text-sm">
+                <span className="font-mono text-xs text-route">{String(i + 1).padStart(2, "0")}</span>
+                <strong className="block font-display uppercase">{s.title}</strong>
+                <span className="text-ink-2">{s.description}</span>
+              </li>
+            ))}
+          </ol>
+        </Disclosure>
+        <Disclosure title="Unresolved design considerations" meta="for further study">
+          <p className="editorial text-xl">“{ev.challenge}”</p>
+          <ul className="mt-3 list-disc pl-5 text-sm text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+          <p className="mt-3 text-xs text-ink-3">Indicative AI assessment; no engineering, environmental or regulatory validation is implied.</p>
+        </Disclosure>
+      </div>
     </div>
   );
 }
 
-function GalleryHeading({ n, title }: { n: string; title: string }) {
-  return (
-    <header className="mb-5 flex items-baseline gap-3 border-b-2 border-ink pb-2">
-      <span className="font-mono text-sm text-cobalt">{n}</span>
-      <h2 className="display text-3xl">{title}</h2>
-    </header>
-  );
-}

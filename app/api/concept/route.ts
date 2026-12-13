@@ -12,9 +12,10 @@ const bodySchema = z.object({
 });
 
 /**
- * Final Confirmation ("Hard hats on"). Requires the architect to have explicitly
- * kept this exact concept version. Builds the package from the stored BUILD
- * review — NO AI call. Image generation follows separately (concept sheet only).
+ * Final Confirmation ("Hard hats on — let's build"). The architect's click on
+ * the reviewed, current concept version IS the explicit approval (ARCHITECT
+ * stage 6). Builds the package from the stored BUILD review — NO AI call.
+ * Image generation follows separately (concept sheet only).
  */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
@@ -28,8 +29,8 @@ export const POST = handle(async (req: Request) => {
     return NextResponse.json({ project: toClient(rec, session) });
   }
   assertRevision(rec, body.revision);
-  if (v2.readyToConfirmId !== body.developmentId || v2.activeDevelopmentId !== body.developmentId) {
-    throw new HttpError(409, "Keep this exact concept version in BUILD before confirming.", "stale");
+  if (v2.activeDevelopmentId !== body.developmentId) {
+    throw new HttpError(409, "This isn't the current concept version any more. Review it in BUILD before confirming.", "stale");
   }
 
   let built;
