@@ -18,6 +18,10 @@ export function Dashboard() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [name, setName] = useState("Jo");
+  const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  useEffect(() => {
+    api.status().then((s) => setMode(s.aiMode)).catch(() => setMode("demo"));
+  }, []);
 
   useEffect(() => {
     api
@@ -68,7 +72,6 @@ export function Dashboard() {
     }
   };
 
-  const [feature, ...rest] = projects ?? [];
 
   return (
     <AppShell>
@@ -79,10 +82,10 @@ export function Dashboard() {
             <h1 className="max-w-[13ch] font-display text-[clamp(2.8rem,6vw,5.4rem)] font-extrabold leading-[0.92] tracking-[-0.02em]">
               What shall we build today, <span className="text-cobalt">{name}</span>?
             </h1>
-            <p className="mt-6 font-display text-[clamp(1.2rem,2vw,1.6rem)] font-extrabold uppercase tracking-[0.06em]">
-              <span className="text-cobalt">Borrow.</span> <span>Blend.</span> <span className="rounded-sm bg-signal px-1.5">Build.</span>
+            <p className="mt-8 font-display text-[clamp(1.25rem,2.1vw,1.7rem)] font-extrabold uppercase tracking-[0.08em]">
+              Borrow. Blend. <span className="text-cobalt">Build.</span>
             </p>
-            <p className="editorial mt-1 text-lg text-ink-2">Make creativity feel like play.</p>
+            <p className="editorial mt-2 text-[clamp(1.2rem,1.7vw,1.45rem)] leading-snug text-ink-2">Where architectural creativity meets play.</p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/setup" className="group inline-flex items-center gap-3 rounded-full bg-ink py-4 pl-7 pr-4 font-mono text-sm uppercase tracking-[0.14em] text-paper shadow-[0_18px_40px_-22px_rgba(28,29,36,.8)] transition hover:bg-cobalt">
                 Start creating
@@ -97,6 +100,12 @@ export function Dashboard() {
                 {starting ? "Opening…" : "Try a demo"}
               </button>
             </div>
+            {mode && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-ink-2">
+                <span className={`h-2 w-2 rounded-full ${mode === "live" ? "bg-ok" : "bg-route"}`} aria-hidden />
+                {mode === "live" ? "Live AI is on — new projects use API credit. Try a demo is always free." : "Demo mode — everything here is free."}
+              </p>
+            )}
           </div>
           <StudioHero />
         </div>
@@ -112,10 +121,8 @@ export function Dashboard() {
         {error && <ErrorNote message={error} onRetry={load} className="mt-6" />}
 
         {!projects && !error && (
-          <div className="mt-8 grid gap-6 md:grid-cols-3">
-            <div className="shimmer aspect-[4/3] rounded-3xl bg-paper-2 md:col-span-2 md:row-span-2" />
-            <div className="shimmer aspect-[4/3] rounded-3xl bg-paper-2" />
-            <div className="shimmer aspect-[4/3] rounded-3xl bg-paper-2" />
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => <div key={i} className="shimmer aspect-[4/3] rounded-[28px] bg-paper-2" />)}
           </div>
         )}
 
@@ -130,11 +137,11 @@ export function Dashboard() {
         )}
 
         {projects && projects.length > 0 && (
-          <ul className="mt-8 grid gap-6 md:grid-cols-3">
-            {[feature, ...rest].map((p, i) => (
-              <li key={p.id} className={`group/card relative min-w-0 animate-rise ${i === 0 ? "md:col-span-2 md:row-span-2" : ""}`} style={{ animationDelay: `${i * 70}ms` }}>
+          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((p, i) => (
+              <li key={p.id} className="group/card relative min-w-0 animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
                 <Link href={`/concept?id=${p.id}`} className="block overflow-hidden rounded-[28px] bg-white shadow-[0_24px_60px_-40px_rgba(28,29,36,.6)] transition duration-500 hover:shadow-[0_30px_70px_-34px_rgba(23,37,143,.55)]">
-                  <div className={`relative overflow-hidden bg-[#121319] ${i === 0 ? "aspect-[16/11]" : "aspect-[4/3]"}`}>
+                  <div className="relative aspect-[4/3] overflow-hidden bg-[#121319]">
                     {p.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover/card:scale-[1.04]" />
@@ -145,7 +152,7 @@ export function Dashboard() {
                     )}
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-transparent" />
                     <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
-                      <h3 className={`font-display font-extrabold uppercase leading-[0.95] tracking-tight text-white ${i === 0 ? "text-[clamp(1.8rem,3.4vw,2.8rem)]" : "text-2xl"}`}>{p.conceptName ?? p.name}</h3>
+                      <h3 className="font-display text-2xl font-extrabold uppercase leading-[0.95] tracking-tight text-white">{p.conceptName ?? p.name}</h3>
                       <p className="mt-1.5 truncate text-sm text-white/75">
                         {p.conceptName && p.name !== p.conceptName ? `${p.name} · ` : ""}
                         {p.buildingType}

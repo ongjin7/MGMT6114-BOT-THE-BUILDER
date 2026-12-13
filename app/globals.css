@@ -83,6 +83,12 @@
 @keyframes sketch {
   to { stroke-dashoffset: 0; }
 }
+@keyframes fillin {
+  to { fill-opacity: 1; }
+}
+@keyframes fadehalf {
+  to { opacity: 0.45; }
+}
 @keyframes float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-9px); }

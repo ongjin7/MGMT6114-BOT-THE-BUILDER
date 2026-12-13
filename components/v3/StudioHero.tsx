@@ -21,7 +21,6 @@ const TOKENS: { icon: IconKey; x: string; y: string; d: string; s: string }[] = 
 
 export function StudioHero() {
   const line = { stroke: K, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
-  const draw = (len: number, delay: number) => ({ strokeDasharray: len, strokeDashoffset: len, animation: `sketch 1.6s ease-out ${delay}s forwards` });
   return (
     <div className="relative mx-auto aspect-[640/520] w-full max-w-[640px] select-none" aria-hidden>
       <svg viewBox="0 0 640 520" className="absolute inset-0 h-full w-full">
@@ -47,34 +46,7 @@ export function StudioHero() {
           <rect x="262" y="48" width="58" height="20" fill={YEL} opacity=".55" transform="rotate(-8 291 58)" />
           <rect x="512" y="46" width="58" height="20" fill={YEL} opacity=".55" transform="rotate(7 541 56)" />
 
-          {/* the building being sketched: tiers, terraces, a sky bridge */}
-          <path d="M282 392 H550" {...line} style={draw(280, 0.2)} />
-          <path d="M318 392 V300 H404 V392" {...line} style={draw(380, 0.5)} />
-          <path d="M330 300 V232 H418 V300" {...line} style={draw(330, 0.9)} />
-          <path d="M344 232 V170 H430 V232" {...line} style={draw(310, 1.3)} />
-          <path d="M360 170 V118 H442 V170" {...line} style={draw(270, 1.7)} />
-          <path d="M404 340 H470 V392" {...line} style={draw(130, 2.0)} />
-          <path d="M470 330 V250 H520 V392" {...line} style={draw(260, 2.2)} />
-          <path d="M418 270 H470" stroke={COBALT} strokeWidth="5" strokeLinecap="round" style={draw(60, 2.6)} />
-          <path d="M318 392 Q361 352 404 392" {...line} strokeWidth="1.6" style={draw(110, 2.4)} />
-          {/* terrace planting */}
-          {[[326, 296], [342, 296], [394, 296], [338, 228], [356, 228], [412, 228], [352, 166], [372, 166], [430, 166], [478, 246], [508, 246]].map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r="6" fill="#86ad6e" stroke={K} strokeWidth="1" style={{ opacity: 0, animation: `pop .4s ease-out ${2.8 + i * 0.06}s forwards` }} />
-          ))}
-          {/* windows */}
-          {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => <rect key={`${r}${c}`} x={330 + c * 18} y={312 + r * 24} width="9" height="12" fill="none" stroke={K} strokeWidth="1" opacity=".55" />))}
-          {/* people */}
-          {[296, 304, 532].map((x, i) => (
-            <g key={x} transform={`translate(${x} 392)`} opacity=".85">
-              <circle cy="-15" r="3.4" fill={i === 2 ? COBALT : K} />
-              <path d="M0 -11 V-3 M0 -3 L-3 3 M0 -3 L3 3 M-4 -8 H4" stroke={i === 2 ? COBALT : K} strokeWidth="1.6" strokeLinecap="round" />
-            </g>
-          ))}
-          {/* dimension + annotation */}
-          <path d="M548 118 V392" stroke="#e2402a" strokeWidth="1" strokeDasharray="3 4" opacity=".6" />
-          <path d="M542 118 H554 M542 392 H554" stroke="#e2402a" strokeWidth="1" opacity=".6" />
-          <text x="452" y="104" transform="rotate(-4 452 104)" style={{ font: "26px var(--font-caveat), cursive" }} fill="#e2402a">what if…?</text>
-          <path d="M470 110 q-10 20 -24 30" stroke="#e2402a" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          <IsoSketch />
         </g>
 
         {/* floating volumes BOT is experimenting with */}
@@ -144,5 +116,128 @@ export function StudioHero() {
         </span>
       ))}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The concept sketch on the drafting sheet: an isometric study with layered massing,
+ * hatched shade, construction lines, selective planting and handwritten notes.
+ * Lines draw themselves once (pathLength=1), then stay.
+ * ---------------------------------------------------------------------------------------- */
+const S = 1.2;
+const ZS = 0.82;
+const OX = 398;
+const OY = 250;
+const iso = (x: number, y: number, z: number): [number, number] => [OX + (x - y) * 0.866 * S, OY + (x + y) * 0.5 * S - z * ZS * S];
+const pts = (...p: [number, number, number][]) => p.map((q) => iso(...q).map((n) => n.toFixed(1)).join(" ")).join(" L");
+
+type Box = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; accent?: boolean; plant?: boolean };
+
+function IsoSketch() {
+  const ink = { stroke: K, strokeWidth: 1.5, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
+  let n = 0;
+  const draw = (extra = 0) => {
+    const d = 0.25 + (n++) * 0.12 + extra;
+    // outline draws first, then the face fills in
+    return { pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1, style: { fillOpacity: 0, animation: `sketch 1.1s ease-out ${d}s forwards, fillin .6s ease-out ${d + 0.7}s forwards` } };
+  };
+  // terraced tower A, podium, tower B — back to front
+  const towerA: Box[] = [
+    { x0: 24, x1: 78, y0: 14, y1: 64, z0: 34, z1: 78, plant: true },
+    { x0: 28, x1: 72, y0: 18, y1: 58, z0: 78, z1: 118, plant: true },
+    { x0: 32, x1: 66, y0: 22, y1: 52, z0: 118, z1: 152, plant: true },
+    { x0: 36, x1: 60, y0: 26, y1: 46, z0: 152, z1: 176 },
+  ];
+  const towerB: Box[] = [
+    { x0: 104, x1: 146, y0: 30, y1: 74, z0: 34, z1: 92, plant: true },
+    { x0: 108, x1: 142, y0: 34, y1: 70, z0: 92, z1: 128 },
+  ];
+  const podium: Box = { x0: 8, x1: 160, y0: 6, y1: 96, z0: 0, z1: 34, plant: true };
+  const bridge: Box = { x0: 72, x1: 108, y0: 36, y1: 46, z0: 96, z1: 104, accent: true };
+
+  const box = (b: Box, k: string) => {
+    const top = pts([b.x0, b.y0, b.z1], [b.x1, b.y0, b.z1], [b.x1, b.y1, b.z1], [b.x0, b.y1, b.z1]);
+    const right = pts([b.x1, b.y0, b.z0], [b.x1, b.y1, b.z0], [b.x1, b.y1, b.z1], [b.x1, b.y0, b.z1]);
+    const left = pts([b.x0, b.y1, b.z0], [b.x1, b.y1, b.z0], [b.x1, b.y1, b.z1], [b.x0, b.y1, b.z1]);
+    return (
+      <g key={k}>
+        <path d={`M${left}Z`} fill={b.accent ? "#6476ea" : "#f1ede3"} {...ink} {...draw()} />
+        <path d={`M${right}Z`} fill={b.accent ? COBALT : "url(#sh-hatch)"} {...ink} {...draw()} />
+        <path d={`M${top}Z`} fill={b.accent ? "#a9b4f5" : "#ffffff"} {...ink} {...draw()} />
+        {/* floor lines on the lit face */}
+        {!b.accent &&
+          Array.from({ length: Math.floor((b.z1 - b.z0) / 11) - 1 }, (_, i) => b.z0 + (i + 1) * 11).map((z) => (
+            <path key={z} d={`M${pts([b.x0 + 2, b.y1, z], [b.x1 - 2, b.y1, z])}`} stroke={K} strokeWidth=".6" opacity=".45" fill="none" />
+          ))}
+      </g>
+    );
+  };
+  const plants = (b: Box, k: string) =>
+    b.plant
+      ? Array.from({ length: Math.max(3, Math.round((b.x1 - b.x0) / 12)) }, (_, i) => {
+          const [x, y] = iso(b.x0 + 4 + i * ((b.x1 - b.x0 - 8) / Math.max(2, Math.round((b.x1 - b.x0) / 12) - 1)), b.y1 - 3, b.z1);
+          return <circle key={`${k}${i}`} cx={x} cy={y - 3} r={3.4 + (i % 2)} fill="#86ad6e" stroke={K} strokeWidth=".8" style={{ opacity: 0, animation: `pop .35s ease-out ${2.6 + i * 0.05}s forwards` }} />;
+        })
+      : null;
+  const tree = (x: number, y: number, r: number, k: string) => {
+    const [cx, cy] = iso(x, y, 0);
+    return (
+      <g key={k} style={{ opacity: 0, animation: `pop .5s ease-out ${2.9}s forwards` }}>
+        <path d={`M${cx} ${cy} V${cy - r * 1.4}`} stroke={K} strokeWidth="1.2" />
+        <circle cx={cx} cy={cy - r * 2} r={r} fill="#86ad6e" fillOpacity=".55" stroke={K} strokeWidth="1" strokeDasharray="3 2" />
+      </g>
+    );
+  };
+  // construction lines along the isometric axes
+  const guides = [
+    [iso(-14, 6, 0), iso(178, 6, 0)],
+    [iso(8, -12, 0), iso(8, 114, 0)],
+    [iso(160, -8, 0), iso(160, 112, 0)],
+    [iso(-12, 96, 0), iso(178, 96, 0)],
+    [iso(24, 14, 34), iso(24, 14, 196)],
+    [iso(146, 30, 34), iso(146, 30, 150)],
+  ];
+  const [bx, by] = iso(90, 41, 104);
+  const [gx, gy] = iso(60, 50, 152);
+  return (
+    <g>
+      <defs>
+        <pattern id="sh-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+          <rect width="5" height="5" fill="#e4dfd3" />
+          <path d="M0 0V5" stroke="#1c1d24" strokeWidth=".7" opacity=".45" />
+        </pattern>
+      </defs>
+      {guides.map(([a, b], i) => (
+        <path key={i} d={`M${a[0]} ${a[1]} L${b[0]} ${b[1]}`} stroke={COBALT} strokeWidth=".7" strokeDasharray="2 4" opacity=".45" fill="none" />
+      ))}
+      {/* ground plane */}
+      <path d={`M${pts([-6, -2, 0], [170, -2, 0], [170, 106, 0], [-6, 106, 0])}Z`} fill="#efe9dc" fillOpacity=".5" stroke={K} strokeWidth=".8" strokeDasharray="4 4" opacity=".6" />
+      {box(podium, "p")}
+      {plants(podium, "pp")}
+      {towerA.map((b, i) => box(b, `a${i}`))}
+      {towerA.map((b, i) => plants(b, `ap${i}`))}
+      {/* yellow wash under the idea being explored */}
+      <ellipse cx={bx} cy={by + 6} rx="46" ry="18" fill={YEL} style={{ opacity: 0, animation: "fadehalf .6s ease-out 3.1s forwards" }} />
+      {box(bridge, "br")}
+      {towerB.map((b, i) => box(b, `b${i}`))}
+      {towerB.map((b, i) => plants(b, `bp${i}`))}
+      {tree(166, 16, 8, "t1")}
+      {tree(166, 56, 6, "t2")}
+      {tree(-2, 100, 7, "t3")}
+      {tree(70, 102, 8, "t4")}
+      {/* handwritten notes */}
+      <g style={{ opacity: 0, animation: "pop .5s ease-out 3.3s forwards" }} fill="#e2402a">
+        <text x={bx + 46} y={by + 34} transform={`rotate(-4 ${bx + 46} ${by + 34})`} style={{ font: "21px var(--font-caveat), cursive" }}>shared sky bridge</text>
+        <path d={`M${bx + 50} ${by + 22} q-14 -6 -26 -14`} stroke="#e2402a" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+        <text x={gx - 140} y={gy - 34} transform={`rotate(-5 ${gx - 140} ${gy - 34})`} style={{ font: "21px var(--font-caveat), cursive" }}>terraced gardens</text>
+        <path d={`M${gx - 62} ${gy - 38} q24 4 46 20`} stroke="#e2402a" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+        <text x="458" y="104" transform="rotate(-4 458 104)" style={{ font: "26px var(--font-caveat), cursive" }}>what if…?</text>
+      </g>
+      {/* north arrow */}
+      <g transform="translate(540 392)" opacity=".7">
+        <circle r="11" fill="none" stroke={K} strokeWidth="1" />
+        <path d="M0 -9 L4 4 L0 1 L-4 4Z" fill={K} />
+      </g>
+    </g>
   );
 }
