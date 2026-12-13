@@ -153,6 +153,21 @@ export function ConceptView() {
     });
   }, [load, reveal, drawSheet]);
 
+  // A demo journey replays its captured Day/Night/Rain too (copies of saved images — no AI call).
+  const journeyViews = useRef(false);
+  useEffect(() => {
+    if (!project || journeyViews.current || reveal || phase) return;
+    if (project.projectMode === "live" || !project.data.v2?.demoJourney || !project.data.concept?.conceptVersion) return;
+    journeyViews.current = true;
+    const v = project.data.concept.conceptVersion;
+    (async () => {
+      for (const k of ["day", "night", "rain"] as const) {
+        if (project.data.images[k] || project.data.pendingImages[k]) continue;
+        if (!(await generate(k, v))) break; // night and rain are edits of day: stop if one is missing
+      }
+    })();
+  }, [project, reveal, phase, generate]);
+
   // While another request is generating an image, check back periodically.
   const serverPending = project ? Object.keys(project.data.pendingImages).length : 0;
   useEffect(() => {
@@ -300,7 +315,7 @@ export function ConceptView() {
                   const img = isCaptured(project.data.images[t.kind]) ? project.data.images[t.kind] : undefined;
                   const running = imgs[t.kind]?.status === "running" || !!project.data.pendingImages[t.kind];
                   const live = project.projectMode === "live";
-                  const action = img ? "View" : running ? "Generating…" : !live ? "Not in this demo" : t.kind === "concept_sheet" ? "Generate" : "Generate · 1 image";
+                  const action = img ? "View" : running ? (live ? "Generating…" : "Loading…") : !live ? "Not in this demo" : t.kind === "concept_sheet" ? "Generate" : "Generate · 1 image";
                   return (
                     <button
                       key={t.kind}
@@ -332,6 +347,12 @@ export function ConceptView() {
               <p className="mt-3 max-w-4xl rounded-xl bg-signal-50 px-4 py-3 text-[0.95rem] leading-relaxed text-ink ring-1 ring-signal/40">
                 <strong className="font-semibold">Site fidelity · </strong>
                 {c.v2.siteNote.replace(/^Site note:\s*/, "")}
+              </p>
+            )}
+            {project.data.v2?.demoJourney && (
+              <p className="mt-3 max-w-4xl text-sm text-ink-2">
+                <strong className="font-semibold text-ink">Demo journey.</strong> This replays a captured Live AI run: BOT&apos;s inspirations, concepts, review and images are the saved originals. The brief{project.data.uploads && Object.keys(project.data.uploads).length ? " and site references were" : " was"} supplied by the architect
+                {project.data.v2.journeyOperator ? `; in the original run the selections were made by a test operator — ${project.data.v2.journeyOperator}` : ""}. Your choices in this replay are recorded as yours.
               </p>
             )}
             {c.v2?.operator && (
@@ -514,8 +535,8 @@ function ImagePanel({
             <div className="mx-auto h-1 w-64 overflow-hidden rounded-full bg-white/10">
               <div className="h-full w-1/3 animate-[scan_1.4s_infinite] bg-signal" />
             </div>
-            <p className="mt-5 font-display text-3xl font-bold">Generating the {tab.label.toLowerCase()}</p>
-            <p className="mt-2 text-sm text-white/60">{elapsed}s · usually 30–120 seconds</p>
+            <p className="mt-5 font-display text-3xl font-bold">{live ? `Generating the ${tab.label.toLowerCase()}` : `Loading the ${tab.label.toLowerCase()}`}</p>
+            <p className="mt-2 text-sm text-white/60">{live ? `${elapsed}s · usually 30–120 seconds` : "Saved image from the captured Live run — no AI call"}</p>
           </div>
         ) : state?.status === "error" && live ? (
           <div className="max-w-md px-6 text-center">

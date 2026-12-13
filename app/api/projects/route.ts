@@ -33,7 +33,7 @@ export const POST = handle(async (req: Request) => {
       await stores().assets.copy(a.key, key);
       uploads[k as keyof typeof uploads] = { ...a, key };
     }
-    rec = await commit(rec, rec.revision, { data: { ...rec.data, uploads, v2: { ...rec.data.v2!, demoJourney: slot } } });
+    rec = await commit(rec, rec.revision, { data: { ...rec.data, uploads, v2: { ...rec.data.v2!, demoJourney: slot, ...(j.data.v2?.operator ? { journeyOperator: j.data.v2.operator.by } : {}) } } });
     return NextResponse.json({ project: toClient(rec, session) }, { status: 201 });
   }
   const brief = briefSchema.parse(body.brief);
