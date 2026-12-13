@@ -287,7 +287,7 @@ function WildcardTile({ onDraw }: { onDraw: () => void }) {
         setTimeout(onDraw, 280);
         setTimeout(() => setFlip(false), 620);
       }}
-      title="Surprise me: draw a wildcard from an unexpected domain (no AI call)"
+      title="Surprise me: draw a wildcard from an unexpected domain"
       aria-label="Surprise me — draw a wildcard ingredient"
       className="group flex flex-col items-center rounded-[22px] bg-ink px-3 pb-4 pt-5 text-center text-paper transition hover:-translate-y-1 [perspective:600px]"
     >
@@ -408,7 +408,7 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
       <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-5">
         {items.length >= 2 ? "Blend my ideas" : "Let's create"}
       </PrimaryCta>
-      <p className="mt-2 text-xs text-ink-3">{items.length ? "One AI call · selecting is free" : "One inspiration is enough to start"}</p>
+      {!items.length && <p className="mt-2 text-xs text-ink-3">One inspiration is enough to start</p>}
     </section>
   );
 }
@@ -658,7 +658,6 @@ function Workbench({
             >
               {effective.length || objects.length > 1 ? "Remix my design" : "Develop this concept"}
             </PrimaryCta>
-            <span className="text-xs text-ink-3">One AI call · includes home, spaces and building</span>
           </div>
         </section>
       )}
@@ -897,7 +896,7 @@ function Build({
           {(chosen || (own && own.trim())) && (
             <div className="mt-4 animate-rise">
               <GhostButton onClick={() => onRefine({ refinementId: choice, ownSolution: (own ?? "").trim() })} icon={<PowerIcon k="break" className="h-4 w-4" />}>
-                Apply refinement{live ? " · 1 AI call" : ""}
+                Apply refinement
               </GhostButton>
             </div>
           )}
@@ -905,7 +904,7 @@ function Build({
           <div className="mt-auto border-t border-ink/10 pt-8">
             <p className="text-sm text-ink-2">Happy with it? Approving this version draws the concept sheet.</p>
             <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Hard hats on — let&apos;s build</PrimaryCta>
-            <p className="mt-2 text-xs text-ink-3">{live ? "Generates 1 image (uses API credit). Other views only on request." : "Pre-made demo illustration — no API usage."}</p>
+            {live && <p className="mt-2 text-xs text-ink-3">Generates 1 image (uses API credit). Other views only on request.</p>}
             <button onClick={onBack} className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Back to Remix</button>
           </div>
         </section>
