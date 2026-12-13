@@ -68,9 +68,12 @@ const ingredientOut = z.object({
 });
 
 export const siteReadingSchema = z.object({
-  observed: z.array(z.string()).max(6),
-  inferred: z.array(z.string()).max(4),
-  unknown: z.array(z.string()).max(4),
+  observed: z
+    .array(z.string())
+    .max(8)
+    .describe("Clearly visible in the references: footprint of any existing building, roads, neighbours, open space, landmarks. If a scale bar or printed dimension exists, give the value and mark it '(measured)'"),
+  inferred: z.array(z.string()).max(5).describe("Reasonable readings that are not certain; mark any size '(approx.)'"),
+  unknown: z.array(z.string()).max(5).describe("What the references cannot establish (e.g. exact boundary, heights, structure)"),
   orientation: z.string(),
   boundary: z.string(),
   roads: z.string(),

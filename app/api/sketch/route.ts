@@ -65,7 +65,7 @@ export const POST = handle(async (req: Request) => {
   const results: Record<string, SketchRecord> = {};
   try {
     if (v2.mode === "demo") await demoSketches(rec.id, v2, targets, results);
-    else await liveSketches(rec.id, rec.data.brief, v2, { set, concept, dev, targets, redraw: body.redraw }, session, results);
+    else await liveSketches(rec.id, rec.data.brief, rec.data.siteAnalysis, v2, { set, concept, dev, targets, redraw: body.redraw }, session, results);
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : "The sketch could not be drawn. Your concept is safe — retry when ready.";
     for (const t of targets) if (!results[t]) results[t] = { status: "failed", source: "single", error: msg, mock: v2.mode === "demo", at: now() };
@@ -116,6 +116,7 @@ async function sketchRef(v2: V2State, id: string, label: string): Promise<Refere
 async function liveSketches(
   projectId: string,
   brief: Parameters<typeof sheetPrompt>[0],
+  reading: Parameters<typeof sheetPrompt>[2],
   v2: V2State,
   t: { set: V2State["conceptSets"][number] | null | undefined; concept: V2State["conceptSets"][number]["concepts"][number] | null | undefined; dev: V2State["developments"][number] | null | undefined; targets: string[]; redraw: boolean },
   session: Awaited<ReturnType<typeof requireSession>>,
@@ -133,7 +134,7 @@ async function liveSketches(
     if (t.targets.length === t.set.concepts.length) {
       // One sheet, three equal panels → three stored crops.
       await consumeQuota(session, "sketches");
-      const img = await openAIProvider.sketch({ prompt: sheetPrompt(brief, concepts as SketchSubject[]), references: [], size: "1536x1024", quality: q, purpose: "sheet" });
+      const img = await openAIProvider.sketch({ prompt: sheetPrompt(brief, concepts as SketchSubject[], reading), references: [], size: "1536x1024", quality: q, purpose: "sheet" });
       const meta = await sharp(Buffer.from(img.bytes)).metadata();
       const W = meta.width ?? 1536;
       const H = meta.height ?? 1024;
@@ -149,7 +150,7 @@ async function liveSketches(
     for (const id of t.targets) {
       const c = t.set.concepts.find((x) => x.id === id)!;
       await consumeQuota(session, "sketches");
-      const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, subj(c)!), references: [], size: "1024x1024", quality: q, purpose: "single" });
+      const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, subj(c)!, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
       await store(id, img.bytes, "single", 1024, 1024);
     }
     return;
@@ -159,7 +160,7 @@ async function liveSketches(
     const s = subj(t.concept);
     if (!s) throw new HttpError(400, "This concept predates sketches.");
     await consumeQuota(session, "sketches");
-    const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, s), references: [], size: "1024x1024", quality: q, purpose: "single" });
+    const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, s, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
     await store(t.concept.id, img.bytes, "single", 1024, 1024);
     return;
   }
@@ -187,7 +188,7 @@ async function liveSketches(
   }
   await consumeQuota(session, "sketches");
   const img = await openAIProvider.sketch({
-    prompt: refs.length ? editPrompt(brief, s, d.transformation ?? { retained: [], transformed: [d.change], introduced: [], visibleDifferences: [d.change] }, refs.map((r) => r.label)) : singlePrompt(brief, s),
+    prompt: refs.length ? editPrompt(brief, s, d.transformation ?? { retained: [], transformed: [d.change], introduced: [], visibleDifferences: [d.change] }, refs.map((r) => r.label), reading) : singlePrompt(brief, s, reading),
     references: refs,
     size: "1024x1024",
     quality: q,

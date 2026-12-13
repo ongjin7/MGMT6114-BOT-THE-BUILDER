@@ -58,6 +58,8 @@ export const briefSchema = z.object({
   userRequirements: req("Target users", 2, 1500, "Tell BOT who you're designing for"),
   components: req("Key spaces", 2, 1500, "Add the key spaces the building needs"),
   designPriorities: opt(1000),
+  /** The central design question the architect wants explored (optional). */
+  designQuestion: opt(800),
   /** Architectural preferences: styles, materials, cultural influences, atmosphere. */
   style: opt(500),
   /** Legacy fields (no longer asked; still read for older briefs). */

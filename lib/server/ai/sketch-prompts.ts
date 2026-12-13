@@ -1,5 +1,6 @@
 import "server-only";
 import { AESTHETIC_LEVELS, FUNCTION_LEVELS, levelOf } from "@/lib/brief-guide";
+import type { SiteAnalysis } from "@/lib/schemas";
 import type { Brief } from "@/lib/schemas";
 import type { VisualBrief } from "@/lib/v2/types";
 
@@ -24,7 +25,7 @@ const FORMAT: Record<VisualBrief["format"], string> = {
 export type SketchSubject = { name: string; principle: string; idea: string; visual: VisualBrief; inspirations?: string[] };
 
 /** The project as the drawing needs it: what it is, for whom, what it holds, where, and the two preferences. */
-function site(brief: Brief) {
+function site(brief: Brief, reading?: SiteAnalysis | null) {
   const scale = [brief.storeys ? `${brief.storeys} storeys` : "", brief.heightLimit ? `height limit: ${brief.heightLimit}` : ""].filter(Boolean).join(", ") || "scale as appropriate to the brief";
   const context = [brief.siteDescription, brief.surroundings].filter((x) => x && x.trim()).join(" ");
   const f = FUNCTION_LEVELS[levelOf(brief.functionalLevel)].label;
@@ -35,6 +36,9 @@ function site(brief: Brief) {
     brief.style ? `Architectural preferences: ${brief.style}.` : "",
     `Function: ${f}. Aesthetic ambition: ${a}.`,
     context ? `Site context (indicative): ${context}` : "Site not specified: use a simple, neutral, indicative setting.",
+    reading
+      ? `Site as read from the architect's site references (respect the footprint, orientation, roads and neighbours; approximate unless marked measured): ${[...reading.observed, ...reading.inferred].join("; ")}. ${reading.imageContextSummary}`
+      : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -59,22 +63,22 @@ function subject(s: SketchSubject, accent?: string) {
 const ACCENTS = ["cobalt blue", "warm coral", "sage green"];
 
 /** One landscape sheet, three equal panels (cropped by the server). */
-export function sheetPrompt(brief: Brief, concepts: SketchSubject[]) {
+export function sheetPrompt(brief: Brief, concepts: SketchSubject[], reading?: SiteAnalysis | null) {
   const panels = concepts
     .slice(0, 3)
     .map((c, i) => `${["LEFT", "MIDDLE", "RIGHT"][i]} PANEL — ${subject(c, ACCENTS[i])}`)
     .join("\n");
   return [
     "One landscape architectural exploration sheet divided into exactly THREE equal-width vertical panels (left, middle, right), separated by clean blank paper gutters. Each panel is a separate, self-contained drawing, centred in its panel with generous margins; nothing crosses from one panel into another. The three must read as three genuinely different buildings and organisations, drawn in one consistent style.",
-    site(brief),
+    site(brief, reading),
     panels,
     STYLE,
   ].join("\n\n");
 }
 
 /** A single concept on its own (retry / regenerate one concept). */
-export function singlePrompt(brief: Brief, c: SketchSubject) {
-  return ["One architectural concept drawing, centred with generous margins.", site(brief), subject(c), STYLE].join("\n\n");
+export function singlePrompt(brief: Brief, c: SketchSubject, reading?: SiteAnalysis | null) {
+  return ["One architectural concept drawing, centred with generous margins.", site(brief, reading), subject(c), STYLE].join("\n\n");
 }
 
 /** The next version of a concept, edited from the previous sketch(es) for continuity. */
@@ -83,6 +87,7 @@ export function editPrompt(
   next: SketchSubject,
   t: { retained: string[]; transformed: string[]; introduced: string[]; visibleDifferences: string[] },
   refs: string[],
+  reading?: SiteAnalysis | null,
 ) {
   return [
     `The attached image${refs.length > 1 ? "s are" : " is"} ${refs.join(" and ")}. Draw the NEXT version of this design in the same drawing style and a comparable viewpoint, centred with generous margins. Keep continuity, but let the architecture genuinely change where the transformation requires — do not just recolour or relabel the old drawing.`,
@@ -90,7 +95,7 @@ export function editPrompt(
     t.transformed.length ? `Transform: ${t.transformed.join("; ")}.` : "",
     t.introduced.length ? `Introduce: ${t.introduced.join("; ")}.` : "",
     `A viewer must clearly SEE: ${t.visibleDifferences.join("; ")}.`,
-    site(brief),
+    site(brief, reading),
     subject(next),
     STYLE,
   ]

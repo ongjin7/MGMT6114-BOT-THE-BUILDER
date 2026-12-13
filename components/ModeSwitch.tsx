@@ -30,7 +30,7 @@ export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null;
           {mode === "demo" ? (
             <>
               <div className="display text-2xl">Demo Mode</div>
-              <p className="mt-1 text-sm text-ink-2">Pre-generated Italian luxury condominium case and pre-made images. No paid API calls.</p>
+              <p className="mt-1 text-sm text-ink-2">Pre-generated demonstration content for the LKCSB residential transformation brief. No paid API calls.</p>
               {unlockable ? (
                 <form
                   className="mt-3"

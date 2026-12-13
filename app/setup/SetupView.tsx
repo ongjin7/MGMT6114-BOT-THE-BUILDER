@@ -7,7 +7,7 @@ import { SiteReferences, type SiteRef } from "@/components/SiteReferences";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 import { briefSchema } from "@/lib/schemas";
-import { EXAMPLE_BRIEF } from "@/lib/example-brief";
+import { EXAMPLE_BRIEF, SAMPLE_BRIEFS, type SampleBrief } from "@/lib/example-brief";
 import { AESTHETIC_LEVELS, BUILDING_TYPES, FUNCTION_LEVELS, PRIORITY_CHIPS, levelOf, type Level } from "@/lib/brief-guide";
 
 type Form = Record<keyof typeof EMPTY, string>;
@@ -24,6 +24,7 @@ const EMPTY = {
   components: "",
   designPriorities: "",
   style: "",
+  designQuestion: "",
   functionalLevel: "3",
   aestheticLevel: "3",
   mandatoryConstraints: "",
@@ -43,6 +44,7 @@ export function SetupView() {
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState("");
   const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  const [sample, setSample] = useState<SampleBrief["id"] | null>(null);
   const [refs, setRefs] = useState<SiteRef[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<null | "creating" | "uploading">(null);
@@ -55,7 +57,11 @@ export function SetupView() {
         setMode(s.aiMode);
         // Demo Mode: preload the demonstration brief so a demo starts in one click.
         if (s.aiMode === "demo") {
-          setForm((f) => (JSON.stringify(f) === JSON.stringify(EMPTY) ? EXAMPLE : f));
+          setForm((f) => {
+            if (JSON.stringify(f) !== JSON.stringify(EMPTY)) return f;
+            setSample("lkcsb");
+            return EXAMPLE;
+          });
           setParams(true);
         }
       })
@@ -217,17 +223,21 @@ export function SetupView() {
                 The brief
               </h1>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setForm(EXAMPLE);
+            <SamplePicker
+              current={sample}
+              onPick={(sb) => {
+                // Unsaved edits or uploads? Ask first. Uploads never carry over to another brief.
+                const loaded = SAMPLE_BRIEFS.find((x) => x.id === sample)?.brief;
+                const edited = JSON.stringify(form) !== JSON.stringify(EMPTY) && JSON.stringify(form) !== JSON.stringify(loaded);
+                if ((edited || refs.length > 0) && !window.confirm(`Replace the current brief${refs.length ? " and remove its site references" : ""} with “${sb.name}”?`)) return;
+                setForm(sb.brief);
+                setRefs([]);
                 setErrors({});
-                setParams(true);
+                setOtherType(false);
+                setSample(sb.id);
+                setParams(false);
               }}
-              className="rounded-full px-4 py-2 text-sm font-medium text-ink-2 ring-1 ring-ink/20 transition hover:text-cobalt hover:ring-cobalt"
-            >
-              {mode === "demo" ? "↺ Reload demo brief" : "Fill example brief"}
-            </button>
+            />
           </header>
           <p className="mt-4 max-w-2xl text-[0.95rem] text-ink-2">
             Fields marked <span className="font-semibold text-cobalt">*</span> are needed to start. Everything else is optional — leave
@@ -235,8 +245,8 @@ export function SetupView() {
           </p>
           {mode === "demo" && (
             <p className="mt-2 max-w-2xl text-sm text-ink-2">
-              <span className="font-semibold text-route">Demo Mode</span> · this is the demonstration brief. BOT uses pre-generated
-              content; Live AI reads your own brief.
+              <span className="font-semibold text-route">Demo Mode</span> · builds started here use pre-generated demonstration content,
+              whatever the brief says. Live AI reads your own brief.
             </p>
           )}
 
@@ -419,6 +429,10 @@ export function SetupView() {
             {text("style", "Architectural preferences", {
               placeholder: "Italian luxury, contemporary architecture, natural materials, an intimate atmosphere...",
             })}
+            {text("designQuestion", "Central design question (optional)", {
+              area: true,
+              placeholder: "What should this project try to answer? e.g. How might an existing building become a home?",
+            })}
 
             <div className="grid gap-5 md:grid-cols-2">
               <Scale
@@ -457,7 +471,14 @@ export function SetupView() {
               {Object.values(errors).some(Boolean) ? (
                 <span className="font-medium text-route">Please complete the highlighted fields.</span>
               ) : (
-                <>Your brief guides BOT&apos;s inspirations and concepts.</>
+                <>
+                  {mode === "live" ? (
+                    <span className="mr-2 rounded-full bg-cobalt-50 px-2.5 py-0.5 text-sm font-semibold text-cobalt">Starts a Live AI build · uses API credit</span>
+                  ) : mode === "demo" ? (
+                    <span className="mr-2 rounded-full bg-[#fde7e2] px-2.5 py-0.5 text-sm font-semibold text-route">Starts a Demo build · pre-generated, no AI calls</span>
+                  ) : null}
+                  Your brief guides BOT&apos;s inspirations and concepts.
+                </>
               )}
             </span>
             <Button type="submit" loading={!!phase} className="ml-auto !rounded-full !bg-ink !px-8 !py-4 !text-sm !shadow-none hover:!bg-cobalt">
@@ -562,5 +583,86 @@ function Scale({
         <p className="mt-0.5 text-sm text-ink">{levels[v].ui}</p>
       </div>
     </div>
+  );
+}
+
+/** "Load a sample brief" — fills the form only; no AI call. */
+function SamplePicker({ current, onPick }: { current: SampleBrief["id"] | null; onPick: (s: SampleBrief) => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-ink ring-1 ring-ink/25 transition hover:text-cobalt hover:ring-cobalt"
+      >
+        Load a sample brief
+        <svg viewBox="0 0 12 8" className={`h-2 w-3 transition ${open ? "rotate-180" : ""}`} aria-hidden><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-2.5rem))] animate-rise overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_60px_-24px_rgba(20,20,40,.45)] ring-1 ring-ink/10">
+            {SAMPLE_BRIEFS.map((sb) => (
+              <button
+                key={sb.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current === sb.id}
+                onClick={() => {
+                  setOpen(false);
+                  onPick(sb);
+                }}
+                className={`flex w-full items-start gap-3 rounded-xl p-3 text-left transition hover:bg-paper ${current === sb.id ? "bg-cobalt-50" : ""}`}
+              >
+                <SampleGlyph id={sb.id} />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-display text-base font-bold uppercase leading-tight">
+                    {sb.name}
+                    {current === sb.id && <span className="text-xs font-semibold normal-case text-cobalt">Loaded</span>}
+                  </span>
+                  <span className="mt-0.5 block text-sm leading-snug text-ink-2">{sb.description}</span>
+                </span>
+              </button>
+            ))}
+            <p className="px-3 pb-2 pt-1 text-xs text-ink-2">Fills the form only — edit anything, then add your own site references.</p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function SampleGlyph({ id }: { id: SampleBrief["id"] }) {
+  const st = { fill: "none", stroke: "#1c1d24", strokeWidth: 1.5, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
+  return (
+    <svg viewBox="0 0 44 44" className="h-11 w-11 shrink-0 rounded-xl bg-paper p-1" aria-hidden>
+      {id === "lkcsb" ? (
+        <>
+          <path d="M6 36 H38" {...st} />
+          <path d="M9 36 V18 H23 V36" {...st} />
+          <path d="M23 36 V12 H35 V36" {...st} />
+          <path d="M12 22h8M12 27h8M12 32h8" stroke="#1c1d24" strokeOpacity=".35" strokeWidth="1" />
+          <rect x="26" y="16" width="6" height="5" fill="#2f45ff" fillOpacity=".25" stroke="#2f45ff" strokeWidth="1.2" />
+          <circle cx="29" cy="9" r="2.5" fill="#7fb069" fillOpacity=".7" />
+        </>
+      ) : (
+        <>
+          <path d="M6 30 C 14 26, 22 34, 30 30 S 38 28, 40 30" stroke="#2f45ff" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+          <path d="M6 36 C 14 32, 22 40, 30 36 S 38 34, 40 36" stroke="#2f45ff" strokeOpacity=".5" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+          <path d="M9 27 C 13 14, 31 14, 35 27" {...st} />
+          <path d="M14 27 C 17 19, 27 19, 30 27" {...st} />
+          <circle cx="33" cy="10" r="3" fill="#f1cf54" />
+        </>
+      )}
+    </svg>
   );
 }

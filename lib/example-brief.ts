@@ -1,23 +1,70 @@
 /**
- * The demonstration case: an Italian-inspired luxury condominium in Singapore.
- * Used to preload Project Setup in Demo Mode and by "Try a Demo" on My Studio.
- * In Live AI Mode it is only an example.
+ * Two editable sample briefs for Project Setup ("Load a sample brief"). Loading one only
+ * fills the form — no AI call. Technical parameters (site area, GFA, storeys, height
+ * limit…) are deliberately blank: unknown until the architect supplies site references.
+ * "Try a demo" on My Studio uses the first one.
  */
-export const EXAMPLE_BRIEF = {
+export type SampleBrief = {
+  id: "lkcsb" | "tidal";
+  name: string;
+  description: string;
+  brief: typeof LKCSB;
+};
+
+const LKCSB = {
   buildingType: "Residential condominium",
-  location: "Singapore 238859",
+  location: "Lee Kong Chian School of Business, 50 Stamford Road, Singapore 178899",
   siteDescription:
-    "A gently sloping corner plot with a mature rain tree along the northern edge. Mid-rise condominiums to the east, a two-lane road to the south and a neighbourhood park to the west.",
-  siteArea: "6500",
-  grossFloorArea: "38000",
-  storeys: "20",
+    "An existing educational building within Singapore Management University's central-city campus. Explore the potential transformation of the Lee Kong Chian School of Business into a distinctive residential condominium.",
+  siteArea: "",
+  grossFloorArea: "",
+  storeys: "",
   heightLimit: "",
   otherParameters: "",
-  userRequirements: "Discerning families and professionals who want privacy, community and a sense of occasion.",
-  components: "Luxury residences, residents' clubhouse, sky gardens, small retail at grade, private dining and event spaces.",
-  designPriorities: "Distinctive identity, Community, Greenery, Natural ventilation, Sustainability",
-  style: "Italian luxury — refined materials, craft and theatrical elegance",
+  userRequirements:
+    "Urban professionals, young couples, families and international residents seeking a centrally located home with convenient access to the city.",
+  components:
+    "Residential apartments of different sizes; residents' clubhouse; shared gardens and sky terraces; recreational facilities; social and community spaces; small retail spaces; private dining and event spaces; appropriate residential circulation and servicing.",
+  designPriorities: "Distinctive identity, Community, Greenery, Privacy, Natural ventilation, Flexibility, Wellbeing, Spatial efficiency",
+  style: "Open to creative interpretations of how an existing educational building and its site could be transformed into a distinctive contemporary residential development.",
+  designQuestion:
+    "How might an existing educational building be reimagined as a distinctive residential development? Consider adaptive reuse where technically feasible, residential conversion, partial structural retention, hybrid redevelopment, and complete redevelopment as a hypothetical alternative — without assuming demolition or that the existing structure suits residential use.",
+  functionalLevel: "3",
+  aestheticLevel: "4",
+  mandatoryConstraints:
+    "Appropriate residential functionality, accessibility, safety, fire egress and applicable planning and building requirements (subject to verification).",
+};
+
+const TIDAL: typeof LKCSB = {
+  buildingType: "Luxury resort hotel",
+  location: "Singapore Oceanarium, 24 Sentosa Gateway, Sentosa Island, Singapore 098137",
+  siteDescription:
+    "A hypothetical future redevelopment of the existing Singapore Oceanarium venue within Resorts World Sentosa. The site occupies a prominent position within Sentosa's integrated resort environment, surrounded by major attractions, hotels, landscaped spaces and waterfront connections. The Oceanarium is an existing operating attraction: this is a speculative architectural exercise, not an approved proposal or an assumption that the venue is vacant.",
+  siteArea: "",
+  grossFloorArea: "",
+  storeys: "",
+  heightLimit: "",
+  otherParameters: "",
+  userRequirements:
+    "International leisure travellers, affluent couples, families, wellness travellers and visitors seeking a distinctive luxury resort experience in Sentosa.",
+  components:
+    "Luxury guest rooms and suites; sea-facing accommodation; multiple swimming pools; spa and wellness facilities; fitness and recreational spaces; signature restaurants and bars; outdoor dining terraces; landscaped gardens; event and private function spaces; sky lounges and viewing decks; family-friendly facilities; hotel servicing and back-of-house facilities.",
+  designPriorities:
+    "Distinctive identity, Distinctive architecture, Greenery, Wellbeing, Sustainability, Views, Privacy, Natural ventilation, Craft and materials, Indoor-outdoor living",
+  style:
+    "Contemporary tropical architecture, sculptural forms, marine-inspired spatial concepts, lush landscaping, natural materials and seamless integration between indoor and outdoor environments.",
+  designQuestion:
+    "Can we create a luxury resort that feels like an extension of Sentosa's natural marine environment, rather than another conventional hotel tower? Areas worth exploring (not a fixed list): marine and coastal ecosystems, tropical landscape systems, organic spatial organisation, new guest experiences, indoor-outdoor living, distinctive resort architecture and efficient hotel operations.",
   functionalLevel: "4",
   aestheticLevel: "5",
-  mandatoryConstraints: "Comply with local setbacks and fire egress; universal accessibility throughout.",
+  mandatoryConstraints:
+    "Appropriate hotel functionality, guest and service circulation, fire safety, universal accessibility, acoustic privacy, coastal resilience and relevant environmental and planning requirements (subject to verification).",
 };
+
+export const SAMPLE_BRIEFS: SampleBrief[] = [
+  { id: "lkcsb", name: "LKCSB Residential Transformation", description: "Reimagine SMU's Lee Kong Chian School of Business as a residential condominium.", brief: LKCSB },
+  { id: "tidal", name: "The Tidal Canopy — Sentosa", description: "Explore a distinctive luxury resort hotel within Sentosa's integrated resort environment.", brief: TIDAL },
+];
+
+/** Used by "Try a demo" and to preload Setup in Demo Mode. */
+export const EXAMPLE_BRIEF = LKCSB;

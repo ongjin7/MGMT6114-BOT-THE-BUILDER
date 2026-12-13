@@ -51,6 +51,7 @@ const B = {
   functionalLevel: 3,
   aestheticLevel: 4,
   mandatoryConstraints: "Universal accessibility to every learning space",
+  designQuestion: "How can a school breathe naturally in the tropics?",
 };
 // Words that would only appear in B's requests if Italian-condo or Demo content leaked in.
 const LEAK = /italian|condominium|luxury|238859|opera house|vineyard|rain tree|clubhouse|living opera|travertine/i;
@@ -119,6 +120,7 @@ function checkRun(label, brief, x, refs) {
   ok(true, "every text call carries this brief's building type, users, key spaces, priorities, location and both slider scores");
   const b0 = st("spark").brief;
   ok(["site_area_m2", "gross_floor_area_m2", "number_of_storeys", "height_limit"].every((k) => b0.unknown_parameters.includes(k)) && Object.keys(b0.confirmed_requirements.known_parameters).join() === "location", "fields left blank are sent as unknown, not invented");
+  ok(brief.designQuestion ? (b0.creative_preferences.central_design_question || "").startsWith(brief.designQuestion) : !b0.creative_preferences.central_design_question, brief.designQuestion ? "the central design question reaches the model" : "no design question sent when none was given");
   ok(b0.confirmed_requirements.non_negotiable_requirements.startsWith(brief.mandatoryConstraints ?? "none stated"), "non-negotiable requirements passed (or 'none stated')");
   ok(b0.site_context === "not provided" && b0.creative_preferences.architectural_preferences.startsWith("none"), "missing site context / preferences marked as open, not filled with example text");
   ok(text[0].imageCount === refs.length && text.slice(1).every((e) => e.imageCount === 0), `SPARK receives ${refs.length} uploaded reference image(s) as real image input`);
@@ -140,6 +142,8 @@ function checkRun(label, brief, x, refs) {
   const sheet = imgs.find((e) => /THREE equal-width/.test(e.prompt || ""));
   ok(!!sheet && x.set.concepts.every((c) => sheet.prompt.includes(c.visual.centralIdea)) && sheet.prompt.includes(brief.buildingType) && sheet.prompt.includes(brief.userRequirements), "exploration sheet prompt = the three concepts' visual briefs + this brief's type and users");
   ok(x.set.concepts.every((c) => c.tags.every((t) => sheet.prompt.includes(t))), "…and names the inspirations each concept translates");
+  ok(refs.length ? /read from the architect's site references/.test(sheet.prompt) && sheet.prompt.includes(`site reference for ${brief.buildingType}`) : !/read from the architect's site references/.test(sheet.prompt), refs.length ? "…and the site reading from the uploaded map (footprint, roads, neighbours)" : "…and no site reading when no map was uploaded");
+  ok(/17\. Existing buildings/.test(byKind.spark.instructions) && /18\. Site references are the primary evidence/.test(byKind.spark.instructions), "every call carries the existing-building (reuse / rebuild / hybrid) and site-evidence rules");
   const edit = imgs.find((e) => e.path.endsWith("edits") && (e.prompt || "").includes(x.d1.visual.centralIdea));
   ok(!!edit && edit.imageParts >= 1 && edit.prompt.includes(x.d1.transformation.visibleDifferences[0]), "transformation sketch edits the selected concepts' sketches and asks for this remix's visible change");
 

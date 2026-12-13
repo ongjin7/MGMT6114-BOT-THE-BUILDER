@@ -16,9 +16,9 @@ import { scaleNames } from "@/lib/v2/scale-names";
 import { Scorecard } from "@/components/v2/parts";
 import { Illustration } from "@/components/v3/Illustration";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
-import { Disclosure, DnaStrip, PowerIcon } from "@/components/v3/kit";
+import { Disclosure, DnaStrip } from "@/components/v3/kit";
 import type { SketchRecord } from "@/lib/v2/types";
-import { POWER_UPS, type PowerUpKey } from "@/lib/v2/types";
+import { POWER_UPS } from "@/lib/v2/types";
 import type { ImageKind } from "@/lib/schemas";
 
 function ViewIcon({ k }: { k: ImageKind }) {
@@ -268,9 +268,9 @@ export function ConceptView() {
             </div>
           )}
 
-          {/* Exhibition wall */}
-          <section className="mt-4 bg-[#121319] text-paper">
-            <div className="mx-auto grid max-w-[1500px] gap-6 px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_200px]">
+          {/* 01 — Architectural exhibition: a contained wall on the page grid, the board is the hero */}
+          <section aria-label="Architectural exhibition" className="mx-auto mt-2 max-w-[1500px] px-5 sm:px-8">
+            <div className="grid gap-5 rounded-[22px] bg-[#16171d] p-3 text-paper sm:p-5 lg:grid-cols-[minmax(0,4fr)_minmax(13rem,1fr)]">
               <ImagePanel
                 key={tab}
                 tab={TABS.find((t) => t.kind === tab)!}
@@ -284,43 +284,50 @@ export function ConceptView() {
                   generate("day", c.conceptVersion);
                 }}
               />
-              <div role="tablist" aria-label="Views" className="flex gap-3 overflow-x-auto lg:flex-col">
+              <div role="tablist" aria-label="Views" className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
                 {TABS.map((t) => {
                   const img = isCaptured(project.data.images[t.kind]) ? project.data.images[t.kind] : undefined;
                   const running = imgs[t.kind]?.status === "running" || !!project.data.pendingImages[t.kind];
-                  const demo = project.projectMode !== "live";
+                  const live = project.projectMode === "live";
+                  const action = img ? "View" : running ? "Generating…" : !live ? "Not in this demo" : t.kind === "concept_sheet" ? "Generate" : "Generate · 1 image";
                   return (
                     <button
                       key={t.kind}
                       role="tab"
                       aria-selected={tab === t.kind}
                       onClick={() => setTab(t.kind)}
-                      className={`group relative w-40 shrink-0 overflow-hidden rounded-xl text-left transition lg:w-full ${tab === t.kind ? "ring-2 ring-signal" : "ring-1 ring-white/10 hover:ring-white/40"}`}
+                      className={`group flex w-56 shrink-0 gap-3 rounded-xl p-2 text-left transition lg:w-full ${tab === t.kind ? "bg-white/[0.08] ring-2 ring-signal" : "ring-1 ring-white/10 hover:bg-white/[0.04] hover:ring-white/30"}`}
                     >
-                      <span className="block aspect-[3/2] bg-white/5">
+                      <span className="block aspect-[3/2] w-24 shrink-0 overflow-hidden rounded-lg bg-white/[0.06]">
                         {img ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={img.url} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <span className="flex h-full w-full items-center justify-center text-cobalt-100/70">{running ? <Spinner className="h-5 w-5" /> : <ViewIcon k={t.kind} />}</span>
+                          <span className="flex h-full w-full items-center justify-center text-white/55">{running ? <Spinner className="h-5 w-5" /> : <ViewIcon k={t.kind} />}</span>
                         )}
                       </span>
-                      <span className="flex items-center justify-between px-3 py-2 text-xs">
-                        <span className="font-mono uppercase tracking-wider">{t.label}</span>
-                        <span className="text-white/50">{img ? "" : running ? "…" : demo ? "—" : "+ Generate"}</span>
+                      <span className="min-w-0 py-0.5">
+                        <span className="block font-display text-base font-bold uppercase leading-tight">{t.label}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-white/60">{t.blurb}</span>
+                        <span className={`mt-1 block text-xs font-semibold ${img ? "text-signal" : live ? "text-cobalt-100" : "text-white/45"}`}>{action}</span>
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <p className="text-sm text-white/50 lg:col-span-2">
-                Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.
-              </p>
             </div>
+            <p className="mt-3 text-sm text-ink-2">Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.</p>
           </section>
 
           {/* Editorial content */}
-          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} buildingType={project.data.brief.buildingType} sketches={project.data.v2?.sketches ?? {}} /> : (
+          {c.v2 ? (
+            <V2Story
+              c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }}
+              project={project}
+              sketches={project.data.v2?.sketches ?? {}}
+              sheetUrl={isCaptured(project.data.images.concept_sheet) ? project.data.images.concept_sheet!.url : undefined}
+            />
+          ) : (
           <section className="mx-auto grid max-w-[1600px] gap-12 px-5 py-14 lg:grid-cols-[1fr_1fr]">
             <Block n="01" title="Creative development">
               <dl className="space-y-4">
@@ -405,11 +412,13 @@ export function ConceptView() {
 
           )}
 
-          <section className="mx-auto max-w-[1600px] px-5 pb-20">
-            <details className="border border-ink/10 bg-white p-4">
-              <summary className="eyebrow cursor-pointer text-ink-2">Original brief & site reading</summary>
-              <BriefDetails project={project} />
-            </details>
+          <section className="mx-auto max-w-[1500px] px-5 pb-20 sm:px-8">
+            {!c.v2 && (
+              <details className="border border-ink/10 bg-white p-4">
+                <summary className="eyebrow cursor-pointer text-ink-2">Original brief & site reading</summary>
+                <BriefDetails project={project} />
+              </details>
+            )}
             <p className="mt-3 text-xs text-ink-3">Confirmed {fmtDate(c.confirmedAt)} · concept version {c.conceptVersion}</p>
             {project.data.archive.length > 0 && <Archive project={project} />}
           </section>
@@ -692,6 +701,7 @@ function BriefDetails({ project }: { project: ClientProject }) {
     ["Key spaces and requirements", b.components],
     ["Design priorities", b.designPriorities || "Open"],
     ["Architectural preferences", b.style || "Open"],
+    ...(b.designQuestion ? [["Central design question", b.designQuestion] as [string, string]] : []),
     ["Function · Aesthetic ambition", `${b.functionalLevel}/5 ${FUNCTION_LEVELS[levelOf(b.functionalLevel)].label} · ${b.aestheticLevel}/5 ${AESTHETIC_LEVELS[levelOf(b.aestheticLevel)].label}`],
     ["Non-negotiable requirements", b.mandatoryConstraints || "None stated"],
   ];
@@ -747,212 +757,272 @@ function Archive({ project }: { project: ClientProject }) {
 
 /* ------------------------------ V2 gallery story ------------------------------ */
 
-function V2Story({ c, buildingType, sketches }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; buildingType: string; sketches: Record<string, SketchRecord> }) {
-  const x = c.v2;
-  const names = scaleNames(buildingType);
-  const ev = x.evaluation;
-  const story = x.story ?? [];
-  const groups: { title: string; origin: "human" | "ai" | "joint"; items: { text: string; where: string }[]; note?: string }[] = [
-    { title: "Original human ideas", origin: "human", items: x.contributions.humanIdeas, note: "Your own words, recorded verbatim." },
-    { title: "AI suggestions", origin: "ai", items: x.contributions.aiSuggestions },
-    { title: "Developed together", origin: "joint", items: x.contributions.joint },
-    { title: "Human decisions", origin: "human", items: x.contributions.decisions, note: "Choosing BOT's options is a decision, not an original idea." },
-  ];
+function SectionHead({ n, title, children }: { n: string; title: string; children?: ReactNode }) {
   return (
-    <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
-      {/* How the concept evolved — inspirations → principles → creative actions → final concept */}
-      <section aria-label="How the concept evolved">
-        <h2 className="font-display text-[clamp(1.8rem,3vw,2.6rem)] font-extrabold uppercase leading-none tracking-tight">How the concept evolved</h2>
-        <p className="mt-2 max-w-3xl text-[1rem] text-ink-2">From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step.</p>
-        <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} />
-      </section>
-
-      <section className="mt-14 grid gap-10 md:grid-cols-[2fr_3fr]">
-        <div>
-          <span className="text-sm font-semibold text-cobalt">Why it matters</span>
-          <p className="mt-2 font-display text-[clamp(1.5rem,2.4vw,2rem)] font-bold uppercase leading-tight">{x.emergentValue}</p>
-        </div>
-        <DnaStrip items={x.dna} full />
-      </section>
-
-      <div className="mt-14">
-        <Disclosure title="Creative development" meta="mechanisms, sources, transformations">
-          <div className="grid gap-8 text-sm md:grid-cols-3">
-            <div>
-              <span className="block text-sm font-semibold text-ink-2">Creative mechanisms applied</span>
-              <ul className="mt-2 space-y-2">{x.mechanisms.map((m) => <li key={m.mechanism}><strong>{m.mechanism}</strong><span className="block text-ink-2">{m.how.join(" ")}</span></li>)}</ul>
-            </div>
-            <div>
-              <span className="block text-sm font-semibold text-ink-2">Sources and principles</span>
-              <ul className="mt-2 space-y-1">{x.ingredients.map((i) => <li key={i.id}><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>} <span className="text-ink-3">({i.origin === "human" ? "your idea" : i.origin === "library" ? "wildcard" : "BOT"})</span></li>)}</ul>
-            </div>
-            <div>
-              <span className="block text-sm font-semibold text-ink-2">Design changes</span>
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-ink-2">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            </div>
-          </div>
-        </Disclosure>
-        <Disclosure title="Design development" meta="micro · meso · macro">
-          <div className="grid gap-6 text-[0.98rem] md:grid-cols-3">
-            <p><strong className="block font-display text-lg uppercase">{names.micro}</strong><span className="text-ink-2">{x.scale.micro}</span></p>
-            <p><strong className="block font-display text-lg uppercase">{names.meso}</strong><span className="text-ink-2">{x.scale.meso}</span></p>
-            <p><strong className="block font-display text-lg uppercase">{names.macro}</strong><span className="text-ink-2">{x.scale.macro}</span></p>
-          </div>
-        </Disclosure>
-        <Disclosure title="Human–AI contributions" meta={`${x.contributions.humanIdeas.length} original human ideas`}>
-          <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4">
-            {groups.map((g) => (
-              <div key={g.title}>
-                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${g.origin === "human" ? "bg-signal ring-1 ring-ink/50" : g.origin === "ai" ? "bg-cobalt" : "bg-[linear-gradient(90deg,#f1cf54_50%,#293fd5_50%)]"}`} /><span className="font-display text-lg font-bold uppercase">{g.title}</span></div>
-                {g.note && <p className="mt-1 text-xs text-ink-3">{g.note}</p>}
-                {g.items.length ? (
-                  <ul className="mt-2 space-y-1.5 text-sm">{g.items.map((it, i) => <li key={i}><span className={g.title === "Original human ideas" ? "hand text-xl" : ""}>{it.text}</span><span className="eyebrow block !text-[0.55rem] text-ink-3">{it.where}</span></li>)}</ul>
-                ) : (
-                  <p className="mt-2 text-sm text-ink-3">None recorded.</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </Disclosure>
-        <Disclosure title="Novelty & fit" meta={`novelty ${ev.novelty.score}/5 · indicative`}>
-          <div className="grid gap-10 md:grid-cols-[1fr_300px]">
-            <div className="space-y-4 text-sm">
-              <p className="text-ink-2">{ev.novelty.reasoning}</p>
-              <ul className="space-y-2">
-                {ev.novelty.precedents.map((p, i) => (
-                  <li key={i}>
-                    <strong>{p.name}</strong>{p.location && `, ${p.location}`} <span className="text-ink-3">({p.status})</span>
-                    <span className="block text-ink-2">Differs: {p.difference}</span>
-                    {p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a> : <span className="text-xs text-ink-3">No verified source.</span>}
-                  </li>
-                ))}
-              </ul>
-              <p><strong>Fit with practice:</strong> <span className="text-ink-2">{ev.novelty.fit.explanation} Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
-            </div>
-            <Scorecard scores={ev.scores} />
-          </div>
-        </Disclosure>
-        <Disclosure title="Development steps" meta="concept level">
-          <ol className="grid gap-4 md:grid-cols-5">
-            {c.pkg.developmentSteps.map((s, i) => (
-              <li key={i} className="border-t-2 border-route pt-2 text-sm">
-                <span className="font-mono text-xs text-route">{String(i + 1).padStart(2, "0")}</span>
-                <strong className="block font-display uppercase">{s.title}</strong>
-                <span className="text-ink-2">{s.description}</span>
-              </li>
-            ))}
-          </ol>
-        </Disclosure>
-        <Disclosure title="Unresolved design considerations" meta="for further study">
-          <p className="editorial text-xl">“{ev.challenge}”</p>
-          <ul className="mt-3 list-disc pl-5 text-sm text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-          <p className="mt-3 text-xs text-ink-3">Indicative AI assessment; no engineering, environmental or regulatory validation is implied.</p>
-        </Disclosure>
-      </div>
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <span className="font-mono text-sm text-cobalt">{n}</span>
+      <h2 className="font-display text-[clamp(1.7rem,2.8vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">{title}</h2>
+      {children && <p className="w-full max-w-3xl text-[1rem] text-ink-2">{children}</p>}
     </div>
   );
 }
 
+function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; project: ClientProject; sketches: Record<string, SketchRecord>; sheetUrl?: string }) {
+  const x = c.v2;
+  const names = scaleNames(project.data.brief.buildingType);
+  const ev = x.evaluation;
+  const story = x.story ?? [];
+  const k = x.contributions;
+  const features = x.dna.filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint"));
+  const inspirations = x.dna.filter((d) => d.kind === "inspiration" || (!d.kind && d.origin !== "joint" && !d.note?.match(/twist|direction|refinement|edit/i)));
+  const verified = ev.novelty.precedents.filter((p) => p.status === "verified").length;
+  return (
+    <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
+      {/* 02 — How the concept evolved */}
+      <section aria-label="How the concept evolved">
+        <SectionHead n="02" title="How the concept evolved">
+          From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step.
+        </SectionHead>
+        <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} transformations={x.transformations} sheetUrl={sheetUrl} />
+      </section>
+
+      {/* 03 — Why it matters: one statement */}
+      <section aria-label="Why it matters" className="mt-20 grid gap-6 border-t border-ink/10 pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
+        <SectionHead n="03" title="Why it matters" />
+        <p className="font-display text-[clamp(1.6rem,2.8vw,2.4rem)] font-bold leading-[1.15] text-ink">{x.emergentValue}</p>
+      </section>
+
+      {/* 04 — Design record: everything, collapsed */}
+      <section aria-label="Design record" className="mt-20 border-t border-ink/10 pt-10">
+        <SectionHead n="04" title="Design record">The full creative, academic and technical record behind this design.</SectionHead>
+        <div className="mt-6">
+          <Disclosure title="Design DNA" meta={`${inspirations.length} inspirations · ${features.length} design features`}>
+            <DnaStrip items={x.dna} full />
+          </Disclosure>
+          <Disclosure title="Creative development" meta={x.mechanisms.map((m) => m.mechanism).join(" · ") || "—"}>
+            <div className="grid gap-8 text-[0.95rem] md:grid-cols-3">
+              <div>
+                <h4 className="text-sm font-semibold text-ink-2">Creative mechanisms applied</h4>
+                <ul className="mt-2 space-y-2">{x.mechanisms.map((m) => <li key={m.mechanism}><strong>{m.mechanism}</strong><span className="block text-ink-2">{m.how.join(" ")}</span></li>)}</ul>
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold text-ink-2">Sources and principles</h4>
+                <ul className="mt-2 space-y-1.5">{x.ingredients.map((i) => <li key={i.id}><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>} <span className="text-ink-3">({ORIGIN_LABEL[i.origin]})</span></li>)}</ul>
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold text-ink-2">Design changes</h4>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4 text-ink-2">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
+              </div>
+            </div>
+          </Disclosure>
+          <Disclosure title="Design development" meta={`${names.micro} · ${names.meso} · ${names.macro}`}>
+            <div className="grid gap-6 text-[0.98rem] md:grid-cols-3">
+              <p><strong className="block font-display text-lg uppercase">{names.micro}</strong><span className="text-ink-2">{x.scale.micro}</span></p>
+              <p><strong className="block font-display text-lg uppercase">{names.meso}</strong><span className="text-ink-2">{x.scale.meso}</span></p>
+              <p><strong className="block font-display text-lg uppercase">{names.macro}</strong><span className="text-ink-2">{x.scale.macro}</span></p>
+            </div>
+            <p className="mt-4 text-sm text-ink-2">One creative principle carried through each scale. Edits you made to a scale are recorded under Human–AI contributions.</p>
+          </Disclosure>
+          <Disclosure title="Human–AI contributions" meta={`${k.humanIdeas.length} original ideas · ${k.decisions.length} human decisions · ${k.joint.length} developed together`}>
+            <div className="grid gap-8 text-[0.95rem] md:grid-cols-3">
+              <div>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.human}`} /><h4 className="font-display text-lg font-bold uppercase">Human contributions</h4></div>
+                <h5 className="mt-3 text-sm font-semibold text-ink-2">Original ideas</h5>
+                {k.humanIdeas.length ? (
+                  <ul className="mt-1 space-y-1.5">{k.humanIdeas.map((it, i) => <li key={i}><span className="hand text-xl">“{it.text}”</span><span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
+                ) : (
+                  <p className="mt-1 text-ink-2">No free-text ideas were entered — the decisions below are the architect&apos;s contributions.</p>
+                )}
+                <h5 className="mt-4 text-sm font-semibold text-ink-2">Selections, decisions and approval</h5>
+                <ul className="mt-1 space-y-1.5">{k.decisions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
+              </div>
+              <div>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.ai}`} /><h4 className="font-display text-lg font-bold uppercase">AI contributions</h4></div>
+                <ul className="mt-3 space-y-1.5">{k.aiSuggestions.length ? k.aiSuggestions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>) : <li className="text-ink-2">None recorded.</li>}</ul>
+              </div>
+              <div>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.joint}`} /><h4 className="font-display text-lg font-bold uppercase">Developed together</h4></div>
+                <ul className="mt-3 space-y-1.5">{k.joint.length ? k.joint.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>) : <li className="text-ink-2">None recorded.</li>}</ul>
+              </div>
+            </div>
+            <p className="mt-4 text-sm text-ink-2">Choosing one of BOT&apos;s options is recorded as a human decision, not an original idea.</p>
+          </Disclosure>
+          <Disclosure title="Novelty & fit" meta={`novelty ${ev.novelty.score}/5 · ${verified ? `${verified} precedent${verified > 1 ? "s" : ""} checked against sources` : "indicative, not verified"}`}>
+            <div className="grid gap-10 md:grid-cols-[1fr_300px]">
+              <div className="space-y-4 text-[0.95rem]">
+                <p className="text-ink-2">{ev.novelty.reasoning}</p>
+                <ul className="space-y-3">
+                  {ev.novelty.precedents.map((p, i) => (
+                    <li key={i}>
+                      <strong>{p.name}</strong>{p.location && `, ${p.location}`}{" "}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "verified" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{p.status === "verified" ? "Source checked" : "Unverified comparison"}</span>
+                      <span className="block text-ink-2">Similar: {p.resemblance}. Differs: {p.difference}</span>
+                      {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a>}
+                    </li>
+                  ))}
+                </ul>
+                <p><strong>Fit with practice:</strong> <span className="text-ink-2">{ev.novelty.fit.explanation} Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
+                <p className="text-sm text-ink-3">Not finding an identical precedent does not make a concept wholly original; this is an indicative AI assessment.</p>
+              </div>
+              <Scorecard scores={ev.scores} />
+            </div>
+          </Disclosure>
+          <Disclosure title="Development steps" meta={`${c.pkg.developmentSteps.length} concept-level steps · to be confirmed with consultants`}>
+            <ol className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+              {c.pkg.developmentSteps.map((st, i) => (
+                <li key={i} className="border-t-2 border-route pt-2 text-[0.95rem]">
+                  <span className="font-mono text-xs text-route">{String(i + 1).padStart(2, "0")}</span>
+                  <strong className="block font-display uppercase">{st.title}</strong>
+                  <span className="text-ink-2">{st.description}</span>
+                </li>
+              ))}
+            </ol>
+          </Disclosure>
+          <Disclosure title="Unresolved design considerations" meta={`${ev.novelty.technicalQuestions.length + 1} open questions`}>
+            <p className="editorial text-xl">“{ev.challenge}”</p>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-[0.95rem] text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+            <p className="mt-3 text-sm text-ink-3">Design questions identified during BUILD — not verified technical deficiencies. No engineering, environmental or regulatory validation is implied.</p>
+          </Disclosure>
+          <Disclosure title="Original brief & site references" meta={project.data.brief.buildingType}>
+            <BriefDetails project={project} />
+          </Disclosure>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 const ORIGIN_LABEL = { human: "Your idea", ai: "BOT suggestion", library: "Wildcard", joint: "Developed together" } as const;
 const ORIGIN_DOT = { human: "bg-signal ring-1 ring-ink/50", ai: "bg-cobalt", library: "bg-route", joint: "bg-[linear-gradient(90deg,#f1cf54_50%,#293fd5_50%)]" } as const;
 
-function Arrow() {
-  return (
-    <svg viewBox="0 0 40 16" className="mx-auto h-4 w-10 shrink-0 rotate-90 text-route lg:rotate-0" aria-hidden>
-      <path d="M2 8H34M28 2l7 6-7 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function Thumb({ record, name, principle }: { record?: SketchRecord; name: string; principle?: string }) {
-  return record?.status === "ready" && record.asset ? (
-    <SketchFrame record={record} pending={false} alt={name} className="aspect-[4/3] w-full rounded-xl ring-1 ring-ink/[0.07]" fit="contain" />
-  ) : (
-    <div className="aspect-[4/3] w-full overflow-hidden rounded-xl ring-1 ring-ink/[0.07]"><ConceptPoster name={name} principle={principle} /></div>
+  if (record?.status === "ready" && record.asset)
+    return <SketchFrame record={record} pending={false} alt={name} className="aspect-[4/3] w-full rounded-xl ring-1 ring-ink/[0.07]" fit="contain" />;
+  // No captured sketch: say so plainly, at a size that fits — never a stand-in drawing.
+  return (
+    <div
+      className="flex aspect-[4/3] w-full flex-col justify-end rounded-xl bg-[#fbfaf6] p-3 ring-1 ring-ink/[0.07]"
+      style={{ backgroundImage: "linear-gradient(#ebe6d9 1px, transparent 1px), linear-gradient(90deg, #ebe6d9 1px, transparent 1px)", backgroundSize: "16px 16px" }}
+    >
+      <span className="font-display text-base font-bold uppercase leading-tight text-cobalt">{principle || name}</span>
+      <span className="mt-1 text-[0.7rem] font-medium uppercase tracking-wide text-ink-3">Sketch not captured</span>
+    </div>
   );
 }
 
-/** The creative journey as four stages, using what actually happened (and the real sketches where they exist). */
-function Evolution({ story, sketches, mechanisms }: { story: V2ConfirmedExtras["story"]; sketches: Record<string, SketchRecord>; mechanisms: V2ConfirmedExtras["mechanisms"] }) {
+/** The creative journey as an editorial timeline: inspirations → principles → moves → the approved design. */
+function Evolution({
+  story,
+  sketches,
+  mechanisms,
+  transformations,
+  sheetUrl,
+}: {
+  story: V2ConfirmedExtras["story"];
+  sketches: Record<string, SketchRecord>;
+  mechanisms: V2ConfirmedExtras["mechanisms"];
+  transformations: string[];
+  sheetUrl?: string;
+}) {
   const ings = story.find((s) => s.kind === "ingredients");
+  const items = ings?.kind === "ingredients" ? ings.items : [];
   const concepts = story.filter((s): s is Extract<typeof s, { kind: "concept" }> => s.kind === "concept");
   const moves = story.filter((s) => s.kind === "power" || s.kind === "refine");
   const final = story.find((s): s is Extract<typeof s, { kind: "final" }> => s.kind === "final");
-  const col = "rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]";
-  const head = "text-sm font-semibold uppercase tracking-wide text-ink-2";
+  const finalSketch = final?.id ? sketches[final.id] : undefined;
+  const stage = (n: string, t: string) => (
+    <div className="flex items-center gap-3 border-b border-ink/15 pb-3">
+      <span className="font-mono text-sm text-cobalt">{n}</span>
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">{t}</h3>
+      <span aria-hidden className="ml-auto hidden text-route lg:block">→</span>
+    </div>
+  );
   return (
-    <div className="mt-7">
-      <div className="grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1fr_auto_0.8fr_auto_1.2fr]">
-        <div className={col}>
-          <h3 className={head}>Inspirations</h3>
-          <ul className="mt-3 space-y-3">
-            {(ings?.kind === "ingredients" ? ings.items : []).map((i) => (
-              <li key={i.id} className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper ring-1 ring-ink/10">
-                  {i.origin === "human" ? <span className="hand text-lg">“”</span> : <Illustration icon={i.icon} className="h-8 w-8" />}
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold leading-tight text-ink">{i.name}</span>
-                  {i.principle && <span className="block text-sm leading-snug text-ink-2">{i.principle}</span>}
-                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT[i.origin]}`} />{ORIGIN_LABEL[i.origin]}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <Arrow />
-        <div className={col}>
-          <h3 className={head}>Principles explored</h3>
-          <div className={`mt-3 grid gap-3 ${concepts.length > 1 ? "grid-cols-2 lg:grid-cols-1" : ""}`}>
+    <div className="mt-8 grid gap-x-8 gap-y-10 md:grid-cols-2 xl:grid-cols-[1fr_1.15fr_1fr_1.35fr]">
+      {/* inspirations */}
+      <div>
+        {stage("01", "Inspirations")}
+        <ul className="mt-4 space-y-4">
+          {items.map((i) => (
+            <li key={i.id} className="flex items-center gap-3">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white ring-1 ring-ink/10">
+                {i.origin === "human" ? <span className="hand text-2xl">“”</span> : <Illustration icon={i.icon} className="h-10 w-10" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[1.02rem] font-semibold leading-tight text-ink">{i.name}</span>
+                <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT[i.origin]}`} />{ORIGIN_LABEL[i.origin]}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* principles: what was borrowed, and where it went */}
+      <div>
+        {stage("02", "Principles explored")}
+        <ul className="mt-4 space-y-2">
+          {items.filter((i) => i.principle).map((i) => (
+            <li key={i.id} className="text-[0.98rem] leading-snug">
+              <span className="font-semibold text-ink">{i.name}:</span> <span className="text-ink-2">{i.principle}</span>
+            </li>
+          ))}
+        </ul>
+        {concepts.length > 0 && (
+          <div className={`mt-5 grid gap-3 ${concepts.length > 1 ? "grid-cols-2" : ""}`}>
             {concepts.map((cpt) => (
               <figure key={cpt.label}>
                 {cpt.id ? <Thumb record={sketches[cpt.id]} name={cpt.label} principle={cpt.principle} /> : <div className="hand flex aspect-[4/3] items-center justify-center rounded-xl bg-signal-50 p-3 text-center text-xl">your own direction</div>}
-                <figcaption className="mt-1.5 text-sm"><span className="font-semibold text-ink">{cpt.label}</span>{cpt.principle && <span className="block text-ink-2">{cpt.principle}</span>}</figcaption>
+                <figcaption className="mt-1.5 text-sm leading-snug"><span className="font-semibold text-ink">{cpt.label}</span>{cpt.principle && <span className="block text-ink-2">Applied as: {cpt.principle}</span>}</figcaption>
               </figure>
             ))}
           </div>
-        </div>
-        <Arrow />
-        <div className={`${col} flex flex-col`}>
-          <h3 className={head}>Creative moves</h3>
-          <ul className="mt-3 space-y-2">
-            {moves.length ? (
-              moves.map((m, i) =>
-                m.kind === "power" ? (
-                  <li key={i} className="flex flex-wrap gap-1.5">
-                    {m.powers.map((k) => (
-                      <span key={k} className="flex items-center gap-1.5 rounded-full bg-ink py-1 pl-1 pr-3 text-signal">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white"><PowerIcon k={k as PowerUpKey} className="h-4 w-4" /></span>
-                        <span className="text-sm font-semibold">{POWER_UPS.find((p) => p.key === k)?.label}</span>
-                      </span>
-                    ))}
-                  </li>
-                ) : m.kind === "refine" ? (
-                  <li key={i} className="flex items-center gap-1.5 text-sm"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT[m.origin === "human" ? "human" : "joint"]}`} /><span className="font-semibold">Refined:</span> {m.label}</li>
-                ) : null,
-              )
-            ) : (
-              <li className="text-sm text-ink-2">Continued as chosen.</li>
-            )}
-          </ul>
-          {mechanisms.length > 0 && (
-            <ul className="mt-auto space-y-1.5 border-t border-ink/10 pt-3 text-sm text-ink-2">
-              {mechanisms.map((m) => <li key={m.mechanism}><strong className="text-ink">{m.mechanism}</strong> — {m.how[0]}</li>)}
-            </ul>
+        )}
+      </div>
+
+      {/* creative moves: only what happened */}
+      <div>
+        {stage("03", "Creative moves")}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {moves.length ? (
+            moves.map((m, i) =>
+              m.kind === "power" ? (
+                <span key={i} className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-semibold uppercase tracking-wide text-signal">
+                  {m.powers.map((key) => POWER_UPS.find((p) => p.key === key)?.label).join(" + ")}
+                </span>
+              ) : m.kind === "refine" ? (
+                <span key={i} className="rounded-full bg-cobalt-50 px-3.5 py-1.5 text-sm font-semibold text-cobalt">Refined · {m.label}</span>
+              ) : null,
+            )
+          ) : (
+            <span className="text-[0.98rem] text-ink-2">Continued with the chosen concept.</span>
           )}
         </div>
-        <Arrow />
-        <div className="rounded-2xl bg-ink p-5 text-paper">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-signal">Final concept</h3>
-          {final && (
-            <figure className="mt-3">
-              {final.id ? <Thumb record={sketches[final.id]} name={final.label} /> : null}
-              <figcaption className="mt-2 font-display text-xl font-bold uppercase leading-tight">{final.label}</figcaption>
-            </figure>
-          )}
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-paper/70"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed together · approved by you</p>
+        {transformations.length > 0 && (
+          <ul className="mt-4 space-y-2 text-[0.98rem] leading-snug text-ink-2">{transformations.slice(0, 3).map((t, i) => <li key={i} className="flex gap-2"><span aria-hidden className="text-route">—</span>{t}</li>)}</ul>
+        )}
+        {mechanisms.length > 0 && <p className="mt-4 text-sm text-ink-2">{mechanisms.map((m) => m.mechanism).join(" · ")}</p>}
+      </div>
+
+      {/* the approved design — most prominent */}
+      <div>
+        <div className="flex items-center gap-3 border-b border-ink pb-3">
+          <span className="font-mono text-sm text-cobalt">04</span>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">Final concept</h3>
         </div>
+        <figure className="mt-4">
+          {finalSketch?.status === "ready" ? (
+            <Thumb record={finalSketch} name={final?.label ?? ""} />
+          ) : sheetUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={sheetUrl} alt={final?.label ?? "Final concept"} className="aspect-[4/3] w-full rounded-xl bg-white object-contain ring-1 ring-ink/[0.07]" />
+          ) : (
+            <Thumb name={final?.label ?? ""} />
+          )}
+          <figcaption className="mt-3">
+            <span className="block font-display text-2xl font-bold uppercase leading-tight">{final?.label}</span>
+            <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed together · approved by you</span>
+          </figcaption>
+        </figure>
       </div>
     </div>
   );

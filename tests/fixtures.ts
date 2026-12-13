@@ -9,6 +9,7 @@ export const brief: Brief = {
   siteArea: null,
   heightLimit: "",
   otherParameters: "",
+  designQuestion: "",
   surroundings: "Mid-rise neighbours and a park",
   userRequirements: "Families and professionals",
   components: "Residences, clubhouse, sky gardens",

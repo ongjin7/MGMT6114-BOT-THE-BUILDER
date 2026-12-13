@@ -66,7 +66,7 @@ export function ErrorNote({ message, onRetry, className = "" }: { message: strin
 export function DemoBanner() {
   return (
     <div className="bg-route px-4 py-1.5 text-center text-white" role="note">
-      <span className="eyebrow">Demo Mode · pre-generated demonstration — no paid AI calls. New builds use the Italian luxury condominium case.</span>
+      <span className="eyebrow">Demo Mode · pre-generated demonstration — no paid AI calls. New builds use the LKCSB residential transformation brief.</span>
     </div>
   );
 }
