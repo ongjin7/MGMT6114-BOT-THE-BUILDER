@@ -323,7 +323,7 @@ function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="group flex flex-col items-center rounded-[22px] border-2 border-dashed border-ink/20 px-3 pb-4 pt-5 text-center transition hover:-translate-y-1 hover:border-signal hover:bg-white">
         <span className="flex h-24 w-24 items-center justify-center rounded-full bg-signal-50 ring-1 ring-ink/10">
-          <svg viewBox="0 0 32 32" className="h-11 w-11" fill="none" stroke="#1c1d24" strokeWidth="1.6" strokeLinecap="round"><path d="M16 9v14M9 16h14" /><path d="M22 6l4 4" opacity=".5" /></svg>
+          <svg viewBox="0 0 32 32" className="h-11 w-11" fill="none" stroke="#1c1d24" strokeWidth="1.6" strokeLinecap="round"><path d="M16 9v14M9 16h14" /></svg>
         </span>
         <span className="mt-3 font-display text-xl font-bold uppercase leading-none">My own idea</span>
         <span className="mt-1.5 text-[0.82rem] text-ink-3">A phrase is plenty</span>
