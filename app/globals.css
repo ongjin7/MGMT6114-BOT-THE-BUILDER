@@ -79,6 +79,25 @@
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
 }
+/* My Studio hero */
+@keyframes sketch {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes scribble {
+  0%, 100% { transform: translate(296px, 312px) rotate(-35deg); }
+  25% { transform: translate(300px, 308px) rotate(-30deg); }
+  50% { transform: translate(294px, 314px) rotate(-38deg); }
+  75% { transform: translate(299px, 311px) rotate(-33deg); }
+}
+
 /* SPARK: Blender splash, wildcard foil and sparkles */
 @keyframes splash {
   0% { transform: scale(0.6); opacity: 0.9; }

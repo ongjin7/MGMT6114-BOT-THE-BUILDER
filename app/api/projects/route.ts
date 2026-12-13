@@ -15,8 +15,9 @@ export const GET = handle(async () => {
 /** Creates a draft project from a validated brief. */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
-  const body = (await readJson(req, 32_000)) as { brief?: unknown };
+  const body = (await readJson(req, 32_000)) as { brief?: unknown; demo?: unknown };
   const brief = briefSchema.parse(body.brief);
-  const rec = await createProject(session, brief);
+  // "Try a Demo" can only force Demo Mode (zero cost); it can never force Live.
+  const rec = await createProject(session, brief, undefined, body.demo === true ? "demo" : undefined);
   return NextResponse.json({ project: toClient(rec, session) }, { status: 201 });
 });

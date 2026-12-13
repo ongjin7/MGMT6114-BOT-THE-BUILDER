@@ -7,6 +7,7 @@ import { UploadField, type PreparedUpload } from "@/components/UploadField";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 import { briefSchema } from "@/lib/schemas";
+import { EXAMPLE_BRIEF } from "@/lib/example-brief";
 
 type Form = Record<keyof typeof EMPTY, string>;
 const EMPTY = {
@@ -27,34 +28,7 @@ const EMPTY = {
   mandatoryConstraints: "",
 };
 
-/**
- * The demonstration case: an Italian-inspired luxury condominium. Demo Mode's
- * pre-generated responses follow this brief; in Live AI Mode it is only an example.
- */
-const EXAMPLE: Form = {
-  buildingType: "Luxury residential condominium",
-  location: "Singapore 238859",
-  siteDescription:
-    "A gently sloping corner plot of about 6,500 m² with a mature rain tree along the northern edge.",
-  storeys: "20",
-  grossFloorArea: "38000",
-  surroundings:
-    "Mid-rise condominiums to the east, a two-lane road to the south and a neighbourhood park to the west.",
-  userRequirements:
-    "Discerning families and professionals who want privacy, community and a sense of occasion.",
-  components:
-    "Luxury residences, residents' clubhouse, sky gardens, small retail at grade, private dining and event spaces.",
-  designPriorities:
-    "Memorable identity, community life, greenery, natural ventilation.",
-  style: "Italian luxury — refined materials, craft and theatrical elegance",
-  greenFeatures:
-    "Vertical greenery, productive gardens, rainwater harvesting, cross-ventilated units.",
-  additionalDetails: "",
-  functionalLevel: "4",
-  aestheticLevel: "5",
-  mandatoryConstraints:
-    "Comply with local setbacks and fire egress; universal accessibility throughout.",
-};
+const EXAMPLE: Form = EXAMPLE_BRIEF;
 
 const PRIORITY_CHIPS = [
   "Memorable identity",

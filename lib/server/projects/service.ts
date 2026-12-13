@@ -36,7 +36,7 @@ export function emptyData(brief: Brief): ProjectData {
   };
 }
 
-export async function createProject(session: Session, brief: Brief, base?: Partial<ProjectData>): Promise<ProjectRecord> {
+export async function createProject(session: Session, brief: Brief, base?: Partial<ProjectData>, forceMode?: "demo"): Promise<ProjectRecord> {
   const now = new Date().toISOString();
   const rec: ProjectRecord = {
     id: randomUUID(),
@@ -47,7 +47,7 @@ export async function createProject(session: Session, brief: Brief, base?: Parti
     createdAt: now,
     updatedAt: now,
     // V2 studio; the build's mode is fixed now and never switches or falls back.
-    data: { ...emptyData(brief), ...base, v2: emptyV2(aiModeFor(session)) },
+    data: { ...emptyData(brief), ...base, v2: emptyV2(forceMode ?? aiModeFor(session)) },
   };
   await stores().projects.insert(rec);
   return rec;
@@ -150,7 +150,10 @@ export function toClient(rec: ProjectRecord, session?: Session | null): ClientPr
 export function toSummary(rec: ProjectRecord): ProjectSummary {
   const img: ImageAsset | undefined =
     rec.data.images.day ?? rec.data.images.concept_sheet ?? rec.data.archive.at(-1)?.images.day;
-  const cover = img ?? rec.data.uploads.site_plan;
+  // Otherwise the latest concept sketch (the version being developed, else any concept).
+  const v2 = rec.data.v2;
+  const sketch = v2 ? (v2.activeDevelopmentId ? v2.sketches?.[v2.activeDevelopmentId]?.asset : undefined) ?? Object.values(v2.sketches ?? {}).find((s) => s.asset)?.asset : undefined;
+  const cover = img ?? sketch ?? rec.data.uploads.site_plan;
   return {
     id: rec.id,
     name: rec.name ?? "Untitled build",
