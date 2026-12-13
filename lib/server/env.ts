@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveSessionSecret } from "@/lib/session-token";
 
 /**
  * Server-side configuration. Secrets are read only here, only on the server.
@@ -67,18 +68,25 @@ export function storageMode(): "cloud" | "local" {
 
 export class ConfigError extends Error {}
 
-export function sessionSecret(): string {
-  const s = process.env.SESSION_SECRET;
-  if (s && s.length >= 32) return s;
-  if (isVercel) throw new ConfigError("SESSION_SECRET (32+ characters) is not configured.");
-  return "local-dev-only-session-secret-not-for-production-use";
+/** Cookie-signing secret: SESSION_SECRET if set, otherwise derived server-side (see session-token.ts). */
+export async function sessionSecret(): Promise<string> {
+  const s = await resolveSessionSecret();
+  if (!s) {
+    throw new ConfigError(
+      "No session secret available. Connect Neon Postgres (DATABASE_URL) or set SESSION_SECRET (32+ characters).",
+    );
+  }
+  return s;
 }
 
-export function accessCode(): string {
+/**
+ * Optional access code. When BOT_ACCESS_CODE is set (6+ chars), sign-in needs it.
+ * When it is not set, JO enters with one click ("Welcome back, JO"); daily quotas
+ * still cap AI usage. Set a code before sharing a Live AI Mode link widely.
+ */
+export function accessCode(): string | null {
   const c = process.env.BOT_ACCESS_CODE;
-  if (c && c.length >= 6) return c;
-  if (isVercel) throw new ConfigError("BOT_ACCESS_CODE (6+ characters) is not configured.");
-  return "jo-local-demo";
+  return c && c.length >= 6 ? c : null;
 }
 
 /** The single demo owner. Server-assigned; never taken from the browser. */

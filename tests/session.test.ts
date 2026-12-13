@@ -19,3 +19,21 @@ describe("session tokens", () => {
     expect(await codesMatch("abc124", "abc123", secret)).toBe(false);
   });
 });
+
+describe("session secret resolution", async () => {
+  const { resolveSessionSecret } = await import("@/lib/session-token");
+  it("prefers SESSION_SECRET when long enough", async () => {
+    expect(await resolveSessionSecret({ SESSION_SECRET: "s".repeat(40), DATABASE_URL: "postgres://x" })).toBe("s".repeat(40));
+  });
+  it("derives a stable secret from DATABASE_URL without exposing it", async () => {
+    const a = await resolveSessionSecret({ DATABASE_URL: "postgres://user:pw@host/db", VERCEL: "1" });
+    const b = await resolveSessionSecret({ DATABASE_URL: "postgres://user:pw@host/db", VERCEL: "1" });
+    expect(a).toBe(b);
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).not.toContain("pw");
+    expect(await resolveSessionSecret({ DATABASE_URL: "postgres://other", VERCEL: "1" })).not.toBe(a);
+  });
+  it("has no secret on Vercel without SESSION_SECRET or DATABASE_URL", async () => {
+    expect(await resolveSessionSecret({ VERCEL: "1" })).toBeNull();
+  });
+});

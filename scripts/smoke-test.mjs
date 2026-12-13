@@ -1,8 +1,9 @@
 // End-to-end API smoke test of the full JO journey.
-// Usage: BASE_URL=http://localhost:3000 ACCESS_CODE=jo-local-demo node scripts/smoke-test.mjs
+// Usage: BASE_URL=http://localhost:3000 [ACCESS_CODE=...] node scripts/smoke-test.mjs
+// ACCESS_CODE is only needed when the server sets BOT_ACCESS_CODE.
 // Run it against a LOCAL MOCK server (no OpenAI key) — it never needs or prints secrets.
 const BASE = process.env.BASE_URL || "http://localhost:3000";
-const CODE = process.env.ACCESS_CODE || "jo-local-demo";
+const CODE = process.env.ACCESS_CODE || "";
 let cookie = "";
 let passed = 0;
 const ok = (cond, msg) => {
@@ -30,8 +31,14 @@ console.log(`Smoke test against ${BASE}`);
 console.log("Access control");
 ok((await call("/", { auth: false })).status === 307, "signed-out page visit redirects to /login");
 ok((await call("/api/projects", { auth: false })).status === 401, "signed-out API call returns 401");
-ok((await call("/api/auth/login", { method: "POST", body: { code: "wrong-code" }, auth: false })).status === 401, "wrong access code rejected");
-ok((await call("/api/auth/login", { method: "POST", body: { code: CODE }, auth: false })).status === 200 && cookie, "access code issues HttpOnly session");
+const gate = (await call("/api/status", { auth: false })).json;
+if (gate.codeRequired) {
+  ok((await call("/api/auth/login", { method: "POST", body: { code: "wrong-code" }, auth: false })).status === 401, "wrong access code rejected");
+  ok((await call("/api/auth/login", { method: "POST", body: { code: CODE }, auth: false })).status === 200 && cookie, "access code issues HttpOnly session");
+} else {
+  const r1 = await call("/api/auth/login", { method: "POST", body: {}, auth: false });
+  ok(r1.status === 200 && cookie && r1.res.headers.get("set-cookie").toLowerCase().includes("httponly"), "one-click re-entry issues an HttpOnly session");
+}
 const session = await call("/api/session");
 ok(session.json.user.displayName === "JO", "session is the server-assigned JO demo owner");
 const mode = session.json.aiMode;
@@ -153,7 +160,7 @@ p = r.json.project;
 const list = (await call("/api/projects")).json.projects;
 ok(list.some((x) => x.id === p.id && x.name === "Breathing Library" && x.coverUrl), "appears in Saved Project Builds with a cover");
 cookie = "";
-await call("/api/auth/login", { method: "POST", body: { code: CODE }, auth: false });
+await call("/api/auth/login", { method: "POST", body: CODE ? { code: CODE } : {}, auth: false });
 const reopened = (await call(`/api/projects/${p.id}`)).json.project;
 ok(reopened.data.images.day.key === dayKey, "reopened after a new sign-in without regenerating images");
 const img = await call(reopened.data.images.day.url);

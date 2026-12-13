@@ -112,7 +112,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in with the **local-only** demo code `jo-local-demo`.
+Open http://localhost:3000 and click **Re-enter your studio** on the "Welcome back, JO" screen. No code is needed unless you set `BOT_ACCESS_CODE`.
 
 Without `OPENAI_API_KEY`, the app runs in **Demo Mode**. A red banner, "DEMO MODE" image labels and `[DEMO]` text make it clear these are sample responses, not AI output. Without `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN`, projects are stored in `.data/` (git-ignored). That file store is local development only and is refused on Vercel.
 
@@ -166,20 +166,20 @@ It covers the JO journey from setup and upload through all six stages, refinemen
    - Create a **Blob store with _Private_ access** and connect it. This injects `BLOB_READ_WRITE_TOKEN`.
 3. **Environment variables** (Project → Settings → Environment Variables, Production and, if you test there, Preview). Mark secrets **Sensitive**:
    - `OPENAI_API_KEY`: your OpenAI project key. Enter it only here.
-   - `BOT_ACCESS_CODE`: an access code of your choice (6+ characters).
-   - `SESSION_SECRET`: a random string of 32+ characters.
+   - Optional `BOT_ACCESS_CODE` (6+ characters). If set, the welcome screen asks for this code. If not set, JO re-enters with one click.
+   - Optional `SESSION_SECRET` (32+ characters). If not set, the cookie-signing secret is derived from `DATABASE_URL`, so connecting Neon is enough.
    - Optional: `OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY`, quotas.
 4. **Redeploy** after saving variables.
-5. **Protect the deployment:** keep Vercel Deployment Protection on for previews. The access code gate protects the app itself.
+5. **Protect the deployment.** Without `BOT_ACCESS_CODE`, anyone who has the link can enter as JO. In Live AI Mode that means they can spend your OpenAI credit, up to the daily quotas. Before sharing a live link, either set `BOT_ACCESS_CODE` or turn on Vercel Deployment Protection (Settings → Deployment Protection → Vercel Authentication).
 6. **Set OpenAI usage limits and alerts** in the OpenAI dashboard before sharing the link. One full session is roughly 8–15 text calls, 1 web-search evaluation and 2–4 images.
 
 Before step 3's key is added, the deployment runs in **Demo Mode**. After adding `OPENAI_API_KEY` and redeploying, the header badge switches to **Live AI Mode**.
 
-Storage (step 2) and the access gate (`BOT_ACCESS_CODE`, `SESSION_SECRET`) are required in **both** modes on Vercel, because saved builds must survive reloads. If they are missing, the app returns a clear 503 configuration error rather than falling back to Vercel's temporary filesystem.
+Storage (step 2) is required in **both** modes on Vercel, because saved builds must survive reloads. It also provides the session secret. If they are missing, the app returns a clear 503 configuration error rather than falling back to Vercel's temporary filesystem.
 
 ## Limitations
 
-- **Single-account protected demo.** One server-assigned owner (`jo`) behind a shared access code. It is clearly labelled and is not a multi-user account system. Adding real auth (e.g. Auth.js or Clerk) would only replace `requireSession()`.
+- **Single-account protected demo.** One server-assigned owner (`jo`), entered with one click or an optional shared access code. It is clearly labelled and is not a multi-user account system. Adding real auth (e.g. Auth.js or Clerk) would only replace `requireSession()`.
 - **Real OpenAI calls have not been made** (no key was used, by design). The whole live code path was exercised end to end against the local fake OpenAI API: request shapes, structured parsing, web-search source handling, image generate/edit uploads and error handling. What remains is checking real model behaviour on the protected Vercel deployment: whether the configured models are available to your key, reply quality, real web-search citations, image quality and site fidelity.
 - **Visual consistency** between the sheet, day, night and rain views is pursued (one shared specification, day render as the edit reference) but not guaranteed. Surroundings are indicative, not surveyed.
 - **Precedent verification** depends on the web-search tool returning matching URLs. Otherwise precedents are labelled "uncertain" or "unverified".

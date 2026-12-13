@@ -49,8 +49,8 @@ export const api = {
     request<{ user: { displayName: string; initials: string }; demoAccount: boolean; aiMode: "demo" | "live"; storage: "cloud" | "local" }>(
       "/api/session",
     ),
-  status: () => request<{ aiMode: "demo" | "live" }>("/api/status"),
-  login: (code: string) => request<{ ok: true }>("/api/auth/login", json("POST", { code })),
+  status: () => request<{ aiMode: "demo" | "live"; codeRequired: boolean }>("/api/status"),
+  login: (code?: string) => request<{ ok: true }>("/api/auth/login", json("POST", code ? { code } : {})),
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
   createProject: (brief: unknown) => request<P>("/api/projects", json("POST", { brief })),

@@ -3,6 +3,24 @@
  * and Node route handlers. Format: v1.<owner>.<expiresAtMs>.<base64url sig>
  */
 export const SESSION_COOKIE = "bot_session";
+
+/**
+ * Secret used to sign the session cookie, shared by the proxy and route handlers.
+ *  1. SESSION_SECRET (32+ chars) if configured;
+ *  2. otherwise derived from DATABASE_URL (a server-only secret Vercel already
+ *     injects with Neon) via SHA-256, so no extra setup is needed;
+ *  3. locally only, a fixed development secret.
+ * Rotating either value signs everyone out, which is harmless here.
+ */
+export async function resolveSessionSecret(env: Record<string, string | undefined> = process.env): Promise<string | null> {
+  if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) return env.SESSION_SECRET;
+  if (env.DATABASE_URL) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`bot-the-builder/session/v1:${env.DATABASE_URL}`));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  if (!env.VERCEL) return "local-dev-only-session-secret-not-for-production-use";
+  return null;
+}
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const enc = new TextEncoder();
