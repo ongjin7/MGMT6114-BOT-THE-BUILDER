@@ -115,6 +115,8 @@ export type ProjectData = {
   aiUsage?: AiUsage[];
   /** Factual corrections made after review — no AI call; the original text is kept here. */
   corrections?: DataCorrection[];
+  /** Images replaced by an explicit, approved revision — kept at original quality, never deleted. */
+  imageHistory?: { kind: ImageKind; asset: ImageAsset; replacedAt: string; reason: string }[];
   /** Revision number at the last explicit Save, or null if never saved. */
   savedRevision: number | null;
   /** V2 three-round studio state. Absent on builds made with the original six-stage studio. */

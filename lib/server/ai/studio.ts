@@ -73,7 +73,7 @@ export type SketchRequest = {
   references: ReferenceImage[];
   size: "1536x1024" | "1024x1024";
   quality: "low" | "medium" | "high";
-  purpose: "sheet" | "single" | "edit";
+  purpose: "sheet" | "single" | "edit" | "revise";
 };
 
 export interface StudioProvider {
