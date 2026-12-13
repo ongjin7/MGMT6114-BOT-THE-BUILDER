@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { BotMascot } from "@/components/brand";
-import { Icon } from "@/components/v2/Icon";
+import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
 import type { DnaItem } from "@/lib/v2/logic";
 import { ROUNDS, type Ingredient, type Origin, type PowerUpKey, type RoundKey } from "@/lib/v2/types";
 
@@ -60,27 +60,23 @@ export const ORIGIN_META: Record<Origin, { label: string; dot: string; text: str
 
 /* ------------------------------- ingredient token ------------------------------- */
 
-const MEDAL: Record<Origin, string> = {
-  ai: "from-cobalt-50 to-white text-cobalt",
-  human: "from-signal-50 to-white text-ink",
-  library: "from-[#fde7e2] to-white text-route",
-  joint: "from-cobalt-50 to-signal-50 text-navy",
-};
 
 export function Token({
   ing,
   selected,
   onToggle,
   index = 0,
-  size = "md",
 }: {
   ing: Ingredient;
   selected: boolean;
   onToggle: () => void;
   index?: number;
-  size?: "md" | "sm";
 }) {
   const tip = `${ing.name} — ${ing.principle || "your idea"} · ${ORIGIN_META[ing.origin].label}${ing.origin === "human" ? "" : ` · ${ing.distance} domain`}`;
+  const human = ing.origin === "human";
+  const dom = DOMAIN[DOMAIN_OF[ing.icon] ?? "mechanism"];
+  const c = human ? { tint: "#fdf3cf", accent: "#f1cf54", deep: "#b88a0c" } : dom;
+  const pips = ing.distance === "far" ? 3 : ing.distance === "middle" ? 2 : 1;
   return (
     <button
       type="button"
@@ -93,23 +89,42 @@ export function Token({
       aria-pressed={selected}
       aria-label={`${tip}. ${selected ? "In the Blender — click to take out" : "Click to add to the Blender"}`}
       title={tip}
-      style={{ animationDelay: `${index * 50}ms` }}
-      className={`group relative flex animate-pop flex-col items-center rounded-[22px] px-3 pb-4 pt-5 text-center transition duration-300 ${
-        selected ? "-translate-y-1 bg-white shadow-[0_18px_40px_-22px_rgba(23,37,143,.55)] ring-2 ring-cobalt" : "bg-white/70 hover:-translate-y-1 hover:bg-white hover:shadow-[0_18px_40px_-24px_rgba(23,37,143,.45)]"
-      } cursor-grab active:cursor-grabbing`}
+      style={{
+        animationDelay: `${index * 50}ms`,
+        background: `linear-gradient(170deg, ${c.tint} 0%, ${c.tint} 38%, #ffffff 74%)`,
+        ["--deep" as string]: c.deep,
+      }}
+      className={`group relative isolate flex animate-pop cursor-grab flex-col items-center overflow-hidden rounded-[22px] px-3 pb-3.5 pt-3.5 text-center transition duration-300 active:cursor-grabbing ${
+        selected
+          ? "-translate-y-1 shadow-[0_18px_36px_-20px_var(--deep)] ring-2 ring-[var(--deep)]"
+          : "shadow-[0_1px_0_rgba(28,29,36,.04)] ring-1 ring-ink/[0.06] hover:-translate-y-1 hover:shadow-[0_18px_36px_-24px_var(--deep)]"
+      }`}
     >
-      <span
-        className={`relative flex items-center justify-center rounded-full bg-gradient-to-b ${MEDAL[ing.origin]} ${size === "md" ? "h-24 w-24" : "h-16 w-16"} ring-1 ring-ink/10 transition duration-300 group-hover:rotate-[-4deg]`}
-      >
-        <span aria-hidden className="absolute inset-1.5 rounded-full border border-dashed border-current opacity-25" />
-        <Icon name={ing.icon} className={size === "md" ? "h-12 w-12" : "h-8 w-8"} />
-        {selected && <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-cobalt text-xs text-white">✓</span>}
-      </span>
-      <span className={`mt-3 font-display font-bold uppercase leading-none tracking-tight ${size === "md" ? "text-xl" : "text-base"}`}>{ing.name}</span>
-      {size === "md" && ing.principle && <span className="mt-1.5 max-w-[14rem] text-[0.82rem] leading-snug text-ink-2">{ing.principle}</span>}
-      {ing.origin !== "ai" && (
-        <span className={`eyebrow mt-2 !text-[0.55rem] ${ORIGIN_META[ing.origin].text}`}>{ing.origin === "human" ? "Your idea" : "Wildcard"}</span>
+      {/* collectible rim + hover shine */}
+      <span aria-hidden className="pointer-events-none absolute inset-[5px] rounded-[18px] border border-dashed opacity-40" style={{ borderColor: c.accent }} />
+      <span aria-hidden className="pointer-events-none absolute -inset-y-4 -left-1/2 w-1/3 -skew-x-12 bg-white/70 opacity-0 blur-md transition-all duration-700 group-hover:left-[120%] group-hover:opacity-100" />
+      {/* conceptual distance: 1–3 pips (details in the tooltip) */}
+      {!human && (
+        <span aria-hidden className="absolute left-3 top-3 flex gap-[3px]">
+          {[1, 2, 3].map((n) => (
+            <span key={n} className="h-1.5 w-1.5 rounded-full" style={{ background: n <= pips ? c.deep : "rgba(28,29,36,.12)" }} />
+          ))}
+        </span>
       )}
+      {ing.origin !== "ai" && (
+        <span className={`absolute right-3 top-2.5 font-mono text-[0.52rem] uppercase tracking-[0.14em] ${ORIGIN_META[ing.origin].text}`}>{human ? "Yours" : "Wildcard"}</span>
+      )}
+      <span className="relative flex h-[4.5rem] w-[4.5rem] items-center justify-center transition duration-500 group-hover:-rotate-3 group-hover:scale-110">
+        <span aria-hidden className="absolute inset-1 rounded-full bg-white/80 shadow-[inset_0_-6px_12px_rgba(28,29,36,.06)]" />
+        {human ? (
+          <span className="relative max-w-[4rem] text-center font-[family-name:var(--font-caveat)] text-[1.35rem] leading-[0.9] text-ink">&ldquo;{ing.name.split(" ").slice(0, 3).join(" ")}&rdquo;</span>
+        ) : (
+          <Illustration icon={ing.icon} className="relative h-14 w-14 drop-shadow-[0_2px_0_rgba(28,29,36,.08)]" />
+        )}
+        {selected && <span className="absolute -right-1 -top-0.5 flex h-6 w-6 animate-pop items-center justify-center rounded-full text-xs text-white" style={{ background: c.deep }}>✓</span>}
+      </span>
+      <span className="mt-2 font-display text-[1.15rem] font-bold uppercase leading-none tracking-tight">{ing.name}</span>
+      {ing.principle && <span className="mt-1 line-clamp-2 max-w-[14rem] text-[0.8rem] leading-snug text-ink-2">{ing.principle}</span>}
     </button>
   );
 }

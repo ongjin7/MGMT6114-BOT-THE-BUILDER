@@ -8,6 +8,7 @@ import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
 import { Sketch } from "@/components/v3/Sketch";
+import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
 import { shortNote } from "@/lib/sketch";
 import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
@@ -224,10 +225,14 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
   const picked = board.picked.map((pid) => all.find((a) => a.id === pid)).filter((x): x is Ingredient => !!x);
   const visible = [...deck, ...board.extras.filter((e) => !deck.some((d) => d.id === e.id))];
   const push = (next: Partial<typeof board>) => setBoard((b) => ({ ...b, ...next, history: [...b.history.slice(-20), b.picked] }));
+  const react = (count: number, ing?: Ingredient) =>
+    onSay(ing && (ing.distance === "far" || ing.origin === "library") ? "weirdPick" : count >= 3 ? "blendMany" : count === 2 ? "blendTwo" : "blendAdd");
   const toggle = (ing: Ingredient) => {
     const on = board.picked.includes(ing.id);
-    push({ picked: on ? board.picked.filter((x) => x !== ing.id) : [...board.picked, ing.id].slice(0, 6) });
-    if (!on && (ing.distance === "far" || ing.origin === "library")) onSay("weirdPick");
+    const next = on ? board.picked.filter((x) => x !== ing.id) : [...board.picked, ing.id].slice(0, 6);
+    push({ picked: next });
+    if (on) onSay("blendRemove");
+    else react(next.length, ing);
   };
   const add = (ing: Ingredient) => setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 6), history: [...b.history, b.picked] }));
 
@@ -250,7 +255,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
             onDraw={() => {
               const w = drawWildcard(all.map((a) => a.name));
               if (w) add(w);
-              onSay("weirdPick");
+              onSay("wildDraw");
             }}
           />
           <OwnIdeaTile
@@ -269,7 +274,10 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
             const ing = all.find((a) => a.id === did);
             if (ing && !board.picked.includes(did)) toggle(ing);
           }}
-          onRemove={(rid) => push({ picked: board.picked.filter((x) => x !== rid) })}
+          onRemove={(rid) => {
+            push({ picked: board.picked.filter((x) => x !== rid) });
+            onSay("blendRemove");
+          }}
           onCreate={() => onCreate(picked)}
         />
       </div>
@@ -278,25 +286,42 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
 }
 
 function WildcardTile({ onDraw }: { onDraw: () => void }) {
-  const [flip, setFlip] = useState(false);
+  const [flip, setFlip] = useState(0);
+  const sparks = [
+    [-46, -40], [44, -44], [-54, 6], [56, 2], [-30, 44], [34, 46], [0, -56], [2, 52],
+  ];
   return (
     <button
       type="button"
       onClick={() => {
-        setFlip(true);
-        setTimeout(onDraw, 280);
-        setTimeout(() => setFlip(false), 620);
+        setFlip((f) => f + 1);
+        setTimeout(onDraw, 300);
       }}
       title="Surprise me: draw a wildcard from an unexpected domain"
       aria-label="Surprise me — draw a wildcard ingredient"
-      className="group flex flex-col items-center rounded-[22px] bg-ink px-3 pb-4 pt-5 text-center text-paper transition hover:-translate-y-1 [perspective:600px]"
+      className="group relative isolate flex flex-col items-center overflow-hidden rounded-[22px] bg-[#16172a] px-3 pb-3.5 pt-3.5 text-center text-paper shadow-[0_18px_40px_-24px_rgba(23,37,143,.9)] transition duration-300 hover:-translate-y-1 [perspective:600px]"
     >
-      <span className={`relative flex h-24 w-24 items-center justify-center rounded-full bg-route ring-4 ring-route/30 ${flip ? "animate-[flip_.6s_ease-in-out]" : ""}`}>
-        <span className="font-display text-6xl font-extrabold text-white">?</span>
-        <span aria-hidden className="absolute inset-1.5 rounded-full border border-dashed border-white/40" />
+      {/* holographic foil */}
+      <span aria-hidden className="absolute -inset-1/2 -z-10 animate-[foil_9s_linear_infinite] bg-[conic-gradient(from_0deg,#293fd5,#e2402a,#f1cf54,#56a7ab,#86ad6e,#293fd5)] opacity-50 blur-2xl transition group-hover:opacity-80" />
+      <span aria-hidden className="absolute inset-[5px] -z-10 rounded-[18px] bg-[#16172a]/80" />
+      <span aria-hidden className="absolute inset-[5px] rounded-[18px] border border-dashed border-white/25" />
+      {[[14, 16], [82, 22], [22, 70], [78, 64], [50, 10]].map(([x, y], k) => (
+        <span key={k} aria-hidden className="absolute h-1.5 w-1.5 animate-[twinkle_2.4s_ease-in-out_infinite] rounded-full bg-signal" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${k * 0.45}s` }} />
+      ))}
+      <span key={flip} className={`relative flex h-[4.5rem] w-[4.5rem] items-center justify-center ${flip ? "animate-[flip_.6s_ease-in-out]" : ""}`}>
+        <svg viewBox="0 0 64 64" className="h-[4.5rem] w-[4.5rem] transition duration-500 group-hover:rotate-6 group-hover:scale-110" aria-hidden>
+          <rect x="14" y="6" width="36" height="52" rx="6" fill="#e2402a" stroke="#fff" strokeWidth="1.6" transform="rotate(-10 32 32)" />
+          <rect x="14" y="6" width="36" height="52" rx="6" fill="#f1cf54" stroke="#1c1d24" strokeWidth="1.6" transform="rotate(8 32 32)" />
+          <rect x="19" y="12" width="26" height="40" rx="4" fill="none" stroke="#1c1d24" strokeWidth="1" strokeDasharray="2 3" transform="rotate(8 32 32)" />
+          <text x="33" y="43" textAnchor="middle" transform="rotate(8 32 32)" style={{ font: "800 30px var(--font-display), sans-serif" }} fill="#1c1d24">?</text>
+        </svg>
+        {flip > 0 &&
+          sparks.map(([bx, by], k) => (
+            <span key={`${flip}-${k}`} aria-hidden className="absolute left-1/2 top-1/2 h-2 w-2 animate-[burst_.7s_ease-out_both] rounded-full" style={{ background: ["#f1cf54", "#e2402a", "#56a7ab", "#ffffff"][k % 4], ["--bx" as string]: `${bx}px`, ["--by" as string]: `${by}px` }} />
+          ))}
       </span>
-      <span className="mt-3 font-display text-xl font-bold uppercase leading-none">Surprise me</span>
-      <span className="mt-1.5 text-[0.82rem] text-paper/70">A wildcard from far away</span>
+      <span className="mt-2 font-display text-[1.15rem] font-bold uppercase leading-none tracking-tight">Surprise me</span>
+      <span className="mt-1 text-[0.8rem] text-paper/70">A wildcard from far away</span>
     </button>
   );
 }
@@ -306,12 +331,12 @@ function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
   const [text, setText] = useState("");
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="group flex flex-col items-center rounded-[22px] border-2 border-dashed border-ink/20 px-3 pb-4 pt-5 text-center transition hover:-translate-y-1 hover:border-signal hover:bg-white">
-        <span className="flex h-24 w-24 items-center justify-center rounded-full bg-signal-50 ring-1 ring-ink/10">
-          <svg viewBox="0 0 32 32" className="h-11 w-11" fill="none" stroke="#1c1d24" strokeWidth="1.6" strokeLinecap="round"><path d="M16 9v14M9 16h14" /></svg>
+      <button type="button" onClick={() => setOpen(true)} className="group flex flex-col items-center rounded-[22px] border-2 border-dashed border-ink/20 px-3 pb-3.5 pt-3.5 text-center transition hover:-translate-y-1 hover:border-signal hover:bg-white">
+        <span className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full bg-signal-50 ring-1 ring-ink/10 transition duration-500 group-hover:rotate-90">
+          <svg viewBox="0 0 32 32" className="h-9 w-9" fill="none" stroke="#1c1d24" strokeWidth="1.6" strokeLinecap="round"><path d="M16 9v14M9 16h14" /></svg>
         </span>
-        <span className="mt-3 font-display text-xl font-bold uppercase leading-none">My own idea</span>
-        <span className="mt-1.5 text-[0.82rem] text-ink-3">A phrase is plenty</span>
+        <span className="mt-2 font-display text-[1.15rem] font-bold uppercase leading-none tracking-tight">My own idea</span>
+        <span className="mt-1 text-[0.8rem] text-ink-3">A phrase is plenty</span>
       </button>
     );
   return (
@@ -335,10 +360,20 @@ function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
+const colourOf = (i: Ingredient) => (i.origin === "human" ? "#f1cf54" : DOMAIN[DOMAIN_OF[i.icon] ?? "mechanism"].accent);
+
 function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; onDrop: (id: string) => void; onRemove: (id: string) => void; onCreate: () => void }) {
   const [over, setOver] = useState(false);
+  // A splash each time something lands in the bowl (a pure CSS animation).
+  const [splash, setSplash] = useState(0);
+  const [prev, setPrev] = useState(items.length);
+  if (items.length !== prev) {
+    setPrev(items.length);
+    if (items.length > prev) setSplash((n) => n + 1);
+  }
   const mixing = items.length >= 2;
-  const R = 112;
+  const R = items.length > 4 ? 110 : 100;
+  const swirl = items.length ? items.map(colourOf) : ["#cbd1f7"];
   return (
     <section
       aria-label="The Blender"
@@ -353,37 +388,57 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
         const id = e.dataTransfer.getData("text/ingredient");
         if (id) onDrop(id);
       }}
-      className="flex flex-col items-center"
+      className="flex flex-col items-center overflow-x-clip"
     >
       <div className="flex w-full items-baseline justify-between">
         <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The Blender</h2>
         <span className="eyebrow text-ink-3">{items.length ? `${items.length} in the mix` : "empty"}</span>
       </div>
-      <div className={`relative mt-4 h-[340px] w-[340px] rounded-full transition ${over ? "scale-[1.03]" : ""}`}>
+      <div key={splash} className={`relative mt-4 h-[340px] w-[340px] shrink-0 rounded-full transition max-sm:-my-3 max-sm:scale-[.9] ${over ? "scale-[1.03]" : ""} ${splash ? "animate-[slosh_.7s_ease-out]" : ""}`}>
         {/* bowl */}
-        <div className={`absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_40%,#ffffff_0%,#edf0fd_55%,#cbd1f7_100%)] shadow-[inset_0_-18px_40px_rgba(23,37,143,.18),0_30px_60px_-30px_rgba(23,37,143,.5)] ${over ? "ring-4 ring-signal" : "ring-1 ring-cobalt/20"}`} />
-        <svg viewBox="0 0 340 340" className={`absolute inset-0 ${mixing ? "animate-[orbit_18s_linear_infinite]" : ""}`} aria-hidden>
-          <circle cx="170" cy="170" r="150" fill="none" stroke="#293fd5" strokeOpacity=".25" strokeDasharray="2 9" />
-          <circle cx="170" cy="170" r={R} fill="none" stroke="#293fd5" strokeOpacity=".15" />
-          {mixing && <path d="M60 170 C 110 110, 230 230, 280 170" fill="none" stroke="#f1cf54" strokeWidth="3" strokeLinecap="round" opacity=".9" />}
+        <div className={`absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_35%,#ffffff_0%,#f3f4fd_50%,#d9ddf8_100%)] shadow-[inset_0_-18px_40px_rgba(23,37,143,.16),0_30px_60px_-30px_rgba(23,37,143,.5)] ${over ? "ring-4 ring-signal" : "ring-1 ring-cobalt/20"}`} />
+        {/* the mix: a swirl tinted by what's inside */}
+        <div
+          aria-hidden
+          className={`absolute inset-[34px] rounded-full opacity-35 blur-[18px] transition-[background] duration-700 ${mixing ? "animate-[orbit_7s_linear_infinite]" : ""}`}
+          style={{ background: `conic-gradient(from 0deg, ${[...swirl, swirl[0]].join(", ")})` }}
+        />
+        <svg viewBox="0 0 340 340" className={`absolute inset-0 ${mixing ? "animate-[orbit_14s_linear_infinite]" : ""}`} aria-hidden>
+          <circle cx="170" cy="170" r="152" fill="none" stroke="#293fd5" strokeOpacity=".22" strokeDasharray="2 9" />
+          {mixing && (
+            <>
+              <path d="M70 170 C 110 112, 230 228, 270 170" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity=".8" />
+              <path d="M110 110 C 150 150, 190 120, 230 230" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".5" />
+            </>
+          )}
         </svg>
-        {/* ingredients inside the bowl */}
-        <div className={`absolute inset-0 ${mixing ? "animate-[orbit_18s_linear_infinite]" : ""}`}>
+        {splash > 0 && <span aria-hidden className="absolute inset-[30%] animate-[splash_.7s_ease-out_both] rounded-full border-4" style={{ borderColor: swirl.at(-1) }} />}
+        {/* ingredients, named, inside the bowl */}
+        <div className={`absolute inset-0 ${mixing ? "animate-[orbit_28s_linear_infinite]" : ""}`}>
           {items.map((i, k) => {
             const a = (k / Math.max(items.length, 1)) * Math.PI * 2 - Math.PI / 2;
             const x = items.length === 1 ? 170 : 170 + Math.cos(a) * R;
             const y = items.length === 1 ? 170 : 170 + Math.sin(a) * R;
             return (
               <div key={i.id} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }}>
-                <div className={mixing ? "animate-[orbit_18s_linear_infinite_reverse]" : ""}>
+                <div className={mixing ? "animate-[orbit_28s_linear_infinite_reverse]" : ""}>
                   <button
                     onClick={() => onRemove(i.id)}
                     title={`${i.name} — click to take out`}
                     aria-label={`Take ${i.name} out of the Blender`}
-                    className={`group flex h-20 w-20 animate-pop flex-col items-center justify-center rounded-full bg-white shadow-[0_10px_24px_-14px_rgba(23,37,143,.7)] ring-2 transition hover:ring-route ${i.origin === "human" ? "ring-signal" : i.origin === "library" ? "ring-route/60" : "ring-cobalt/40"}`}
+                    className="group flex animate-pop flex-col items-center"
                   >
-                    <Icon name={i.icon} className="h-9 w-9 text-cobalt group-hover:opacity-30" />
-                    <span className="absolute hidden text-lg text-route group-hover:block">×</span>
+                    <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-[0_10px_22px_-12px_rgba(23,37,143,.7)] ring-2 transition group-hover:ring-route" style={{ ["--tw-ring-color" as string]: colourOf(i) }}>
+                      {i.origin === "human" ? (
+                        <span className="font-[family-name:var(--font-caveat)] text-2xl leading-none">“…”</span>
+                      ) : (
+                        <Illustration icon={i.icon} className="h-11 w-11 transition group-hover:opacity-25" />
+                      )}
+                      <span className="absolute hidden text-xl text-route group-hover:block">×</span>
+                    </span>
+                    <span className="mt-1 max-w-[6.5rem] truncate rounded-full bg-white/90 px-2 py-0.5 font-display text-[0.72rem] font-bold uppercase leading-tight tracking-tight shadow-sm ring-1 ring-ink/10">
+                      {i.name}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -392,20 +447,12 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
         </div>
         {items.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-cobalt/70">
-            <svg viewBox="0 0 40 40" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M20 6v20m-7-7 7 7 7-7" /><path d="M8 32h24" /></svg>
+            <svg viewBox="0 0 40 40" className="h-10 w-10 animate-[bob_2.4s_ease-in-out_infinite]" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M20 6v20m-7-7 7 7 7-7" /><path d="M8 32h24" /></svg>
             <span className="mt-2 font-display text-xl font-semibold uppercase">Drop ingredients here</span>
           </div>
         )}
       </div>
-      <ul className="mt-5 flex min-h-8 flex-wrap justify-center gap-1.5">
-        {items.map((i) => (
-          <li key={i.id} className="flex animate-pop items-center gap-1 rounded-full bg-white py-1 pl-3 pr-1 text-sm ring-1 ring-ink/10">
-            {i.name}
-            <button onClick={() => onRemove(i.id)} aria-label={`Remove ${i.name}`} className="flex h-5 w-5 items-center justify-center rounded-full text-ink-3 hover:bg-route hover:text-white">×</button>
-          </li>
-        ))}
-      </ul>
-      <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-5">
+      <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-6">
         {items.length >= 2 ? "Blend my ideas" : "Let's create"}
       </PrimaryCta>
       {!items.length && <p className="mt-2 text-xs text-ink-3">One inspiration is enough to start</p>}
