@@ -605,16 +605,10 @@ export function SetupView() {
                 hi="Distinctive"
               />
             </div>
-            {field("mandatoryConstraints", "Mandatory constraints", {
-              kind: "mandatory",
+            {field("mandatoryConstraints", "Building constraints", {
               area: true,
               placeholder: "Setbacks, height limits, heritage, budget caps…",
               hint: "Safety, accessibility and legal requirements always apply — even when you go wild.",
-            })}
-            {field("additionalDetails", "Assumptions & things to verify", {
-              kind: "unverified",
-              area: true,
-              placeholder: "Anything uncertain or still to confirm",
             })}
           </Group>
 
