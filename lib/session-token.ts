@@ -3,6 +3,8 @@
  * and Node route handlers. Format: v1.<owner>.<expiresAtMs>.<base64url sig>
  */
 export const SESSION_COOKIE = "bot_session";
+/** Owner-issued Live AI unlock (signed like the session; owner field "live"). */
+export const LIVE_COOKIE = "bot_live";
 
 type Env = Record<string, string | undefined>;
 

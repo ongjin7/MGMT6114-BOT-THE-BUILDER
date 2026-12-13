@@ -4,7 +4,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/client/api";
 import { Wordmark } from "./brand";
-import { DemoBanner, ModeBadge } from "./ui";
+import { DemoBanner } from "./ui";
+import { ModeSwitch } from "./ModeSwitch";
 
 type SessionInfo = Awaited<ReturnType<typeof api.session>>;
 
@@ -78,7 +79,7 @@ export function AppShell({
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3" ref={menuRef}>
-            <ModeBadge mode={session?.aiMode ?? null} />
+            <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} />
             <button
               onClick={() => setMenu((m) => !m)}
               aria-haspopup="menu"

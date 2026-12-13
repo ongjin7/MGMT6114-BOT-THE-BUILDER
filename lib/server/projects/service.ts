@@ -11,7 +11,8 @@ import type {
 } from "@/lib/project-types";
 import type { Session } from "../auth";
 import { HttpError } from "../http";
-import { aiMode, config } from "../env";
+import { aiModeFor, config } from "../env";
+import { emptyV2 } from "@/lib/v2/logic";
 import { stores } from "./store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,7 +36,7 @@ export function emptyData(brief: Brief): ProjectData {
   };
 }
 
-export async function createProject(session: Session, brief: Brief): Promise<ProjectRecord> {
+export async function createProject(session: Session, brief: Brief, base?: Partial<ProjectData>): Promise<ProjectRecord> {
   const now = new Date().toISOString();
   const rec: ProjectRecord = {
     id: randomUUID(),
@@ -45,7 +46,8 @@ export async function createProject(session: Session, brief: Brief): Promise<Pro
     revision: 1,
     createdAt: now,
     updatedAt: now,
-    data: emptyData(brief),
+    // V2 studio; the build's mode is fixed now and never switches or falls back.
+    data: { ...emptyData(brief), ...base, v2: emptyV2(aiModeFor(session)) },
   };
   await stores().projects.insert(rec);
   return rec;
@@ -127,7 +129,7 @@ const withUrls = <T extends AssetRef>(m: Partial<Record<string, T>>) =>
       .map(([k, v]) => [k, { ...(v as T), url: assetUrl((v as T).key) }]),
   );
 
-export function toClient(rec: ProjectRecord): ClientProject {
+export function toClient(rec: ProjectRecord, session?: Session | null): ClientProject {
   const { owner: _owner, data, ...rest } = rec;
   void _owner;
   return {
@@ -139,7 +141,8 @@ export function toClient(rec: ProjectRecord): ClientProject {
       archive: data.archive.map((a) => ({ ...a, images: withUrls(a.images) as ClientProject["data"]["images"] })),
     },
     unsavedChanges: rec.status !== "saved" || rec.data.savedRevision !== rec.revision,
-    aiMode: aiMode(),
+    aiMode: aiModeFor(session ?? null),
+    projectMode: data.v2?.mode ?? "legacy",
   };
 }
 

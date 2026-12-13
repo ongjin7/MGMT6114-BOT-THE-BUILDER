@@ -1,0 +1,39 @@
+/**
+ * BOT's personality: short, prewritten, context-triggered lines. Rendered in
+ * the frontend — never an AI call. Playful, curious, occasionally cheeky,
+ * always professional. One or two short sentences maximum.
+ */
+export const BOT_LINES = {
+  welcome: ["Another boring rectangle? Not on my watch.", "Fresh site, blank page. My favourite kind of trouble."],
+  sparkLoading: ["Raiding every domain I can think of…", "Rummaging through opera houses and octopuses…"],
+  weirdPick: ["That's weird. I like it.", "Now we're getting somewhere strange.", "Bold. Very bold."],
+  ownIdea: ["Ooh, a human original. Into the Blender it goes.", "Your idea, your fingerprints. Noted."],
+  blenderEmpty: ["Drop a few ingredients in. Two is a party, three is a blend."],
+  blenderReady: ["Good mix. Shall we see what it makes?"],
+  shuffle: ["Fresh deck coming up."],
+  conceptsLoading: ["Two ideas walk into a building…", "Mixing principles, not just pictures…"],
+  conceptsReady: ["Three different logics. Pick, combine or overrule me."],
+  powerFuse: ["Two ideas walk into a building…"],
+  powerBreak: ["Nice building. But would anyone remember it?"],
+  powerWild: ["Hold onto your hard hat."],
+  powerBorrow: ["Let's steal a working principle. Legally."],
+  powerTwist: ["Your twist beats my algorithm."],
+  developLoading: ["Scaling it up — from a balcony to the skyline…"],
+  developed: ["Now it shapes the whole building, not just the façade."],
+  scaleEdited: ["Your call. Updated without bothering the AI."],
+  evaluateLoading: ["Brilliant idea. Let's make sure gravity agrees.", "Checking it against reality and precedent…"],
+  evaluated: ["Brilliant or bonkers? A bit of both, in a good way."],
+  refineLoading: ["Tightening the bolts, keeping the magic…"],
+  keep: ["Confident. I respect that."],
+  restore: ["Rewinding the tape — nothing regenerated."],
+  confirm: ["Hard hats on!"],
+  reveal: ["Look what we built together."],
+  error: ["Something wobbled on my end. Nothing was lost — try again."],
+} as const;
+
+export type BotMoment = keyof typeof BOT_LINES;
+
+export function botLine(moment: BotMoment, seed = 0): string {
+  const lines = BOT_LINES[moment];
+  return lines[Math.abs(seed) % lines.length];
+}

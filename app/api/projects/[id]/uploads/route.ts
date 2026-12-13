@@ -40,5 +40,5 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/projects
     uploads: { ...d.uploads, [kind]: { ...asset, width, height } },
     siteAnalysis: null,
   }));
-  return NextResponse.json({ project: toClient(next) });
+  return NextResponse.json({ project: toClient(next, session) });
 });

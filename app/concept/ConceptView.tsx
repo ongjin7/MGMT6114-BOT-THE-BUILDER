@@ -7,7 +7,9 @@ import { BotMascot } from "@/components/brand";
 import { DecisionList, Precedents } from "@/components/studio-parts";
 import { Button, ButtonLink, ErrorNote, Spinner, Tag, fmtDate } from "@/components/ui";
 import { api, ApiError, newest } from "@/lib/client/api";
-import type { ClientProject } from "@/lib/project-types";
+import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
+import type { V2ConfirmedExtras } from "@/lib/v2/logic";
+import { DesignDNA, OriginBadge, ScalePanels, Scorecard } from "@/components/v2/parts";
 import type { ImageKind } from "@/lib/schemas";
 
 const TABS: { kind: ImageKind; label: string; icon: string; blurb: string }[] = [
@@ -22,11 +24,11 @@ type ImgState = { status: "idle" | "running" | "error"; error?: string; startedA
 export function ConceptView() {
   const params = useSearchParams();
   const id = params.get("id");
-  const confirmVersion = params.get("confirm");
+  const reveal = params.get("reveal") === "1";
+  const revealed = reveal || params.get("revealed") === "1";
   const router = useRouter();
   const [project, setProject] = useState<ClientProject | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [pkgState, setPkgState] = useState<{ running: boolean; error?: string }>({ running: false });
   const [imgs, setImgs] = useState<Partial<Record<ImageKind, ImgState>>>({});
   const [tab, setTab] = useState<ImageKind>("concept_sheet");
   const [saveOpen, setSaveOpen] = useState(false);
@@ -65,41 +67,16 @@ export function ConceptView() {
     [id, accept],
   );
 
-  const runPackage = useCallback(
-    async (p: ClientProject, version: number) => {
-      setPkgState({ running: true });
-      try {
-        const { project } = await api.concept(p.id, p.revision, version);
-        accept(project);
-        setPkgState({ running: false });
-        // Concept sheet and day render from the same confirmed specification, in parallel.
-        await Promise.all(
-          (["concept_sheet", "day"] as const).filter((k) => !project.data.images[k]).map((k) => generate(k, project.data.concept!.conceptVersion)),
-        );
-        router.replace(`/concept?id=${p.id}`);
-      } catch (e) {
-        await load(); // refresh revision so Retry is not rejected as stale
-        setPkgState({ running: false, error: e instanceof ApiError ? e.message : "Could not produce the concept package." });
-      }
-    },
-    [accept, generate, router, load],
-  );
-
+  // Reveal: after "Hard hats on", generate ONLY the concept sheet. Day/night/rain wait for an explicit request.
   useEffect(() => {
     load().then((p) => {
-      if (!p || flow.current) return;
-      if (confirmVersion && !p.data.concept) {
-        flow.current = true;
-        runPackage(p, Number(confirmVersion));
-      } else if (confirmVersion && p.data.concept) {
-        flow.current = true;
-        const v = p.data.concept.conceptVersion;
-        Promise.all((["concept_sheet", "day"] as const).filter((k) => !p.data.images[k] && !p.data.pendingImages[k]).map((k) => generate(k, v))).then(() =>
-          router.replace(`/concept?id=${p.id}`),
-        );
-      }
+      if (!p || flow.current || !reveal || !p.data.concept) return;
+      flow.current = true;
+      const v = p.data.concept.conceptVersion;
+      const sheet = !p.data.images.concept_sheet && !p.data.pendingImages.concept_sheet ? generate("concept_sheet", v) : Promise.resolve(null);
+      sheet.then(() => router.replace(`/concept?id=${p.id}&revealed=1`));
     });
-  }, [load, confirmVersion, runPackage, generate, router]);
+  }, [load, reveal, generate, router]);
 
   // While another request is generating an image, check back periodically.
   const serverPending = project ? Object.keys(project.data.pendingImages).length : 0;
@@ -144,14 +121,7 @@ export function ConceptView() {
 
       {project && !c && (
         <div className="mx-auto max-w-3xl px-5 py-16">
-          {pkgState.running ? (
-            <Progress steps={[["Writing the final concept package", "running"], ["Drawing the concept sheet", "todo"], ["Rendering the day perspective", "todo"]]} />
-          ) : pkgState.error ? (
-            <>
-              <ErrorNote message={pkgState.error} onRetry={() => runPackage(project, Number(confirmVersion ?? project.data.conceptVersion))} />
-              <ButtonLink href={`/studio?id=${id}`} variant="secondary" className="mt-4">← Return to Studio</ButtonLink>
-            </>
-          ) : (
+          {(
             <div className="text-center">
               <BotMascot className="mx-auto h-24 w-20" />
               <h1 className="display mt-4 text-4xl">No confirmed concept yet</h1>
@@ -160,6 +130,16 @@ export function ConceptView() {
               {project.data.archive.length > 0 && <Archive project={project} />}
             </div>
           )}
+        </div>
+      )}
+
+      {project && c && revealed && (
+        <div className="animate-pop border-b-2 border-ink bg-signal">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-4 px-5 py-4">
+            <BotMascot className="h-14 w-11" />
+            <p className="display text-[clamp(1.6rem,3.5vw,2.6rem)]">Look what we built together.</p>
+            <span className="ml-auto text-sm">Now save it to My Studio — or add day, night and rain views below.</span>
+          </div>
         </div>
       )}
 
@@ -229,6 +209,10 @@ export function ConceptView() {
                 project={project}
                 state={imgs[tab]}
                 onGenerate={() => generate(tab, c.conceptVersion)}
+                onGenerateDay={() => {
+                  setTab("day");
+                  generate("day", c.conceptVersion);
+                }}
               />
               <p className="mt-4 text-xs text-cobalt-100/80">
                 Illustrative concept visualisation. Surroundings are indicative where reference data is incomplete; views may not be exactly consistent; no engineering, regulatory or survey validation is implied.
@@ -237,6 +221,7 @@ export function ConceptView() {
           </section>
 
           {/* Editorial content */}
+          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} /> : (
           <section className="mx-auto grid max-w-[1600px] gap-12 px-5 py-14 lg:grid-cols-[1fr_1fr]">
             <Block n="01" title="Creative development">
               <dl className="space-y-4">
@@ -319,6 +304,8 @@ export function ConceptView() {
             </Block>
           </section>
 
+          )}
+
           <section className="mx-auto max-w-[1600px] px-5 pb-20">
             <details className="border border-ink/10 bg-white p-4">
               <summary className="eyebrow cursor-pointer text-ink-2">Original brief & site reading</summary>
@@ -355,12 +342,16 @@ function ImagePanel({
   project,
   state,
   onGenerate,
+  onGenerateDay,
 }: {
   tab: (typeof TABS)[number];
   project: ClientProject;
   state?: ImgState;
   onGenerate: () => void;
+  onGenerateDay: () => void;
 }) {
+  const live = project.projectMode === "live" || (project.projectMode === "legacy" && project.aiMode === "live");
+  const cost = live ? "1 image · uses API credit" : "pre-made demo view · free";
   const img = project.data.images[tab.kind];
   const serverRunning = !!project.data.pendingImages[tab.kind];
   const running = state?.status === "running" || serverRunning;
@@ -403,11 +394,21 @@ function ImagePanel({
             <p className="display text-3xl">{tab.label}</p>
             <p className="mt-2 text-sm text-cobalt-100">{tab.blurb}</p>
             {needsDay ? (
-              <p className="eyebrow mt-4 text-signal">Generate the Day render first — it is the edit reference.</p>
+              <>
+                <p className="mt-4 text-sm text-signal">
+                  {tab.label} is an edit of the Day perspective, so the building, camera and surroundings stay the same. The Day view is needed first.
+                </p>
+                <Button variant="signal" className="mt-4" onClick={onGenerateDay}>
+                  Generate Day first · {live ? "1 image" : "free"}
+                </Button>
+              </>
             ) : (
-              <Button variant="signal" className="mt-5" onClick={onGenerate}>
-                Generate {tab.label}
-              </Button>
+              <>
+                <Button variant="signal" className="mt-5" onClick={onGenerate}>
+                  Generate {tab.label}
+                </Button>
+                <p className="eyebrow mt-2 text-cobalt-100">{cost}</p>
+              </>
             )}
           </div>
         )}
@@ -435,24 +436,6 @@ function Block({ n, title, children }: { n: string; title: string; children: Rea
       </header>
       {children}
     </article>
-  );
-}
-
-function Progress({ steps }: { steps: [string, "running" | "todo" | "done"][] }) {
-  return (
-    <div role="status" aria-live="polite" className="border-2 border-ink bg-white p-8">
-      <BotMascot className="h-20 w-16" mood="thinking" />
-      <h1 className="display mt-4 text-4xl">Confirmed — producing your package</h1>
-      <ol className="mt-6 space-y-3">
-        {steps.map(([label, s]) => (
-          <li key={label} className="flex items-center gap-3">
-            {s === "running" ? <Spinner className="h-4 w-4 text-cobalt" /> : <span className="h-4 w-4 rounded-full border-2 border-ink/20" />}
-            <span className={s === "running" ? "font-semibold" : "text-ink-3"}>{label}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-6 text-sm text-ink-3">Please keep this tab open.</p>
-    </div>
   );
 }
 
@@ -617,5 +600,156 @@ function Archive({ project }: { project: ClientProject }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+/* ------------------------------ V2 gallery story ------------------------------ */
+
+function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
+  const x = c.v2;
+  const ev = x.evaluation;
+  const groups: { title: string; origin: "human" | "ai" | "joint"; items: { text: string; where: string }[]; note?: string }[] = [
+    { title: "Original human ideas", origin: "human", items: x.contributions.humanIdeas, note: "The architect's own words, recorded verbatim." },
+    { title: "AI suggestions", origin: "ai", items: x.contributions.aiSuggestions },
+    { title: "Developed together", origin: "joint", items: x.contributions.joint },
+    { title: "Human decisions", origin: "human", items: x.contributions.decisions, note: "Selecting BOT's options is a decision, not an original idea." },
+  ];
+  return (
+    <div className="mx-auto max-w-[1600px] space-y-14 px-5 py-14">
+      {/* Proposition + DNA + journey */}
+      <section className="grid gap-8 lg:grid-cols-[1.2fr_1fr]">
+        <div>
+          <span className="eyebrow text-cobalt">Creative proposition</span>
+          <p className="display mt-2 text-[clamp(1.8rem,3.6vw,3rem)] leading-[1.02]">{x.proposition}</p>
+          <div className="mt-6">
+            <span className="eyebrow text-ink-3">Creative journey</span>
+            <ol className="mt-2 flex flex-wrap items-center gap-2">
+              {x.journey.map((step, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className={`border-2 px-2.5 py-1 text-sm ${i === x.journey.length - 1 ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white"}`}>{step}</span>
+                  {i < x.journey.length - 1 && <span className="text-route">→</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+        <div className="border-2 border-ink bg-sheet p-5 shadow-[5px_5px_0_#1c1d24]">
+          <DesignDNA title={c.pkg.conceptName} items={x.dna} />
+        </div>
+      </section>
+
+      {/* Creative development */}
+      <section>
+        <GalleryHeading n="01" title="Creative development" />
+        <ScalePanels scale={x.scale} edited={{}} />
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <div>
+            <div className="eyebrow text-ink-3">Mechanisms actually applied</div>
+            <ul className="mt-2 space-y-2">
+              {x.mechanisms.map((m) => (
+                <li key={m.mechanism} className="border-l-4 border-cobalt bg-white p-3 text-sm">
+                  <strong>{m.mechanism}</strong>
+                  <span className="mt-1 block text-ink-2">{m.how.join(" ")}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <div className="eyebrow text-ink-3">Source concepts & transferable principles</div>
+            <ul className="mt-2 space-y-1.5">
+              {x.ingredients.map((i) => (
+                <li key={i.id} className="flex items-start gap-2 text-sm">
+                  <OriginBadge origin={i.origin} />
+                  <span><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <div className="eyebrow text-ink-3">Transformations & emergent value</div>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <p className="mt-3 border-l-4 border-signal bg-white p-3 text-sm"><strong>Emergent value:</strong> {x.emergentValue}</p>
+          </div>
+        </div>
+        <p className="mt-6 border-l-4 border-route bg-white p-4"><span className="eyebrow block text-route">Unresolved design issue</span>{ev.challenge}</p>
+      </section>
+
+      {/* Who contributed what */}
+      <section>
+        <GalleryHeading n="02" title="Who contributed what" />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {groups.map((g) => (
+            <div key={g.title} className={`border-t-4 bg-white p-4 ${g.origin === "human" ? "border-signal" : g.origin === "ai" ? "border-cobalt" : "border-ink"}`}>
+              <div className="flex items-center gap-2"><OriginBadge origin={g.origin} /><span className="font-display text-lg font-bold uppercase">{g.title}</span></div>
+              {g.note && <p className="mt-1 text-xs text-ink-3">{g.note}</p>}
+              {g.items.length ? (
+                <ul className="mt-3 space-y-2 text-sm">
+                  {g.items.map((it, i) => (
+                    <li key={i}>
+                      <span className={g.title === "Original human ideas" ? "editorial text-base" : ""}>{it.text}</span>
+                      <span className="eyebrow block !text-[0.55rem] text-ink-3">{it.where}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-ink-3">None recorded.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Novelty & fit */}
+      <section className="grid gap-8 lg:grid-cols-[1fr_340px]">
+        <div>
+          <GalleryHeading n="03" title="Novelty & fit" />
+          <div className="flex items-center gap-4">
+            <span className="display text-6xl text-cobalt">{ev.novelty.score}<span className="text-2xl text-ink-3">/5</span></span>
+            <p className="text-sm text-ink-2"><span className="eyebrow block text-ink-3">Indicative novelty</span>{ev.novelty.reasoning}</p>
+          </div>
+          <ul className="mt-4 grid gap-3 md:grid-cols-3">
+            {ev.novelty.precedents.map((p, i) => (
+              <li key={i} className="border border-ink/10 bg-white p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2"><strong>{p.name}</strong>{p.location && <span className="text-ink-3">{p.location}</span>}<Tag tone={p.status === "verified" ? "ok" : p.status === "uncertain" ? "signal" : "line"}>{p.status}</Tag></div>
+                <p className="mt-1 text-ink-2">Resembles: {p.resemblance}</p>
+                <p className="mt-1 text-ink-2">Differs: {p.difference}</p>
+                {p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a> : <p className="mt-1 text-xs text-ink-3">No verified source.</p>}
+              </li>
+            ))}
+          </ul>
+          <details className="mt-4 border border-ink/10 bg-white p-4 text-sm">
+            <summary className="eyebrow cursor-pointer text-ink-2">Fit with practice & technical questions</summary>
+            <p className="mt-2"><strong>{ev.novelty.fit.verdict.replace("_", " ")}:</strong> {ev.novelty.fit.explanation}</p>
+            <p className="mt-1 text-ink-2">Capability gaps: {ev.novelty.fit.capabilityGaps}. Assumptions: {ev.novelty.fit.assumptions}</p>
+            <ul className="mt-2 list-disc pl-5 text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+          </details>
+        </div>
+        <div className="border-2 border-ink bg-white p-5"><Scorecard scores={ev.scores} /></div>
+      </section>
+
+      {/* Development steps */}
+      <section>
+        <GalleryHeading n="04" title="Development steps" />
+        <ol className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {c.pkg.developmentSteps.map((s, i) => (
+            <li key={i} className="relative border-t-4 border-route bg-white p-4">
+              <span className="font-mono text-sm text-route">{String(i + 1).padStart(2, "0")}</span>
+              <div className="font-display text-lg font-bold uppercase leading-tight">{s.title}</div>
+              <p className="mt-1 text-sm text-ink-2">{s.description}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 text-xs text-ink-3">Concept-level only. Indicative AI assessment; no engineering, environmental or regulatory validation is implied.</p>
+      </section>
+    </div>
+  );
+}
+
+function GalleryHeading({ n, title }: { n: string; title: string }) {
+  return (
+    <header className="mb-5 flex items-baseline gap-3 border-b-2 border-ink pb-2">
+      <span className="font-mono text-sm text-cobalt">{n}</span>
+      <h2 className="display text-3xl">{title}</h2>
+    </header>
   );
 }

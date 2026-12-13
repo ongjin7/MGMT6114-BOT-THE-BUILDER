@@ -43,9 +43,10 @@ export function LoginView() {
         <div>
           <h1 className="display text-[clamp(5rem,13vw,10rem)] text-white">BOT</h1>
           <p className="display -mt-2 text-[clamp(2.4rem,6vw,4.6rem)] text-signal">the Builder</p>
-          <p className="editorial mt-6 max-w-md text-2xl text-cobalt-50">
-            Borrow, blend and build — one original concept, shaped by your decisions.
+          <p className="mt-6 font-display text-[clamp(1.6rem,3vw,2.6rem)] font-extrabold uppercase tracking-wide text-white">
+            Borrow. Blend. <span className="text-signal">Build.</span>
           </p>
+          <p className="editorial mt-2 max-w-md text-xl text-cobalt-50">Make creativity feel like play.</p>
         </div>
         <IsoCity className="pointer-events-none mt-8 w-full max-w-2xl opacity-95" />
       </section>

@@ -5,7 +5,7 @@
 // (the official SDK reads OPENAI_BASE_URL). Real model quality is NOT tested.
 //
 // Endpoints: POST /v1/responses, /v1/images/generations, /v1/images/edits
-// Test hooks: GET /__requests (recorded request summaries), GET /__fail?target=responses|images|none
+// Test hooks: GET /__requests (recorded request summaries), GET /__reset, GET /__fail?target=responses|images|none
 import http from "node:http";
 
 const PORT = Number(process.env.FAKE_OPENAI_PORT || 4010);
@@ -24,48 +24,43 @@ const send = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-function textOf(content) {
-  if (typeof content === "string") return content;
-  return (content || []).map((c) => c.text || "").join("\n");
-}
-
-function botReply(stage, lastTurn) {
-  const opts = (n) =>
-    "ABCDE".slice(0, n).split("").map((id) => ({ id, title: `Fake option ${id} (stage ${stage})`, description: `Fake description ${id}.` }));
-  const own = lastTurn?.own_input;
-  return {
-    stage,
-    message: `[FAKE-API] Stage ${stage} reply${own ? ` building on “${own}”` : ""}.`,
-    question: stage === 1 ? "How would you like to start our creative exploration?" : `[FAKE-API] Stage ${stage} question?`,
-    options: stage === 6 ? opts(3) : stage === 1 ? opts(2) : opts(4),
-    selectionMode: "multiple",
-    allowCustomInput: stage !== 6,
-    conceptSummary: { title: stage > 1 ? "Fake Lung Library" : null, summary: `[FAKE-API] concept at stage ${stage}${own ? `; seed: ${own}` : ""}`, keyPoints: own ? [`Your idea: ${own}`] : [] },
-    evaluation:
-      stage === 5
-        ? {
-            originality: "f", interestingness: "f", usefulness: "f", integrativeDepth: "f", preliminaryFeasibility: "f",
-            strongestFeature: "f", unresolvedWeakness: "f", noveltyScore: 4, noveltyReasoning: "f",
-            precedents: [
-              { name: "Retrieved precedent", location: "X", resemblance: "r", difference: "d", sourceUrl: "https://example.org/precedent-a", sourceTitle: "Example A", confidence: "checked" },
-              { name: "Invented-source precedent", location: null, resemblance: "r", difference: "d", sourceUrl: "https://invented.example/not-retrieved", sourceTitle: "Invented", confidence: "checked" },
-              { name: "Unsourced precedent", location: null, resemblance: "r", difference: "d", sourceUrl: null, sourceTitle: null, confidence: "uncertain" },
-            ],
-            fitWithPractice: { verdict: "partnership", explanation: "f", assumptions: "f" },
-          }
-        : null,
-    confirmationReady: stage === 6,
-  };
-}
-
-const PACKAGE = {
-  conceptName: "Fake Lung Library",
+const ING = (n) => ({ name: `Fake Source ${n}`, principle: `Fake transferable principle number ${n}`, icon: "spark", distance: n % 3 === 0 ? "far" : n % 2 ? "near" : "middle" });
+const DEV = (extra = "") => ({
+  botLine: "[FAKE-API] developed",
+  name: `Fake Living Opera${extra}`,
+  proposition: "[FAKE-API] proposition",
+  dna: ["Fake trait A", "Fake trait B", "Fake trait C"],
+  micro: "[FAKE-API] micro",
+  meso: "[FAKE-API] meso",
+  macro: "[FAKE-API] macro",
+  mechanismsApplied: [{ mechanism: "Creative Blending", how: "[FAKE-API] fused" }],
+  transformations: ["[FAKE-API] transformation"],
+  emergentValue: "[FAKE-API] emergent",
+});
+const SCORES = { originality: { score: 4, note: "f" }, interestingness: { score: 4, note: "f" }, usefulness: { score: 4, note: "f" }, integrativeDepth: { score: 4, note: "f" }, feasibility: { score: 3, note: "f" } };
+const PKG = {
   designRationale: "[FAKE-API] rationale",
-  creativeDevelopment: { mechanisms: "f", sourcePrinciples: "f", transformation: "f", architectSelections: "f", architectContributions: "f", botContributions: "f", wholeBuilding: "f", unresolvedIssue: "f" },
-  noveltyAndFit: { noveltyScore: 4, noveltyReasoning: "f", fitWithPracticeRoute: "f" },
-  developmentSteps: [{ title: "A", description: "a" }, { title: "B", description: "b" }, { title: "C", description: "c" }],
+  developmentSteps: [1, 2, 3, 4].map((i) => ({ title: `Step ${i}`, description: "f" })),
   designSpecification: "FAKE-SPEC",
   imagePrompts: { conceptSheet: "FAKE sheet", day: "FAKE day", night: "FAKE night", rain: "FAKE rain" },
+};
+const EVAL = {
+  botLine: "[FAKE-API] evaluated",
+  scores: SCORES,
+  strongestFeature: "f",
+  challenge: "[FAKE-API] challenge?",
+  refinements: [1, 2, 3].map((i) => ({ title: `Fake refinement ${i}`, description: "f" })),
+  novelty: {
+    score: 4,
+    reasoning: "f",
+    precedents: [
+      { name: "Retrieved precedent", location: "X", resemblance: "r", difference: "d", sourceUrl: "https://example.org/precedent-a", sourceTitle: "Example A", confidence: "checked" },
+      { name: "Invented-source precedent", location: null, resemblance: "r", difference: "d", sourceUrl: "https://invented.example/not-retrieved", sourceTitle: "Invented", confidence: "checked" },
+    ],
+    fit: { verdict: "partnership", explanation: "f", capabilityGaps: "f", assumptions: "f" },
+    technicalQuestions: ["f"],
+  },
+  package: PKG,
 };
 const SITE = {
   observed: ["[FAKE-API] road along south edge"], inferred: ["f"], unknown: ["heights"], orientation: "north up",
@@ -76,18 +71,19 @@ async function responses(req, res, raw) {
   const body = JSON.parse(raw.toString());
   const format = body.text?.format?.name;
   const input = body.input || [];
-  const hasImage = input.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "input_image" && String(c.image_url).startsWith("data:image/")));
-  const dev = [...input].reverse().find((m) => m.role === "developer");
-  const allowed = dev ? [...textOf(dev.content).matchAll(/Stage (\d)/g)].map((m) => Number(m[1])) : [];
-  const turns = input.filter((m) => m.role === "user" && textOf(m.content).startsWith("<architect_turn>"));
-  const lastTurn = turns.length ? JSON.parse(textOf(turns.at(-1).content).replace(/<\/?architect_turn>/g, "")) : null;
+  const user = input.find((m) => m.role === "user");
+  const hasImage = Array.isArray(user?.content) && user.content.some((c) => c.type === "input_image" && String(c.image_url).startsWith("data:image/"));
+  const stateText = Array.isArray(user?.content) ? user.content.map((c) => c.text || "").join("") : String(user?.content || "");
   log.push({
     path: "/v1/responses",
     model: body.model,
+    reasoning: body.reasoning?.effort ?? null,
     schema: format,
     strict: body.text?.format?.strict === true,
     architectInstructions: typeof body.instructions === "string" && body.instructions.startsWith("# BOT the Builder — ARCHITECT Master Prompt"),
-    briefInUserData: textOf(input[0]?.content).includes("<project_brief>") || hasImage,
+    v2Contract: typeof body.instructions === "string" && body.instructions.includes("BORROW. BLEND. BUILD."),
+    structuredState: stateText.startsWith("<studio_state>"),
+    stateChars: stateText.length,
     tools: (body.tools || []).map((t) => t.type),
     hasInputImage: hasImage,
     messages: input.length,
@@ -95,17 +91,25 @@ async function responses(req, res, raw) {
   });
   if (fail === "responses") return send(res, 500, { error: { message: "fake upstream failure", type: "server_error" } });
 
-  let obj;
   const output = [];
-  if (format === "site_analysis") obj = SITE;
-  else if (format === "concept_package") obj = PACKAGE;
-  else {
-    const stage = allowed.length ? Math.max(...allowed) : 1;
-    obj = botReply(stage, lastTurn);
-    if ((body.tools || []).some((t) => t.type === "web_search") && stage === 5) {
+  let obj;
+  if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12].map(ING), siteReading: hasImage ? SITE : null };
+  else if (format === "concepts")
+    obj = {
+      botLine: "[FAKE-API] concepts",
+      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy" })),
+    };
+  else if (format === "develop") obj = DEV();
+  else if (format === "evaluate") {
+    obj = EVAL;
+    if ((body.tools || []).some((t) => t.type === "web_search")) {
       output.push({ type: "web_search_call", id: "ws_1", status: "completed", action: { type: "search", query: "precedents", sources: [{ type: "url", url: "https://example.org/precedent-a" }] } });
     }
-  }
+  } else if (format === "refine") {
+    const rest = { ...EVAL };
+    delete rest.novelty;
+    obj = { development: DEV(" (refined)"), evaluation: rest };
+  } else obj = {};
   output.push({ type: "message", id: "msg_1", status: "completed", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(obj), annotations: [] }] });
   send(res, 200, { id: "resp_fake", object: "response", created_at: Math.floor(Date.now() / 1000), status: "completed", model: body.model, output, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
 }
@@ -133,6 +137,10 @@ http
   .createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     if (req.method === "GET" && url.pathname === "/__requests") return send(res, 200, log);
+    if (req.method === "GET" && url.pathname === "/__reset") {
+      log.length = 0;
+      return send(res, 200, { ok: true });
+    }
     if (req.method === "GET" && url.pathname === "/__fail") {
       fail = url.searchParams.get("target") || "none";
       return send(res, 200, { fail });

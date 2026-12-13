@@ -18,5 +18,5 @@ export const POST = handle(async (req: Request) => {
   const body = (await readJson(req, 32_000)) as { brief?: unknown };
   const brief = briefSchema.parse(body.brief);
   const rec = await createProject(session, brief);
-  return NextResponse.json({ project: toClient(rec) }, { status: 201 });
+  return NextResponse.json({ project: toClient(rec, session) }, { status: 201 });
 });

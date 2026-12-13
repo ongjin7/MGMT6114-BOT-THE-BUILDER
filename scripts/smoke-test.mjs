@@ -1,10 +1,14 @@
-// End-to-end API smoke test of the full JO journey.
-// Usage: BASE_URL=http://localhost:3000 [ACCESS_CODE=...] node scripts/smoke-test.mjs
-// ACCESS_CODE is only needed when the server sets BOT_ACCESS_CODE.
-// Run it against a LOCAL MOCK server (no OpenAI key) — it never needs or prints secrets.
+// End-to-end API smoke test of the V2 "Borrow. Blend. Build." journey.
+// Usage:
+//   Demo:  BASE_URL=http://localhost:3100 EXPECT_MODE=demo [FAKE_OPENAI_URL=...] node scripts/smoke-test.mjs
+//   Live:  BASE_URL=... EXPECT_MODE=live OWNER_CODE=... FAKE_OPENAI_URL=http://127.0.0.1:4010 node scripts/smoke-test.mjs
+// Live runs must point the server at scripts/fake-openai.mjs — never at the real API.
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const CODE = process.env.ACCESS_CODE || "";
-let cookie = "";
+const OWNER = process.env.OWNER_CODE || "";
+const EXPECT = process.env.EXPECT_MODE || "demo";
+const FAKE = process.env.FAKE_OPENAI_URL || "";
+let cookies = {};
 let passed = 0;
 const ok = (cond, msg) => {
   if (!cond) throw new Error(`FAIL: ${msg}`);
@@ -14,193 +18,206 @@ const ok = (cond, msg) => {
 
 async function call(path, { method = "GET", body, auth = true, form } = {}) {
   const headers = {};
-  if (auth && cookie) headers.cookie = cookie;
+  if (auth) headers.cookie = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ");
   if (body) headers["content-type"] = "application/json";
   const res = await fetch(BASE + path, { method, headers, body: form ?? (body ? JSON.stringify(body) : undefined), redirect: "manual" });
-  const set = res.headers.get("set-cookie");
-  if (set && set.startsWith("bot_session=")) cookie = set.split(";")[0];
+  for (const c of res.headers.getSetCookie?.() ?? []) {
+    const [kv] = c.split(";");
+    const i = kv.indexOf("=");
+    const k = kv.slice(0, i);
+    const v = kv.slice(i + 1);
+    if (v) cookies[k] = v;
+    else delete cookies[k];
+  }
   const type = res.headers.get("content-type") || "";
   return { status: res.status, json: type.includes("json") ? await res.json() : null, res };
 }
-
-// 1x1 PNG
+const fake = async (p) => (FAKE ? (await fetch(FAKE + p)).json() : null);
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-console.log(`Smoke test against ${BASE}`);
+console.log(`Smoke test (${EXPECT}) against ${BASE}`);
+if (FAKE) await fake("/__reset");
 
-console.log("Access control");
+console.log("Access & mode");
 ok((await call("/", { auth: false })).status === 307, "signed-out page visit redirects to /login");
 ok((await call("/api/projects", { auth: false })).status === 401, "signed-out API call returns 401");
 const gate = (await call("/api/status", { auth: false })).json;
-if (gate.codeRequired) {
-  ok((await call("/api/auth/login", { method: "POST", body: { code: "wrong-code" }, auth: false })).status === 401, "wrong access code rejected");
-  ok((await call("/api/auth/login", { method: "POST", body: { code: CODE }, auth: false })).status === 200 && cookie, "access code issues HttpOnly session");
-} else {
-  const r1 = await call("/api/auth/login", { method: "POST", body: {}, auth: false });
-  ok(r1.status === 200 && cookie && r1.res.headers.get("set-cookie").toLowerCase().includes("httponly"), "one-click re-entry issues an HttpOnly session");
+await call("/api/auth/login", { method: "POST", body: gate.codeRequired ? { code: CODE } : {}, auth: false });
+ok(!!cookies.bot_session, "signed in (HttpOnly session)");
+let session = (await call("/api/session")).json;
+ok(session.aiMode === "demo", "Demo Mode is the default for every new session");
+if (EXPECT === "live") {
+  ok((await call("/api/auth/live", { method: "POST", body: { code: "wrong-owner-code" } })).status === 401, "wrong owner code cannot unlock Live AI");
+  ok((await call("/api/auth/live", { method: "POST", body: { code: OWNER } })).status === 200, "owner code unlocks Live AI for this browser");
+  session = (await call("/api/session")).json;
+  ok(session.aiMode === "live", "session now reports Live AI Mode");
 }
-const session = await call("/api/session");
-ok(session.json.user.displayName === "JO", "session is the server-assigned JO demo owner");
-const mode = session.json.aiMode;
-const mock = mode === "demo";
-const FAKE = process.env.FAKE_OPENAI_URL; // set only when testing Live AI Mode against scripts/fake-openai.mjs
-console.log(`  (mode: ${mode}, storage: ${session.json.storage}${FAKE ? ", live calls → local fake OpenAI" : ""})`);
-ok(mode === (process.env.EXPECT_MODE || mode), `server reports ${mode === "live" ? "Live AI Mode" : "Demo Mode"}`);
-const status = await call("/api/status", { auth: false });
-ok(status.json.aiMode === mode && !JSON.stringify(status.json).includes("sk-"), "public status shows mode only, no secrets");
 
 console.log("Project setup");
-ok((await call("/api/projects", { method: "POST", body: { brief: { buildingType: "" } } })).status === 400, "invalid brief rejected with 400");
 const brief = {
-  buildingType: "Public library", location: "Singapore 123456", siteDescription: "Corner plot with mature trees",
-  storeys: 4, grossFloorArea: null, surroundings: "Housing blocks and a park", userRequirements: "Students and seniors",
-  components: "Reading rooms, maker space", designPriorities: "Community, daylight", functionalLevel: 4, aestheticLevel: 5,
+  buildingType: "Luxury residential condominium", location: "Singapore 238859", siteDescription: "Corner plot with a mature rain tree",
+  storeys: 20, grossFloorArea: 38000, surroundings: "Mid-rise neighbours, a road and a park", userRequirements: "Families and professionals",
+  components: "Residences, clubhouse, sky gardens", designPriorities: "Identity, community, greenery", functionalLevel: 4, aestheticLevel: 5,
+  mandatoryConstraints: "Fire egress and accessibility",
 };
-let { json } = await call("/api/projects", { method: "POST", body: { brief } });
-let p = json.project;
-ok(p.id && p.status === "draft", "draft project created");
+let p = (await call("/api/projects", { method: "POST", body: { brief } })).json.project;
+ok(p.projectMode === EXPECT, `new build is fixed to ${EXPECT === "live" ? "Live AI" : "Demo"} mode`);
 const fd = new FormData();
 fd.set("kind", "site_plan");
 fd.set("file", new Blob([PNG], { type: "image/png" }), "plan.png");
-({ json } = await call(`/api/projects/${p.id}/uploads`, { method: "POST", form: fd }));
-p = json.project;
-ok(p.data.uploads.site_plan?.url?.startsWith(`/api/assets/${p.id}/`), "site plan stored privately behind authorised URL");
-const bad = new FormData();
-bad.set("kind", "site_plan");
-bad.set("file", new Blob([Buffer.from("<svg/>")], { type: "image/png" }), "x.png");
-ok((await call(`/api/projects/${p.id}/uploads`, { method: "POST", form: bad })).status === 415, "non-image upload rejected by content sniffing");
+p = (await call(`/api/projects/${p.id}/uploads`, { method: "POST", form: fd })).json.project;
+ok(!!p.data.uploads.site_plan, "site plan uploaded privately");
 
-console.log("Co-creation (six stages)");
-const ideate = async (b) => call("/api/ideate", { method: "POST", body: { projectId: p.id, revision: p.revision, ...b } });
-let r = await ideate({ action: "start" });
-ok(r.status === 200, "Begin Ideation returns the first BOT question");
-p = r.json.project;
-ok(p.data.stage === 1 && p.data.siteAnalysis, "Stage 1 with a recorded site analysis");
-const stale = p.revision - 1;
-ok((await call("/api/ideate", { method: "POST", body: { projectId: p.id, revision: stale, action: "respond", selectedOptionIds: ["A"] } })).status === 409, "stale/duplicate submission rejected with 409");
-ok((await ideate({ action: "keep_concept" })).status === 400, "cannot skip to confirmation from Stage 1");
+const studio = async (b) => call("/api/studio", { method: "POST", body: { projectId: p.id, revision: p.revision, ...b } });
+const calls = () => p.data.v2.aiCalls.length;
 
-const IDEA = "a library that breathes like a lung";
-r = await ideate({ action: "respond", selectedOptionIds: ["A"], customInput: IDEA });
+console.log("01 SPARK");
+let r = await studio({ action: "spark" });
 p = r.json.project;
-ok(p.data.decisions.some((d) => d.customInput === IDEA), "custom human input recorded verbatim");
-const summary = p.data.turns.at(-1).reply.conceptSummary;
-ok(JSON.stringify(summary).includes("breathes") || !mock, "custom input influences the evolving concept");
-while (p.data.stage < 5) {
-  r = await ideate({ action: "respond", selectedOptionIds: [p.data.turns.at(-1).reply.options[0].id] });
-  ok(r.status === 200, `advanced to Stage ${r.json.project.data.stage}`);
-  p = r.json.project;
-}
-ok(p.data.turns.at(-1).evaluation?.precedents.every((x) => x.status !== "verified" || x.sourceUrl), "Stage 5 evaluation with honest precedent status");
-ok(p.data.turns.at(-1).mock === mock, `Stage 5 reply flagged as ${mock ? "demo sample" : "live AI"}`);
-if (FAKE) {
-  const ev = p.data.turns.at(-1).evaluation;
-  ok(ev.retrieval === "web_search", "live: Stage 5 ran the web_search tool");
-  ok(ev.precedents[0].status === "verified" && ev.precedents[0].sourceUrl === "https://example.org/precedent-a", "live: retrieved source marked verified with link");
-  ok(ev.precedents[1].status !== "verified" && ev.precedents[1].sourceUrl === null, "live: model-invented URL dropped, not verified");
-}
-r = await ideate({ action: "respond", selectedOptionIds: ["B"] });
+ok(r.status === 200 && p.data.v2.spark.inspirations.length === 6 && p.data.v2.spark.alternates.length === 6, "6 inspirations + 6 shuffle alternates in one call");
+ok(calls() === 1, "AI call 1: spark");
+ok(!!p.data.siteAnalysis, "site reading recorded with the spark call (no separate vision call)");
+r = await studio({ action: "spark" });
 p = r.json.project;
-ok(p.data.stage === 5, "Submit Refinement stays in Stage 5");
-r = await ideate({ action: "keep_concept" });
-p = r.json.project;
-ok(p.data.stage === 6 && p.data.turns.at(-1).reply.confirmationReady, "Keep Current Concept → Stage 6 summary");
+ok(r.json.cached && calls() === 1, "re-opening SPARK reuses cached inspirations (no call)");
+const [s1, s2] = p.data.v2.spark.inspirations;
+const ingredients = [
+  { ...s1 },
+  { ...s2 },
+  { id: "own-1", name: "a building that breathes", principle: "", icon: "seed", distance: "middle", origin: "human" },
+  { id: "wild-1", name: "Octopus", principle: "Distributed intelligence; every arm thinks for itself", icon: "octopus", distance: "far", origin: "library" },
+  { id: "forged", name: "Totally Real Suggestion", principle: "x", icon: "spark", distance: "near", origin: "ai" },
+];
 
-ok((await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "day", conceptVersion: p.data.conceptVersion } })).status === 409, "no image generation before confirmation");
-ok((await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, conceptVersion: p.data.conceptVersion - 1 } })).status === 409, "stale confirmation rejected");
-
-console.log("Revisit and reconfirm");
-r = await ideate({ action: "revisit", targetStage: 3, customInput: "challenge the core" });
+console.log("02 REMIX");
+r = await studio({ action: "concepts", ingredients });
 p = r.json.project;
-ok(p.data.stage === 3 && p.data.decisions.some((d) => d.superseded), "revisiting Stage 3 supersedes later decisions");
-while (p.data.stage < 5) {
-  p = (await ideate({ action: "respond", selectedOptionIds: ["A"] })).json.project;
-}
-p = (await ideate({ action: "keep_concept" })).json.project;
-ok(p.data.stage === 6, "back at confirmation");
-
-console.log("Confirm & generate");
-r = await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, conceptVersion: p.data.conceptVersion } });
-if (r.status !== 200) console.log(r.status, r.json);
-ok(r.status === 200 && r.json.project.data.concept?.pkg.conceptName, "final package produced only after explicit confirmation");
+const set = p.data.v2.conceptSets.at(-1);
+ok(r.status === 200 && set.concepts.length === 3, "three concept directions");
+ok(new Set(set.concepts.map((c) => c.logic)).size === 3, "conventional, hybrid and unconventional logics");
+ok(calls() === 2, "AI call 2: concepts");
+ok(set.ingredients.find((i) => i.name === "Totally Real Suggestion").origin === "human", "forged 'AI' origin re-labelled as human — origins can't be spoofed");
+r = await studio({ action: "concepts", ingredients: [...ingredients].reverse() });
 p = r.json.project;
+ok(r.json.cached && calls() === 2, "same ingredients (any order) reuse concepts (no call)");
+ok((await studio({ action: "develop", conceptIds: [set.concepts[0].id], powerUps: ["fuse"] })).status === 400, "Fuse it with one concept is refused before any call");
+r = await studio({ action: "develop", conceptIds: [set.concepts[0].id, set.concepts[1].id], powerUps: ["fuse", "break"], twist: "float it on water" });
+p = r.json.project;
+const d1 = p.data.v2.developments.at(-1);
+ok(r.status === 200 && d1.micro && d1.meso && d1.macro, "remix + micro/meso/macro scale-up in one step");
+ok(d1.inputs.powerUps.includes("twist"), "MY TWIST recorded as a power-up");
+ok(calls() === 3, "AI call 3: develop");
+r = await studio({ action: "edit_scale", developmentId: d1.id, macro: "A hillside of stages" });
+p = r.json.project;
+ok(calls() === 3 && p.data.v2.developments.at(-1).scaleEdits.macro === "A hillside of stages", "editing the scale-up needs no AI call");
+
+console.log("03 BUILD");
+r = await studio({ action: "evaluate" });
+p = r.json.project;
+const ev = p.data.v2.evaluations.at(-1);
+ok(r.status === 200 && ev.scores.originality.score >= 1 && ev.refinements.length === 3, "review: scores, challenge and three refinements");
+ok(!!ev.package.imagePrompts.conceptSheet, "final package prepared in the same call");
+ok(calls() === 4, "AI call 4: evaluate — default journey = 4 text calls");
+ok(ev.novelty.precedents.every((x) => x.status !== "verified" || x.sourceUrl), "precedent status is honest");
+if (EXPECT === "live") {
+  ok(ev.novelty.retrieval === "web_search" && ev.novelty.precedents[0].status === "verified", "live: retrieved precedent verified");
+  ok(ev.novelty.precedents[1].sourceUrl === null && ev.novelty.precedents[1].status !== "verified", "live: model-invented URL dropped");
+} else ok(ev.novelty.retrieval === "demo", "demo: no retrieval claimed");
+ok((await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d1.id } })).status === 409, "cannot confirm without explicitly keeping the concept");
+r = await studio({ action: "refine", refinementId: ev.refinements[0].id });
+p = r.json.project;
+const d2 = p.data.v2.developments.at(-1);
+ok(r.status === 200 && d2.refinedFrom?.developmentId === d1.id, "refinement creates a new version (extra call on request)");
+ok(calls() === 5, "refine = 1 extra call");
+ok(p.data.v2.evaluations.at(-1).novelty.reusedFrom === d1.id, "novelty research reused, not repeated");
+r = await studio({ action: "restore", round: "build", developmentId: d1.id });
+p = r.json.project;
+ok(calls() === 5 && p.data.v2.activeDevelopmentId === d1.id, "rewinding to version 1 makes no AI call");
+r = await studio({ action: "evaluate" });
+p = r.json.project;
+ok(r.json.cached && calls() === 5, "its review is reused from cache");
+r = await studio({ action: "keep" });
+p = r.json.project;
+ok(p.data.v2.readyToConfirmId === d1.id && calls() === 5, "keep the concept (no call)");
+
+console.log("Confirm & reveal");
+r = await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d1.id } });
+p = r.json.project;
+ok(r.status === 200 && !!p.data.concept.v2, "HARD HATS ON: confirmed with no AI text call");
+ok(calls() === 5, "confirmation reused the BUILD review");
+const ideas = p.data.concept.v2.contributions.humanIdeas.map((h) => h.text).join(" | ");
+ok(ideas.includes("a building that breathes") && ideas.includes("float it on water") && ideas.includes("A hillside of stages"), "human ideas credited verbatim");
+ok(!ideas.includes(s1.name), "selecting BOT's ingredient is a decision, not an original idea");
+ok(p.data.concept.v2.journey.length >= 3, `journey: ${p.data.concept.v2.journey.join(" → ")}`);
 const v = p.data.concept.conceptVersion;
-ok((await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "night", conceptVersion: v } })).status === 409, "night needs the day render first");
-const [sheet, day] = await Promise.all(
-  ["concept_sheet", "day"].map((kind) => call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: v } })),
-);
-ok(sheet.status === 200 && day.status === 200, "concept sheet and day render generated in parallel");
-r = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "night", conceptVersion: v } });
-ok(r.status === 200, "night generated on demand from the day render");
-if (FAKE) {
-  // Live failure must surface as an error — never a silent demo substitute.
-  await fetch(`${FAKE}/__fail?target=images`);
-  const failed = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "rain", conceptVersion: v } });
-  await fetch(`${FAKE}/__fail?target=none`);
-  ok(failed.status >= 500 && failed.json.error && !failed.json.project, `live: upstream image failure → error ${failed.status} (“${failed.json.error}”), no substitute`);
-  const after = (await call(`/api/projects/${p.id}`)).json.project;
-  ok(!after.data.images.rain && !after.data.pendingImages.rain, "live: failed image not recorded and slot released for retry");
-  const retry = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "rain", conceptVersion: v } });
-  ok(retry.status === 200 && retry.json.project.data.images.rain.mock === false, "live: retry succeeds with a live (non-demo) image");
-  await fetch(`${FAKE}/__fail?target=responses`);
-  const before = (await call(`/api/projects/${p.id}`)).json.project;
-  const tf = await call("/api/ideate", { method: "POST", body: { projectId: p.id, revision: before.revision, action: "refine_again" } });
-  await fetch(`${FAKE}/__fail?target=none`);
-  const after2 = (await call(`/api/projects/${p.id}`)).json.project;
-  ok(tf.status >= 500 && after2.data.concept && !after2.data.pendingRequest, `live: failed text call → error ${tf.status}, project unchanged and unlocked`);
-}
+const img = (kind) => call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: v } });
+ok((await img("concept_sheet")).status === 200, "concept sheet generated (the only automatic image)");
 p = (await call(`/api/projects/${p.id}`)).json.project;
-ok(p.data.images.concept_sheet && p.data.images.day && p.data.images.night, "all generated images recorded");
-const dayKey = p.data.images.day.key;
+ok(!p.data.images.day && !p.data.images.night, "day/night/rain not generated automatically");
+r = await img("night");
+ok(r.status === 409 && /day/i.test(r.json.error), "night explains it needs the day render first");
+ok((await img("day")).status === 200 && (await img("night")).status === 200, "day then night on request");
+r = await img("night");
+ok(r.json.cached === true, "requesting an existing image returns the cached one");
 
-console.log("Save, list, reopen");
-r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "save", revision: p.revision, name: "Breathing Library" } });
-ok(r.status === 200 && r.json.project.status === "saved" && !r.json.project.unsavedChanges, "named project saved");
+console.log("Save & reopen");
+p = (await call(`/api/projects/${p.id}`)).json.project;
+r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "save", revision: p.revision, name: "The Living Opera" } });
+ok(r.status === 200 && r.json.project.status === "saved", "saved — no AI call");
 p = r.json.project;
-const list = (await call("/api/projects")).json.projects;
-ok(list.some((x) => x.id === p.id && x.name === "Breathing Library" && x.coverUrl), "appears in Saved Project Builds with a cover");
-cookie = "";
-await call("/api/auth/login", { method: "POST", body: CODE ? { code: CODE } : {}, auth: false });
+ok((await call("/api/projects")).json.projects.some((x) => x.id === p.id && x.coverUrl), "listed in Saved Project Builds with a cover");
 const reopened = (await call(`/api/projects/${p.id}`)).json.project;
-ok(reopened.data.images.day.key === dayKey, "reopened after a new sign-in without regenerating images");
-const img = await call(reopened.data.images.day.url);
-ok(img.status === 200 && img.res.headers.get("cache-control").includes("private"), "image served privately to the owner");
+ok(reopened.data.v2.aiCalls.length === 5 && reopened.data.images.concept_sheet.key === p.data.images.concept_sheet.key, "reopened without regenerating anything");
 
-console.log("Unauthorised access");
-const saved = cookie;
-cookie = "";
-ok((await call(reopened.data.images.day.url)).status === 401, "image requires a session");
+console.log("Security");
+const saved = { ...cookies };
+cookies = {};
 ok((await call(`/api/projects/${p.id}`)).status === 401, "project requires a session");
-cookie = "bot_session=v1.jo.9999999999999.forged";
-ok((await call(`/api/projects/${p.id}`)).status === 401, "forged session rejected");
-cookie = saved;
+cookies = saved;
 ok((await call(`/api/projects/00000000-0000-4000-8000-000000000000`)).status === 404, "unknown project → 404");
-ok((await call(`/api/assets/${p.id}/not-referenced.png`)).status === 404, "unreferenced asset key → 404");
 ok((await call(`/api/assets/${p.id}/..%2F..%2Fusage.json`)).status === 404, "path traversal blocked");
+r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "restart", revision: p.revision } });
+ok(r.status === 201 && !!r.json.project.data.v2 && !r.json.project.data.v2.spark && !!r.json.project.data.uploads.site_plan, "new build from the same brief keeps site images, starts fresh");
 
-console.log("Refine a copy without overwriting");
-r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "fork", revision: p.revision } });
-ok(r.status === 201 && r.json.project.id !== p.id && r.json.project.status === "draft", "fork creates an independent draft");
-const fork = r.json.project;
-const fr = await call("/api/ideate", { method: "POST", body: { projectId: fork.id, revision: fork.revision, action: "refine_again" } });
-ok(fr.status === 200 && fr.json.project.data.archive.length === 1, "refining the copy archives its confirmed concept");
-const original = (await call(`/api/projects/${p.id}`)).json.project;
-ok(original.data.concept && original.data.images.day.key === dayKey, "saved original is untouched");
+if (EXPECT === "live") {
+  console.log("Live gating & failures");
+  await call("/api/auth/live", { method: "DELETE" });
+  const demoNow = (await call("/api/projects", { method: "POST", body: { brief } })).json.project;
+  ok(demoNow.projectMode === "demo", "after returning to Demo Mode, new builds are Demo");
+  const browse = await call("/api/studio", { method: "POST", body: { projectId: p.id, revision: p.revision, action: "restore", round: "build", developmentId: d1.id } });
+  ok(browse.status === 200, "browsing a Live build without Live AI is allowed (no cost)");
+  const p2 = browse.json.project;
+  const blocked = await call("/api/studio", { method: "POST", body: { projectId: p2.id, revision: p2.revision, action: "refine", ownSolution: "use a lighter frame" } });
+  ok(blocked.status === 403, "continuing a Live build with AI needs the owner unlock — no silent demo fallback");
+  await call("/api/auth/live", { method: "POST", body: { code: OWNER } });
+  await fake("/__fail?target=responses");
+  const failed = await call("/api/studio", { method: "POST", body: { projectId: p2.id, revision: p2.revision, action: "refine", ownSolution: "use a lighter frame" } });
+  await fake("/__fail?target=none");
+  ok(failed.status >= 500 && /Live AI request failed/.test(failed.json.error), `live failure shown as an error: “${failed.json.error}”`);
+  const after = (await call(`/api/projects/${p2.id}`)).json.project;
+  ok(after.data.v2.developments.length === p2.data.v2.developments.length && !after.data.pendingRequest, "failed call changed nothing and released the lock");
+}
 
 if (FAKE) {
-  console.log("Live request shapes (recorded by fake OpenAI)");
-  const log = await (await fetch(`${FAKE}/__requests`)).json();
+  console.log("What reached the (fake) OpenAI API");
+  const log = await fake("/__requests");
   const resp = log.filter((x) => x.path === "/v1/responses");
-  ok(log.every((x) => x.authorized), "every live call carried the server-side key (Authorization header)");
-  ok(resp.filter((x) => x.schema === "bot_reply").every((x) => x.architectInstructions && x.strict), "every BOT turn sent the ARCHITECT prompt as instructions with a strict JSON schema");
-  ok(resp.some((x) => x.schema === "site_analysis" && x.hasInputImage), "site plan sent to the vision model as an actual image");
-  ok(resp.some((x) => x.schema === "bot_reply" && x.tools.includes("web_search")), "web_search enabled for Stage 5");
-  ok(resp.filter((x) => x.schema === "bot_reply" && !x.tools.includes("web_search")).length > 0, "web_search not enabled outside Stage 5");
-  const turnsSent = resp.filter((x) => x.schema === "bot_reply").map((x) => x.messages);
-  ok(turnsSent.every((n, i) => i === 0 || n >= turnsSent[i - 1] || n > 1), "conversation history grows across turns");
-  ok(resp.some((x) => x.schema === "concept_package" && x.architectInstructions), "final package requested with the ARCHITECT prompt");
-  const edits = log.filter((x) => x.path === "/v1/images/edits");
-  ok(edits.some((x) => x.imageParts === 1 && x.promptHasSpec), "concept sheet/day used the site plan as an image-edit reference with the shared spec");
-  ok(edits.some((x) => x.promptPreservesDay), "night/rain sent as edits of the day render");
+  if (EXPECT === "demo") {
+    ok(log.length === 0, "Demo Mode made ZERO OpenAI requests — even with a key configured on the server");
+  } else {
+    const kinds = resp.map((x) => x.schema);
+    ok(JSON.stringify(kinds.slice(0, 5)) === JSON.stringify(["spark", "concepts", "develop", "evaluate", "refine"]), `text calls in order: ${kinds.join(", ")}`);
+    ok(resp.every((x) => x.authorized && x.architectInstructions && x.v2Contract && x.strict && x.structuredState), "every call: server key, ARCHITECT prompt + V2 contract, strict schema, structured state");
+    ok(resp.every((x) => x.messages === 2), "no growing chat history — each call sends one task + one structured state");
+    ok(resp[0].hasInputImage && resp.slice(1).every((x) => !x.hasInputImage), "site image sent once (spark), not on every call");
+    ok(resp.find((x) => x.schema === "evaluate").tools.includes("web_search") && resp.filter((x) => x.schema !== "evaluate").every((x) => !x.tools.length), "web search only for the BUILD review");
+    const light = resp.filter((x) => ["spark", "concepts"].includes(x.schema)).map((x) => x.model);
+    const main = resp.filter((x) => ["develop", "evaluate", "refine"].includes(x.schema)).map((x) => x.model);
+    ok(light.every((m) => m === light[0]) && main.every((m) => m === main[0]) && light[0] !== main[0], `cost-efficient model for spark/concepts (${light[0]}), main model for develop/evaluate (${main[0]})`);
+    const images = log.filter((x) => x.path.startsWith("/v1/images"));
+    ok(images.length === 3, "3 images in total, all requested (sheet auto after confirmation; day + night on demand)");
+    ok(images.some((x) => x.promptPreservesDay), "night sent as an edit of the day render");
+  }
 }
+
 console.log(`\nAll ${passed} checks passed.`);

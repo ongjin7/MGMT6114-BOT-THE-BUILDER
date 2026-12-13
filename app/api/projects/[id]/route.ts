@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { assertRevision, commit, duplicateProject, loadOwned, toClient } from "@/lib/server/projects/service";
+import { assertRevision, commit, duplicateProject, emptyData, loadOwned, toClient } from "@/lib/server/projects/service";
+import { aiModeFor } from "@/lib/server/env";
+import { emptyV2 } from "@/lib/v2/logic";
 
 export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
   const session = await requireSession();
   const rec = await loadOwned(session, (await ctx.params).id);
-  return NextResponse.json({ project: toClient(rec) });
+  return NextResponse.json({ project: toClient(rec, session) });
 });
 
 const name = z.string().trim().min(1, "Give the project a name").max(80);
@@ -15,6 +17,7 @@ const patchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save"), revision: z.number().int(), name }),
   z.object({ action: z.literal("rename"), revision: z.number().int(), name }),
   z.object({ action: z.literal("fork"), revision: z.number().int() }),
+  z.object({ action: z.literal("restart"), revision: z.number().int() }),
 ]);
 
 export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
@@ -30,7 +33,7 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
       status: "saved",
       data: { ...rec.data, savedRevision: body.revision + 1 },
     });
-    return NextResponse.json({ project: toClient(next) });
+    return NextResponse.json({ project: toClient(next, session) });
   }
   if (body.action === "rename") {
     const wasClean = rec.data.savedRevision === rec.revision;
@@ -38,7 +41,14 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
       name: body.name,
       data: { ...rec.data, savedRevision: wasClean ? body.revision + 1 : rec.data.savedRevision },
     });
-    return NextResponse.json({ project: toClient(next) });
+    return NextResponse.json({ project: toClient(next, session) });
+  }
+  if (body.action === "restart") {
+    // New V2 build from the same brief and site references (works for legacy six-stage builds too).
+    const copy = await duplicateProject(session, rec, `${rec.name ?? "Untitled build"} (new build)`);
+    const fresh = { ...emptyData(copy.data.brief), uploads: copy.data.uploads, v2: emptyV2(aiModeFor(session)) };
+    const draft = await commit(copy, copy.revision, { status: "draft", name: null, data: fresh });
+    return NextResponse.json({ project: toClient(draft, session) }, { status: 201 });
   }
   // fork: continue refining in an independent draft copy; the saved build stays untouched.
   const copy = await duplicateProject(session, rec, `${rec.name ?? "Untitled build"} (refinement)`);
@@ -46,5 +56,5 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
     status: "draft",
     data: { ...copy.data, savedRevision: null },
   });
-  return NextResponse.json({ project: toClient(draft) }, { status: 201 });
+  return NextResponse.json({ project: toClient(draft, session) }, { status: 201 });
 });

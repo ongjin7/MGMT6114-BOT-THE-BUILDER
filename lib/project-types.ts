@@ -9,6 +9,8 @@ import type {
   StageId,
   UploadKind,
 } from "./schemas";
+import type { V2State } from "./v2/types";
+import type { V2ConfirmedExtras } from "./v2/logic";
 
 export type AssetRef = {
   /** Storage key, e.g. "projects/<id>/site_plan-ab12.jpg". Never a public URL. */
@@ -80,6 +82,8 @@ export type ConfirmedConcept = {
   humanIdeas: string[];
   decisions: Decision[];
   mock: boolean;
+  /** Present for builds made in the V2 studio (SPARK → REMIX → BUILD). */
+  v2?: V2ConfirmedExtras;
 };
 
 export type ArchivedConcept = ConfirmedConcept & {
@@ -107,6 +111,8 @@ export type ProjectData = {
   pendingRequest: string | null;
   /** Revision number at the last explicit Save, or null if never saved. */
   savedRevision: number | null;
+  /** V2 three-round studio state. Absent on builds made with the original six-stage studio. */
+  v2?: V2State;
 };
 
 export type ProjectStatus = "draft" | "saved";
@@ -143,6 +149,8 @@ export type ClientProject = Omit<ProjectRecord, "owner" | "data"> & {
     })[];
   };
   unsavedChanges: boolean;
-  /** Mode the server is operating in right now (not when the project was made). */
+  /** Mode this session is operating in right now. */
   aiMode: "demo" | "live";
+  /** Mode this build was created in (fixed): demo builds never call OpenAI. */
+  projectMode: "demo" | "live" | "legacy";
 };

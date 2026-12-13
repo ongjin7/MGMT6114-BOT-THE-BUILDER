@@ -17,7 +17,13 @@ function int(name: string, fallback: number) {
 export const config = {
   isVercel,
   isProd,
+  /** Main model: REMIX development and BUILD evaluation (quality-critical). */
   textModel: process.env.OPENAI_TEXT_MODEL || "gpt-5.5",
+  /** Cost-efficient model: SPARK inspirations and REMIX concept options. */
+  lightTextModel: process.env.OPENAI_TEXT_MODEL_LIGHT || "gpt-5.4-mini",
+  /** Reasoning effort for the main/light models (lower = cheaper, faster). */
+  reasoningMain: (process.env.OPENAI_REASONING_MAIN || "medium") as "minimal" | "low" | "medium" | "high",
+  reasoningLight: (process.env.OPENAI_REASONING_LIGHT || "low") as "minimal" | "low" | "medium" | "high",
   imageModel: process.env.OPENAI_IMAGE_MODEL || "gpt-image-2",
   imageQuality: (process.env.OPENAI_IMAGE_QUALITY || "medium") as
     | "low"
@@ -27,7 +33,7 @@ export const config = {
   /** Set OPENAI_WEB_SEARCH=off to disable Stage 5 retrieval. */
   webSearch: process.env.OPENAI_WEB_SEARCH !== "off",
   quotas: {
-    ideate: int("QUOTA_IDEATE_PER_DAY", 300),
+    ideate: int("QUOTA_IDEATE_PER_DAY", 120),
     concept: int("QUOTA_CONCEPT_PER_DAY", 30),
     images: int("QUOTA_IMAGES_PER_DAY", 40),
   },
@@ -39,19 +45,34 @@ export function hasOpenAIKey() {
 
 export type AIMode = "demo" | "live";
 
-/**
- * Operating mode, decided per request from the server environment only:
- *  - "live": OPENAI_API_KEY is configured → every AI call goes to OpenAI.
- *  - "demo": no key (or BOT_MOCK_MODE=1 forces it) → clearly labelled sample output.
- * Adding the key in Vercel and redeploying switches to live; no code changes.
- * A failed live call is reported as an error and is never replaced by a sample.
- */
-export function aiMode(): AIMode {
-  if (process.env.BOT_MOCK_MODE === "1") return "demo";
-  return hasOpenAIKey() ? "live" : "demo";
+/** Live AI is possible on this deployment (key present and not force-disabled). */
+export function liveAvailable() {
+  return hasOpenAIKey() && process.env.BOT_MOCK_MODE !== "1";
 }
 
-export const isMockMode = () => aiMode() === "demo";
+/** Owner code that unlocks Live AI Mode for a session (optional). */
+export function ownerCode(): string | null {
+  const c = process.env.BOT_OWNER_CODE;
+  return c && c.length >= 6 ? c : null;
+}
+
+/** BOT_DEFAULT_MODE=live makes every session live; default is demo (safe for shared demos). */
+export function defaultModeIsLive() {
+  return process.env.BOT_DEFAULT_MODE === "live";
+}
+
+/**
+ * Mode for a session:
+ *  - "demo" (default): pre-generated responses and images, no paid calls.
+ *  - "live": only if the key exists AND (BOT_DEFAULT_MODE=live OR the owner
+ *    unlocked Live AI with BOT_OWNER_CODE for this browser).
+ * A build keeps the mode it was created in. Live failures are errors; they
+ * are never replaced by demo output, and demo builds never call OpenAI.
+ */
+export function aiModeFor(session: { live: boolean } | null): AIMode {
+  if (!liveAvailable()) return "demo";
+  return defaultModeIsLive() || session?.live ? "live" : "demo";
+}
 
 /** Durable storage is required on Vercel; the file store is for local dev only. */
 export function storageMode(): "cloud" | "local" {

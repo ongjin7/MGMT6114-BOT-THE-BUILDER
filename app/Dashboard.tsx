@@ -35,9 +35,10 @@ export function Dashboard() {
             <h1 className="display mt-6 text-[clamp(3.4rem,8vw,6.5rem)]">
               Welcome back, <span className="text-cobalt">JO</span>
             </h1>
-            <p className="editorial mt-4 max-w-xl text-2xl text-ink-2">
-              Continue your design journey — or start a new build and let BOT help you discover something unexpected.
+            <p className="mt-5 font-display text-[clamp(1.6rem,3vw,2.4rem)] font-extrabold uppercase tracking-wide">
+              <span className="text-cobalt">Borrow.</span> <span className="text-ink">Blend.</span> <span className="bg-signal px-1.5">Build.</span>
             </p>
+            <p className="editorial mt-2 max-w-xl text-xl text-ink-2">Three playful rounds from a spark of inspiration to a concept sheet. Make creativity feel like play.</p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <ButtonLink href="/setup" variant="primary" className="!px-7 !py-4 !text-sm">
                 + Start New Build →
@@ -50,7 +51,7 @@ export function Dashboard() {
           <div className="relative hidden lg:block">
             <IsoCity className="w-full" />
             <div className="absolute bottom-2 left-0 flex gap-6">
-              {["Discover", "Explore", "Develop", "Confirm"].map((s, i) => (
+              {["Spark", "Remix", "Build"].map((s, i) => (
                 <span key={s} className="eyebrow text-ink-3">
                   <span className="text-route">●</span> {String(i + 1).padStart(2, "0")} {s}
                 </span>

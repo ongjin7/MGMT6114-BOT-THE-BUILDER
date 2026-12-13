@@ -2,85 +2,60 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { ai } from "@/lib/server/ai";
-import { conceptInstructions, conversationMessages } from "@/lib/server/ai/prompt";
-import { assertCanConfirm, humanIdeas, WorkflowError } from "@/lib/workflow";
-import type { Evaluation } from "@/lib/project-types";
-import {
-  acquireRequestLock,
-  assertRevision,
-  commit,
-  consumeQuota,
-  loadOwned,
-  releaseRequestLock,
-  toClient,
-} from "@/lib/server/projects/service";
-
-export const maxDuration = 300;
+import { assertRevision, commit, loadOwned, toClient } from "@/lib/server/projects/service";
+import { confirmedPackage, StudioError } from "@/lib/v2/logic";
 
 const bodySchema = z.object({
   projectId: z.string().uuid(),
   revision: z.number().int(),
-  conceptVersion: z.number().int(),
+  developmentId: z.string().max(40),
 });
 
-/** Produces the final text package — only after explicit confirmation of the current concept version. */
+/**
+ * Final Confirmation ("Hard hats on"). Requires the architect to have explicitly
+ * kept this exact concept version. Builds the package from the stored BUILD
+ * review — NO AI call. Image generation follows separately (concept sheet only).
+ */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = bodySchema.parse(await readJson(req, 2_000));
   const rec = await loadOwned(session, body.projectId);
+  const v2 = rec.data.v2;
+  if (!v2) throw new HttpError(409, "This build was made with the previous studio.", "legacy");
 
-  // Idempotent: the same confirmed version is never regenerated.
-  if (rec.data.concept && rec.data.concept.conceptVersion === body.conceptVersion) {
-    return NextResponse.json({ project: toClient(rec) });
+  // Idempotent: confirming the same version twice changes nothing.
+  if (rec.data.concept?.v2 && rec.data.concept.v2.evaluation.developmentId === body.developmentId) {
+    return NextResponse.json({ project: toClient(rec, session) });
   }
   assertRevision(rec, body.revision);
-  try {
-    assertCanConfirm(rec.data, body.conceptVersion);
-  } catch (e) {
-    if (e instanceof WorkflowError) throw new HttpError(409, e.message, "workflow");
-    throw e;
+  if (v2.readyToConfirmId !== body.developmentId || v2.activeDevelopmentId !== body.developmentId) {
+    throw new HttpError(409, "Keep this exact concept version in BUILD before confirming.", "stale");
   }
 
-  await consumeQuota(session, "concept");
-  const locked = await acquireRequestLock(rec, body.revision);
+  let built;
   try {
-    const provider = ai();
-    const data = structuredClone(locked.data);
-    const now = new Date().toISOString();
-    data.turns.push({ role: "user", stage: 6, action: "confirm", selected: [{ id: "A", title: "Confirm and produce the final concept package" }], customInput: "", at: now });
-    const messages = [
-      ...conversationMessages(data),
-      { role: "user" as const, content: `<architect_turn>\n${JSON.stringify({ action: "A. Confirm and produce the final concept package", at_stage: 6, selected_options: [{ id: "A", title: "Confirm and produce the final concept package" }], own_input: null })}\n</architect_turn>` },
-    ];
-    const pkg = await provider.conceptPackage(messages, conceptInstructions());
-
-    // Precedents & verification come from the recorded Stage 5 evaluation, never re-invented here.
-    let evaluation: Evaluation | null = null;
-    for (let i = data.turns.length - 1; i >= 0; i--) {
-      const t = data.turns[i];
-      if (t.role === "assistant" && t.evaluation) {
-        evaluation = t.evaluation;
-        break;
-      }
-    }
-    const decisions = data.decisions.filter((d) => !d.superseded);
-    data.concept = {
-      conceptVersion: data.conceptVersion,
-      confirmedAt: now,
-      pkg,
-      evaluation,
-      humanIdeas: humanIdeas(decisions),
-      decisions,
-      mock: provider.mock,
-    };
-    data.images = {};
-    data.pendingImages = {};
-    data.pendingRequest = null;
-    const saved = await commit(locked, locked.revision, { data });
-    return NextResponse.json({ project: toClient(saved) });
+    built = confirmedPackage(v2, body.developmentId);
   } catch (e) {
-    await releaseRequestLock(session, rec.id);
+    if (e instanceof StudioError) throw new HttpError(409, e.message);
     throw e;
   }
+  const data = structuredClone(rec.data);
+  const nowIso = new Date().toISOString();
+  if (data.concept) data.archive.push({ ...data.concept, archivedAt: nowIso, images: data.images });
+  data.conceptVersion += 1;
+  data.concept = {
+    conceptVersion: data.conceptVersion,
+    confirmedAt: nowIso,
+    pkg: built.pkg,
+    evaluation: null,
+    humanIdeas: built.extras.contributions.humanIdeas.map((h) => h.text),
+    decisions: [],
+    mock: v2.mode === "demo",
+    v2: built.extras,
+  };
+  data.images = {};
+  data.pendingImages = {};
+  data.v2 = { ...v2, journey: [...v2.journey, { at: nowIso, kind: "confirm", label: `Confirmed “${built.pkg.conceptName}” — hard hats on`, actor: "human" }] };
+  const saved = await commit(rec, body.revision, { data });
+  return NextResponse.json({ project: toClient(saved, session) });
 });

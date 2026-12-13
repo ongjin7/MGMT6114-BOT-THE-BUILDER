@@ -1,57 +1,19 @@
-import type { ProjectData } from "@/lib/project-types";
-import type { BotReply, Brief, StageId } from "@/lib/schemas";
+import type { Brief } from "@/lib/schemas";
 
 export const brief: Brief = {
-  buildingType: "Public library",
-  location: "Singapore 123456",
-  siteDescription: "Corner plot with mature trees",
-  storeys: 4,
+  buildingType: "Luxury residential condominium",
+  location: "Singapore 238859",
+  siteDescription: "Corner plot with a mature rain tree",
+  storeys: 20,
   grossFloorArea: null,
-  surroundings: "Housing blocks and a park",
-  userRequirements: "Students and seniors",
-  components: "Reading rooms, maker space, cafe",
-  designPriorities: "Community, daylight",
+  surroundings: "Mid-rise neighbours and a park",
+  userRequirements: "Families and professionals",
+  components: "Residences, clubhouse, sky gardens",
+  designPriorities: "Identity, community, greenery",
   style: "",
   greenFeatures: "",
   additionalDetails: "",
   functionalLevel: 4,
   aestheticLevel: 5,
-  mandatoryConstraints: "",
+  mandatoryConstraints: "Fire egress and accessibility",
 };
-
-export function reply(stage: StageId, extra: Partial<BotReply> = {}): BotReply {
-  return {
-    stage,
-    message: "m",
-    question: "q",
-    options: [
-      { id: "A", title: "Alpha", description: "a" },
-      { id: "B", title: "Beta", description: "b" },
-    ],
-    selectionMode: "single",
-    allowCustomInput: true,
-    conceptSummary: { title: null, summary: "s", keyPoints: [] },
-    evaluation: null,
-    confirmationReady: stage === 6,
-    ...extra,
-  };
-}
-
-export function data(stage: StageId = 1, conceptVersion = 1): ProjectData {
-  return {
-    brief,
-    uploads: {},
-    siteAnalysis: null,
-    siteAnalysisMock: false,
-    stage,
-    conceptVersion,
-    turns: [{ role: "assistant", stage, reply: reply(stage), evaluation: null, conceptVersion, mock: true, at: "t" }],
-    decisions: [],
-    concept: null,
-    images: {},
-    archive: [],
-    pendingImages: {},
-    pendingRequest: null,
-    savedRevision: null,
-  };
-}

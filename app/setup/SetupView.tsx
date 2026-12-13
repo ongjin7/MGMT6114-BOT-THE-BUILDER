@@ -27,19 +27,22 @@ const EMPTY = {
   mandatoryConstraints: "",
 };
 
-/** Illustrative example only — clearly labelled; real concepts come from the architect's own brief. */
+/**
+ * The demonstration case: an Italian-inspired luxury condominium. Demo Mode's
+ * pre-generated responses follow this brief; in Live AI Mode it is only an example.
+ */
 const EXAMPLE: Form = {
-  buildingType: "Residential condominium",
+  buildingType: "Luxury residential condominium",
   location: "Singapore 238859",
   siteDescription: "A gently sloping corner plot of about 6,500 m² with a mature rain tree along the northern edge.",
   storeys: "20",
   grossFloorArea: "38000",
   surroundings: "Mid-rise condominiums to the east, a two-lane road to the south and a neighbourhood park to the west.",
-  userRequirements: "Young professionals and families who want community without losing privacy.",
-  components: "Residential units, small retail at grade, shared amenities, sky gardens, childcare corner.",
-  designPriorities: "Community interaction, natural ventilation, distinctive identity.",
-  style: "French-inspired elegance with tropical greenery",
-  greenFeatures: "Vertical greenery, rainwater harvesting, cross-ventilated units.",
+  userRequirements: "Discerning families and professionals who want privacy, community and a sense of occasion.",
+  components: "Luxury residences, residents' clubhouse, sky gardens, small retail at grade, private dining and event spaces.",
+  designPriorities: "Memorable identity, community life, greenery, natural ventilation.",
+  style: "Italian luxury — refined materials, craft and theatrical elegance",
+  greenFeatures: "Vertical greenery, productive gardens, rainwater harvesting, cross-ventilated units.",
   additionalDetails: "",
   functionalLevel: "4",
   aestheticLevel: "5",
@@ -51,6 +54,17 @@ const TYPES = ["Residential condominium", "Public library", "Primary school", "C
 export function SetupView() {
   const router = useRouter();
   const [form, setForm] = useState<Form>(EMPTY);
+  const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  useEffect(() => {
+    api
+      .status()
+      .then((s) => {
+        setMode(s.aiMode);
+        // Demo Mode: preload the demonstration brief so a demo starts in one click.
+        if (s.aiMode === "demo") setForm((f) => (JSON.stringify(f) === JSON.stringify(EMPTY) ? EXAMPLE : f));
+      })
+      .catch(() => {});
+  }, []);
   const [sitePlan, setSitePlan] = useState<PreparedUpload | null>(null);
   const [locationMap, setLocationMap] = useState<PreparedUpload | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -173,9 +187,18 @@ export function SetupView() {
               }}
               className="eyebrow border border-dashed border-ink/40 px-3 py-2 text-ink-2 hover:border-cobalt hover:text-cobalt"
             >
-              Fill illustrative example
+              {mode === "demo" ? "Reload demo brief" : "Fill example: Italian luxury condo"}
             </button>
           </header>
+          {mode === "demo" && (
+            <div className="mt-4 flex gap-3 border-l-4 border-route bg-white p-3 text-sm">
+              <strong className="shrink-0 text-route">Demo Mode</strong>
+              <span className="text-ink-2">
+                The brief below is the demonstration case — an Italian luxury condominium. BOT&apos;s ideas in Demo Mode are pre-generated for this case
+                (they still respond to your choices and own ideas). Switch to Live AI from the header badge for your own briefs.
+              </span>
+            </div>
+          )}
 
           <Group id="s-site" n="01" title="Site & location" note="Site references help BOT reconstruct believable surroundings in the final visuals.">
             <div className="grid gap-5 md:grid-cols-2">

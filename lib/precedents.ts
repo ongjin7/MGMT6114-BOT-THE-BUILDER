@@ -11,6 +11,29 @@ export function normaliseUrl(u: string): string | null {
   }
 }
 
+type RawPrecedent = {
+  name: string;
+  location: string | null;
+  resemblance: string;
+  difference: string;
+  sourceUrl: string | null;
+  sourceTitle: string | null;
+  confidence: "checked" | "uncertain";
+};
+
+/** Generic form used by the V2 studio. Same rule: verified only if actually retrieved. */
+export function verifyPrecedentList(
+  list: RawPrecedent[],
+  retrieved: { url: string; title?: string | null }[],
+  live: boolean,
+): Precedent[] {
+  return verifyPrecedents(
+    { precedents: list } as unknown as ModelEvaluation,
+    retrieved,
+    live ? "web_search" : "unavailable",
+  ).precedents;
+}
+
 /**
  * A precedent is "verified" only when its sourceUrl matches a page the web
  * search tool actually returned in this response. A URL the model wrote

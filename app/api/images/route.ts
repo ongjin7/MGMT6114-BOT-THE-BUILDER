@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { ai } from "@/lib/server/ai";
+import { providerFor } from "@/lib/server/ai";
+import { aiModeFor } from "@/lib/server/env";
 import { composeImagePrompt } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
-import type { ReferenceImage } from "@/lib/server/ai/types";
+import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
 import { consumeQuota, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 
@@ -17,7 +18,10 @@ const bodySchema = z.object({
   conceptVersion: z.number().int(),
 });
 
-/** Generates (or edits) one image for the confirmed concept. Existing images are never regenerated. */
+/**
+ * Generates (or edits) ONE image for the confirmed concept, only on request.
+ * Existing images are never regenerated. Demo builds use pre-made illustrations.
+ */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = bodySchema.parse(await readJson(req, 2_000));
@@ -27,7 +31,11 @@ export const POST = handle(async (req: Request) => {
   if (concept.conceptVersion !== body.conceptVersion) {
     throw new HttpError(409, "These images belong to an older version of the concept.", "stale");
   }
-  if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec) });
+  if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec, session), cached: true });
+  const mode = rec.data.v2?.mode ?? aiModeFor(session); // legacy builds follow the session mode
+  if (mode === "live" && aiModeFor(session) !== "live") {
+    throw new HttpError(403, "This build uses Live AI. Unlock Live AI Mode (owner) to generate images for it.", "live_locked");
+  }
 
   const day = rec.data.images.day;
   if ((body.kind === "night" || body.kind === "rain") && !day) {
@@ -43,7 +51,7 @@ export const POST = handle(async (req: Request) => {
   });
   if (!claimed) {
     const fresh = await loadOwned(session, rec.id);
-    if (fresh.data.images[body.kind]) return NextResponse.json({ project: toClient(fresh) });
+    if (fresh.data.images[body.kind]) return NextResponse.json({ project: toClient(fresh, session) });
     throw new HttpError(409, "This image is already being generated.", "busy");
   }
 
@@ -55,7 +63,7 @@ export const POST = handle(async (req: Request) => {
     }).catch(() => {});
 
   try {
-    await consumeQuota(session, "images");
+    if (mode === "live") await consumeQuota(session, "images");
     const references: ReferenceImage[] = [];
     if (body.kind === "night" || body.kind === "rain") {
       const bytes = await stores().assets.getBytes(day!.key);
@@ -69,8 +77,12 @@ export const POST = handle(async (req: Request) => {
         if (bytes) references.push({ label: k === "site_plan" ? "site plan" : "location map", bytes, contentType: a.contentType });
       }
     }
-    const prompt = composeImagePrompt(body.kind, concept.pkg, rec.data.siteAnalysis, references.map((r) => r.label));
-    const provider = ai();
+    const scale = concept.v2?.scale;
+    const pkg = scale
+      ? { ...concept.pkg, designSpecification: `${concept.pkg.designSpecification} Scale-up — micro: ${scale.micro} Meso: ${scale.meso} Macro: ${scale.macro}` }
+      : concept.pkg;
+    const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label));
+    const provider = providerFor(mode);
     const out = await provider.image({ kind: body.kind, prompt, references, conceptName: concept.pkg.conceptName });
     const asset = await putAsset(rec.id, body.kind, out.bytes, out.contentType);
 
@@ -82,10 +94,10 @@ export const POST = handle(async (req: Request) => {
       return {
         ...d,
         pendingImages: p,
-        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mock, width: 1536, height: 1024 } },
+        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: 1536, height: 1024 } },
       };
     });
-    return NextResponse.json({ project: toClient(next) });
+    return NextResponse.json({ project: toClient(next, session) });
   } catch (e) {
     await release();
     throw e;

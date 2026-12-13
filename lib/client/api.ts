@@ -46,10 +46,10 @@ type P = { project: ClientProject };
 
 export const api = {
   session: () =>
-    request<{ user: { displayName: string; initials: string }; demoAccount: boolean; aiMode: "demo" | "live"; storage: "cloud" | "local" }>(
+    request<{ user: { displayName: string; initials: string }; demoAccount: boolean; aiMode: "demo" | "live"; liveUnlockable: boolean; storage: "cloud" | "local" }>(
       "/api/session",
     ),
-  status: () => request<{ aiMode: "demo" | "live"; codeRequired: boolean }>("/api/status"),
+  status: () => request<{ aiMode: "demo" | "live"; codeRequired: boolean; liveAvailable: boolean; liveUnlockable: boolean }>("/api/status"),
   login: (code?: string) => request<{ ok: true }>("/api/auth/login", json("POST", code ? { code } : {})),
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
@@ -68,9 +68,14 @@ export const api = {
     fd.set("height", String(height));
     return request<P>(`/api/projects/${id}/uploads`, { method: "POST", body: fd, timeoutMs: 60_000 });
   },
-  ideate: (body: Record<string, unknown>) => request<P>("/api/ideate", json("POST", body)),
-  concept: (projectId: string, revision: number, conceptVersion: number) =>
-    request<P>("/api/concept", json("POST", { projectId, revision, conceptVersion })),
+  /** V2 studio actions. Returns cached:true when no AI call was needed. */
+  studio: (body: Record<string, unknown>) => request<P & { cached?: boolean }>("/api/studio", json("POST", body)),
+  /** Final confirmation — no AI call; builds the package from the BUILD review. */
+  confirm: (projectId: string, revision: number, developmentId: string) =>
+    request<P>("/api/concept", json("POST", { projectId, revision, developmentId })),
+  restartProject: (id: string, revision: number) => request<P>(`/api/projects/${id}`, json("PATCH", { action: "restart", revision })),
+  unlockLive: (code: string) => request<{ ok: true }>("/api/auth/live", json("POST", { code })),
+  lockLive: () => request<{ ok: true }>("/api/auth/live", { method: "DELETE" }),
   image: (projectId: string, kind: string, conceptVersion: number) =>
     request<P>("/api/images", json("POST", { projectId, kind, conceptVersion })),
 };
