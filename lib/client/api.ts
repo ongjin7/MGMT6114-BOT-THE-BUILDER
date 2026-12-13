@@ -102,7 +102,7 @@ export const api = {
   sketch: (projectId: string, target: "set" | "concept" | "dev", id: string, redraw = false) =>
     request<P & { cached?: boolean }>("/api/sketch", { ...json("POST", { projectId, target, id, redraw }), timeoutMs: TIMEOUT.live }),
   demoJourneys: () => request<{ journeys: DemoJourney[]; all?: DemoJourney[] }>("/api/demo-journeys"),
-  updateJourney: (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string }) =>
+  updateJourney: (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string; subtitle?: string }) =>
     request<{ ok: true; journeys: DemoJourney[]; all: DemoJourney[] }>("/api/demo-journeys", json("PATCH", { slot, ...change })),
   removeJourney: (slot: "A" | "B" | "C") => request<{ ok: true; journeys: DemoJourney[]; all?: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
   captureJourney: (projectId: string, slot: "A" | "B" | "C") =>
@@ -124,6 +124,7 @@ export type DemoJourney = {
   published: boolean;
   operator: string | null;
   corrections: number;
+  subtitle: string | null;
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */

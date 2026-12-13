@@ -115,6 +115,8 @@ export type ProjectData = {
   aiUsage?: AiUsage[];
   /** Factual corrections made after review — no AI call; the original text is kept here. */
   corrections?: DataCorrection[];
+  /** Demo journey presentation subtitle (Demo Library only). */
+  demoSubtitle?: string;
   /** Images replaced by an explicit, approved revision — kept at original quality, never deleted. */
   imageHistory?: { kind: ImageKind; asset: ImageAsset; replacedAt: string; reason: string }[];
   /** Revision number at the last explicit Save, or null if never saved. */

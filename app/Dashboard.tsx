@@ -201,11 +201,15 @@ export function Dashboard() {
                         {j.cover && <img src={j.cover} alt="" className="h-full w-full object-cover" />}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-display text-lg font-bold uppercase leading-tight">{j.concept ?? `Journey ${j.slot}`}</span>
-                        <span className="block truncate text-sm text-ink-2">
-                          {j.ingredients.join(" + ")}
-                          {j.moves.length > 0 && ` → ${j.moves.map((m) => MOVE[m] ?? m).join(" + ")}`}
-                        </span>
+                        <span className="block font-display text-lg font-bold uppercase leading-tight">{j.name ?? j.concept ?? `Journey ${j.slot}`}</span>
+                        {j.subtitle ? (
+                          <span className="mt-0.5 line-clamp-2 block text-sm leading-snug text-ink-2">{j.subtitle}</span>
+                        ) : (
+                          <span className="block truncate text-sm text-ink-2">
+                            {j.ingredients.join(" + ")}
+                            {j.moves.length > 0 && ` → ${j.moves.map((m) => MOVE[m] ?? m).join(" + ")}`}
+                          </span>
+                        )}
                       </span>
                     </button>
                   ))}

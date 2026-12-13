@@ -246,7 +246,7 @@ export async function captureJourney(session: Session, rec: ProjectRecord, slot:
 }
 
 /** Publish (or rename) a captured journey — no AI call; only the record's status/name change. */
-export async function updateJourney(slot: Slot, change: { publish?: boolean; name?: string }) {
+export async function updateJourney(slot: Slot, change: { publish?: boolean; name?: string; subtitle?: string }) {
   const { projects } = stores();
   const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
   if (!rec) throw new HttpError(404, "That demo journey doesn't exist.");
@@ -254,6 +254,7 @@ export async function updateJourney(slot: Slot, change: { publish?: boolean; nam
     ...rec,
     status: change.publish === undefined ? rec.status : change.publish ? ("saved" as const) : ("draft" as const),
     name: change.name?.trim() || rec.name,
+    data: change.subtitle === undefined ? rec.data : { ...rec.data, demoSubtitle: change.subtitle.trim() || undefined },
     revision: rec.revision + 1,
     updatedAt: new Date().toISOString(),
   };
@@ -310,6 +311,7 @@ export async function listJourneys(includeDrafts = false) {
       name: j.record.name,
       published: j.record.status === "saved",
       operator: j.v2.operator?.by ?? null,
+      subtitle: j.record.data.demoSubtitle ?? null,
       corrections: j.record.data.corrections?.length ?? 0,
     };
   });

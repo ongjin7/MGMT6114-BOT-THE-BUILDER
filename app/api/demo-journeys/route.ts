@@ -17,7 +17,7 @@ export const GET = handle(async () => {
 export const PATCH = handle(async (req: Request) => {
   const session = await requireSession();
   if (aiModeFor(session) !== "live") throw new HttpError(403, "Enter the Live AI access code to manage demo journeys.", "live_locked");
-  const body = z.object({ slot: z.enum(SLOTS), publish: z.boolean().optional(), name: z.string().trim().min(1).max(80).optional(), correct: z.literal(true).optional() }).parse(await readJson(req, 1_000));
+  const body = z.object({ slot: z.enum(SLOTS), publish: z.boolean().optional(), name: z.string().trim().min(1).max(80).optional(), subtitle: z.string().trim().max(200).optional(), correct: z.literal(true).optional() }).parse(await readJson(req, 1_000));
   // Reviewed data corrections (attribution, site text): never publishes, never calls the AI.
   if (body.correct) {
     const result = await correctJourney(session, body.slot);
