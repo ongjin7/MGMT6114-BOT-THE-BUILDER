@@ -315,15 +315,20 @@ export const demoProvider: StudioProvider = {
     const map = formsOf(t.ingredients);
     const forms = [...map.keys()];
     const hasHuman = t.ingredients.some((i) => i.origin === "human");
+    // Three different organising principles, drawn only from the chosen inspirations:
+    // two or more → each concept is led by a different one; one → the blend is led by BOT's
+    // pairing (labelled as BOT's), so not all three revolve around the same idea.
     const a = forms[0] ?? "stacked-stages";
     const bSel = forms[1] ?? null;
     const b = bSel ?? A(a).partner;
     const c = forms[2] ?? forms[1] ?? a;
+    const lead = bSel ? a : b;
+    const second = bSel ? b : a;
     const tags = (f: DiagramForm) => map.get(f) ?? [];
-    const f = fusion(A(a), A(b));
+    const f = fusion(A(lead), A(second));
     const concepts: Omit<ConceptOption, "id">[] = [
       { ...A(a).conventional, principle: A(a).essence, visual: visualFor(A(a)), tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] }, board: FORM_BOARD[a] },
-      { name: f.name, idea: f.idea, how: f.how, principle: `${A(a).essence} + ${A(b).motif}`, visual: visualFor(A(a), A(b)), tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] }, board: fuseBoards(FORM_BOARD[a], FORM_BOARD[b]) },
+      { name: f.name, idea: f.idea, how: f.how, principle: `${A(lead).essence} + ${A(second).motif}`, visual: visualFor(A(lead), A(second)), tags: (bSel ? [...tags(a), ...tags(b)] : [`${A(b).adj} pairing (BOT)`, ...tags(a)]).slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: lead, accent: second, mods: [] }, board: fuseBoards(FORM_BOARD[lead], FORM_BOARD[second]) },
       { ...A(c).unconventional, principle: A(c).essence, visual: visualFor(A(c)), tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] }, board: ALT_BOARD[c] },
     ];
     return {

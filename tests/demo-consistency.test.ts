@@ -45,6 +45,13 @@ describe("Demo Mode stays consistent with the architect's real choices", () => {
     expect(refined.evaluation.challenge).toBe(ARCHETYPES["rotating-modules"].nextChallenge);
   });
 
+  it("one inspiration still gives three concepts that are not all led by the same idea", async () => {
+    const { concepts } = await demoProvider.concepts({ brief, site: null, ingredients: [ing("Italian Hill Town")] });
+    expect(concepts[1].diagram.form).not.toBe(concepts[0].diagram.form);
+    expect(concepts[1].tags[0]).toMatch(/\(BOT\)$/);
+    expect(concepts.filter((c) => c.diagram.form === concepts[0].diagram.form)).toHaveLength(2); // at most two led by the one chosen idea
+  });
+
   it("Fuse it genuinely integrates both selected concepts", async () => {
     const { concepts } = await demoProvider.concepts({ brief, site: null, ingredients: [ing("Opera House"), ing("Vineyard")] });
     const [a, , c] = concepts.map(withId);

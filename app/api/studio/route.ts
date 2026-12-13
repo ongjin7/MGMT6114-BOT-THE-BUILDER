@@ -163,7 +163,8 @@ function developInputs(v2: V2State, body: Extract<StudioRequest, { action: "deve
   const set = base ? v2.conceptSets.find((c) => c.id === base.inputs.conceptSetId) : activeSet(v2);
   if (!set) throw new HttpError(409, "Blend some ingredients first.");
   const conceptIds = body.conceptIds.filter((cid) => set.concepts.some((c) => c.id === cid));
-  if (!base && !conceptIds.length && !body.ownDirection) throw new HttpError(400, "Pick a concept, combine several, or write your own direction.");
+  if (!base && !conceptIds.length && !body.ownDirection) throw new HttpError(400, "Pick a concept, combine two, or write your own direction.");
+  if (conceptIds.length + (body.ownDirection ? 1 : 0) + (base ? 1 : 0) > 2) throw new HttpError(400, "Fuse it combines two designs at a time.");
   const powerUps = Array.from(new Set(body.powerUps)).filter((p) => (p === "twist" ? !!body.twist : true));
   // Selecting several directions IS a combination: record it honestly as Fuse it.
   if (!base && conceptIds.length > 1 && !powerUps.includes("fuse")) powerUps.unshift("fuse");

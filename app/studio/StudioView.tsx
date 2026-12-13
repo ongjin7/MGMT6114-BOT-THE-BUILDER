@@ -626,12 +626,14 @@ function devTags(v2: V2State, dev: Development): string[] {
 }
 const TOOL_ACCENT: Record<PowerUpKey, string> = { fuse: "#6476ea", borrow: "#ec7a5c", wild: "#f1cf54", break: "#9aa1a8", twist: "#e2402a" };
 const TOOL_HINT: Record<PowerUpKey, string> = {
-  fuse: "Combine two designs",
-  borrow: "Introduce a new inspiration",
-  wild: "Make it more unconventional",
-  break: "Challenge a conventional feature",
-  twist: "Add your own creative idea",
+  fuse: "Combine two architectural concepts",
+  borrow: "Borrow a working principle from another domain",
+  wild: "Explore an unexpected architectural direction",
+  break: "Challenge an established design assumption",
+  twist: "Introduce your own design modification",
 };
+/** Fuse it combines two designs (Creative Blending); more than two would blur the principles. */
+const MAX_ON_BENCH = 2;
 
 function IngredientDots({ tags, ingredients }: { tags: string[]; ingredients: Ingredient[] }) {
   const used = tags.map((t) => ingredients.find((i) => i.name.toLowerCase() === t.toLowerCase())).filter((x): x is Ingredient => !!x);
@@ -682,6 +684,7 @@ function Workbench({
   const [ownOpen, setOwnOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
   const [fuseHint, setFuseHint] = useState(false);
+  const [limitHint, setLimitHint] = useState(false);
   const sayFor: Record<PowerUpKey, BotMoment> = { fuse: "powerFuse", borrow: "powerBorrow", wild: "powerWild", break: "powerBreak", twist: "powerTwist" };
 
   type Obj = { key: string; name: string; principle?: string; tags: string[]; sketchId?: string };
@@ -695,9 +698,15 @@ function Workbench({
   const selectedAny = objects.length > 0;
   const canKeep = !base && objects.length === 1;
   const canRemix = selectedAny && effective.length > 0 && !(powers.includes("twist") && !twist.trim());
+  const onBench = picked.length + (base ? 1 : 0) + (ownDir.trim() ? 1 : 0);
   const togglePick = (id: string) => {
+    if (!picked.includes(id) && onBench >= MAX_ON_BENCH) {
+      setLimitHint(true);
+      return;
+    }
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     setFuseHint(false);
+    setLimitHint(false);
   };
   const toggleP = (k: PowerUpKey) => {
     if (k === "fuse" && !canFuse && !powers.includes("fuse")) {
@@ -745,7 +754,23 @@ function Workbench({
           <h2 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">{base ? "Remix your design" : "Explore the possibilities"}</h2>
           <p className="mt-1.5 text-[0.98rem] text-ink-2">{base ? "Pick your tools — or add another concept to fuse." : "Select one concept or combine two."}</p>
         </div>
+        {objects.length > 0 && (
+          <span role="status" aria-live="polite" className={`ml-auto flex animate-pop items-center gap-2 rounded-full px-3.5 py-1.5 text-[0.92rem] font-semibold ${objects.length > 1 ? "bg-signal-50 text-ink ring-1 ring-signal" : "bg-cobalt-50 text-cobalt"}`}>
+            {objects.length > 1 ? (
+              <>
+                <ToolArt k="fuse" className="h-5 w-5" />
+                {base ? "Your design + 1 concept" : "2 concepts selected"} — ready to combine with Fuse it
+              </>
+            ) : (
+              <>
+                <span aria-hidden className="flex h-4 w-4 items-center justify-center rounded-full bg-cobalt text-[0.6rem] text-white">✓</span>
+                {base ? "Your design" : "1 concept selected"}
+              </>
+            )}
+          </span>
+        )}
       </div>
+      {limitHint && <p role="alert" className="mt-3 text-[0.95rem] font-medium text-route">You can combine two concepts at a time — deselect one first.</p>}
 
       <div className={`mt-6 grid gap-5 ${compact ? "grid-cols-3" : "md:grid-cols-3"}`}>
         {set.concepts.map((c, i) => {
@@ -816,7 +841,7 @@ function Workbench({
       {!base && (
         <div className="mt-5">
           {!ownOpen ? (
-            <GhostButton onClick={() => setOwnOpen(true)}>+ Create my own concept</GhostButton>
+            picked.length < MAX_ON_BENCH && <GhostButton onClick={() => setOwnOpen(true)}>+ Create my own concept</GhostButton>
           ) : (
             <div className="max-w-2xl animate-rise rounded-2xl bg-white p-4 ring-1 ring-ink/10">
               <label htmlFor="own-concept" className="text-[0.95rem] font-semibold text-ink">Your own concept</label>
@@ -842,7 +867,7 @@ function Workbench({
       {selectedAny && (
         <section ref={yoursRef} className="mt-8 scroll-mt-24 animate-rise border-t border-ink/10 pt-7" aria-label="Make it yours">
           <h3 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">Make it yours</h3>
-          <p className="mt-1.5 text-[0.98rem] text-ink-2">Choose one or more creative tools — or develop the concept as it is.</p>
+          <p className="mt-1.5 text-[0.98rem] text-ink-2">Choose one or more creative tools — or continue with this concept as it is.</p>
           <div className="mt-5 grid items-start gap-8 lg:grid-cols-[1.15fr_1fr]">
             {/* the design(s) on the bench */}
             <div className={`relative grid items-center gap-4 ${objects.length > 1 ? "grid-cols-2" : ""}`}>
@@ -876,7 +901,11 @@ function Workbench({
                   </div>
                   <figcaption className="mt-2 flex items-center gap-2">
                     {set.concepts.findIndex((c) => c.id === o.key) >= 0 && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cobalt text-xs font-bold text-white">{"ABC"[set.concepts.findIndex((c) => c.id === o.key)]}</span>}
-                    <span className="truncate font-display text-lg font-bold uppercase">{o.name}</span>
+                    {objects.length > 1 || base ? (
+                      <span className="truncate font-display text-lg font-bold uppercase">{o.name}</span>
+                    ) : (
+                      o.principle && <span className="truncate text-[0.98rem] font-semibold text-cobalt">{o.principle}</span>
+                    )}
                   </figcaption>
                 </figure>
               ))}
@@ -894,13 +923,14 @@ function Workbench({
                 {POWER_UPS.map((p) => {
                   const on = powers.includes(p.key);
                   const needsTwo = p.key === "fuse" && !canFuse && !on;
+                  const fuseReady = p.key === "fuse" && canFuse && !on;
                   return (
                     <div key={p.key} className={on && (p.key === "borrow" || p.key === "twist") ? "sm:col-span-2" : ""}>
                       <button
                         onClick={() => toggleP(p.key)}
                         aria-pressed={on}
                         aria-label={`${SHORT[p.key]}: ${TOOL_HINT[p.key]}`}
-                        className={`group relative flex min-h-[5.25rem] w-full items-start gap-3 overflow-hidden rounded-2xl p-3.5 text-left transition duration-200 ${on ? "bg-ink text-paper shadow-[0_16px_34px_-18px_rgba(28,29,36,.9)]" : "bg-white ring-1 ring-ink/10 hover:-translate-y-0.5 hover:ring-ink/30"}`}
+                        className={`group relative flex min-h-[5.25rem] w-full items-start gap-3 overflow-hidden rounded-2xl p-3.5 text-left transition duration-200 ${on ? "bg-ink text-paper shadow-[0_16px_34px_-18px_rgba(28,29,36,.9)]" : fuseReady ? "bg-white ring-2 ring-signal hover:-translate-y-0.5" : "bg-white ring-1 ring-ink/10 hover:-translate-y-0.5 hover:ring-ink/30"}`}
                       >
                         <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: TOOL_ACCENT[p.key] }} />
                         <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition duration-300 group-hover:rotate-[-6deg] ${on ? "bg-white" : ""}`} style={on ? undefined : { background: `${TOOL_ACCENT[p.key]}22` }}>
@@ -911,7 +941,7 @@ function Workbench({
                             {SHORT[p.key]}
                             <span aria-hidden className={`flex h-5 w-5 items-center justify-center rounded-full text-[0.7rem] ${on ? "bg-signal text-ink" : "text-ink-3 ring-1 ring-ink/25"}`}>{on ? "✓" : "+"}</span>
                           </span>
-                          <span className={`mt-1.5 block text-[0.9rem] leading-snug ${on ? "text-paper/85" : needsTwo ? "text-route" : "text-ink-2"}`}>{on ? action[p.key] : needsTwo ? "Select a second concept to fuse" : TOOL_HINT[p.key]}</span>
+                          <span className={`mt-1.5 block text-[0.9rem] leading-snug ${on ? "text-paper/85" : needsTwo ? "text-route" : "text-ink-2"}`}>{on ? action[p.key] : needsTwo ? "Needs a second concept — select one above" : fuseReady ? "Ready — combine your two concepts" : TOOL_HINT[p.key]}</span>
                         </span>
                       </button>
                       {p.key === "fuse" && fuseHint && !canFuse && <p className="mt-1.5 px-1 text-sm font-medium text-route">Fusing needs two concepts — select a second one above.</p>}
@@ -935,7 +965,7 @@ function Workbench({
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 {canKeep && (
                   <GhostButton onClick={() => submit(false)} className="flex-1 justify-center py-3.5">
-                    Develop as is
+                    Continue with this concept
                   </GhostButton>
                 )}
                 <PrimaryCta disabled={!canRemix} onClick={() => submit(true)} className="flex-1 justify-center">
@@ -946,10 +976,12 @@ function Workbench({
                 {canRemix
                   ? "BOT will redraw the design and develop it from the home to the whole building."
                   : powers.includes("twist") && !twist.trim()
-                    ? "Write your twist to remix — or develop the concept as it is."
+                    ? "Remix is off until you write your twist — or continue with this concept."
                     : canKeep
-                      ? "Select a creative tool to remix — or develop the concept as it is."
-                      : "Select a creative tool to remix."}
+                      ? "Remix is off until you select a creative tool — or continue with this concept."
+                      : objects.length > 1
+                        ? "Remix is off until you select a creative tool — Fuse it combines your two concepts."
+                        : "Remix is off until you select a creative tool."}
               </p>
             </div>
           </div>
