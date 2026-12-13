@@ -54,7 +54,8 @@ export const api = {
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
   deleteProject: (id: string) => request<{ deleted: string; images: number }>(`/api/projects/${id}`, { method: "DELETE" }),
-  createProject: (brief: unknown, opts: { demo?: boolean } = {}) => request<P>("/api/projects", json("POST", { brief, ...(opts.demo ? { demo: true } : {}) })),
+  createProject: (brief: unknown, opts: { demo?: boolean; journey?: "A" | "B" | "C" } = {}) =>
+    request<P>("/api/projects", json("POST", { brief, ...(opts.demo ? { demo: true } : {}), ...(opts.journey ? { journey: opts.journey } : {}) })),
   getProject: (id: string) => request<P>(`/api/projects/${id}`),
   saveProject: (id: string, revision: number, name: string) =>
     request<P>(`/api/projects/${id}`, json("PATCH", { action: "save", revision, name })),
@@ -80,11 +81,23 @@ export const api = {
   /** REMIX concept sketches (Live: one image request; Demo: captured journey sketch). */
   sketch: (projectId: string, target: "set" | "concept" | "dev", id: string, redraw = false) =>
     request<P & { cached?: boolean }>("/api/sketch", { ...json("POST", { projectId, target, id, redraw }), timeoutMs: 300_000 }),
-  demoJourneys: () => request<{ journeys: { slot: "A" | "B" | "C"; ingredients: string[]; concept: string | null; capturedAt: string }[] }>("/api/demo-journeys"),
+  demoJourneys: () => request<{ journeys: DemoJourney[] }>("/api/demo-journeys"),
+  removeJourney: (slot: "A" | "B" | "C") => request<{ ok: true; journeys: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
   captureJourney: (projectId: string, slot: "A" | "B" | "C") =>
     request<{ ok: true; slot: string; images: number }>("/api/demo-journeys", { ...json("POST", { projectId, slot }), timeoutMs: 120_000 }),
   image: (projectId: string, kind: string, conceptVersion: number) =>
     request<P>("/api/images", json("POST", { projectId, kind, conceptVersion })),
+};
+
+export type DemoJourney = {
+  slot: "A" | "B" | "C";
+  ingredients: string[];
+  concept: string | null;
+  buildingType: string;
+  moves: string[];
+  views: string[];
+  cover: string | null;
+  capturedAt: string;
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */

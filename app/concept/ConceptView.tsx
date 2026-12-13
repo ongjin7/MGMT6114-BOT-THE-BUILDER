@@ -9,6 +9,7 @@ import { Button, ButtonLink, ErrorNote, Spinner, Tag, fmtDate } from "@/componen
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
+import { scaleNames } from "@/lib/v2/scale-names";
 import { Scorecard } from "@/components/v2/parts";
 import { Icon } from "@/components/v2/Icon";
 import { Sketch } from "@/components/v3/Sketch";
@@ -254,7 +255,7 @@ export function ConceptView() {
           </section>
 
           {/* Editorial content */}
-          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} /> : (
+          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} buildingType={project.data.brief.buildingType} /> : (
           <section className="mx-auto grid max-w-[1600px] gap-12 px-5 py-14 lg:grid-cols-[1fr_1fr]">
             <Block n="01" title="Creative development">
               <dl className="space-y-4">
@@ -638,8 +639,9 @@ function Archive({ project }: { project: ClientProject }) {
 
 /* ------------------------------ V2 gallery story ------------------------------ */
 
-function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
+function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; buildingType: string }) {
   const x = c.v2;
+  const names = scaleNames(buildingType);
   const ev = x.evaluation;
   const story = x.story ?? [];
   const groups: { title: string; origin: "human" | "ai" | "joint"; items: { text: string; where: string }[]; note?: string }[] = [
@@ -651,8 +653,8 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
   return (
     <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
       {/* The story behind your building — a visual narrative */}
-      <section aria-label="The story behind your building">
-        <span className="eyebrow text-cobalt">The story behind your building</span>
+      <section aria-label="Design journey">
+        <span className="text-sm font-semibold text-cobalt">Design journey</span>
         <ol className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-6">
           {story.map((st, i) => (
             <li key={i} className="flex items-center gap-4">
@@ -695,7 +697,7 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
 
       <section className="mt-14 grid gap-10 md:grid-cols-[1fr_1fr]">
         <div>
-          <span className="eyebrow text-cobalt">What makes it special?</span>
+          <span className="text-sm font-semibold text-cobalt">Why it matters</span>
           <p className="mt-2 font-display text-[clamp(1.5rem,2.4vw,2rem)] font-bold uppercase leading-tight">{x.emergentValue}</p>
         </div>
         <DnaStrip items={x.dna} className="content-start" />
@@ -705,26 +707,26 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
         <Disclosure title="Creative development" meta="mechanisms, sources, transformations">
           <div className="grid gap-8 text-sm md:grid-cols-3">
             <div>
-              <span className="eyebrow block text-ink-3">Mechanisms actually applied</span>
+              <span className="block text-sm font-semibold text-ink-2">Creative mechanisms applied</span>
               <ul className="mt-2 space-y-2">{x.mechanisms.map((m) => <li key={m.mechanism}><strong>{m.mechanism}</strong><span className="block text-ink-2">{m.how.join(" ")}</span></li>)}</ul>
             </div>
             <div>
-              <span className="eyebrow block text-ink-3">Source concepts & principles</span>
+              <span className="block text-sm font-semibold text-ink-2">Sources and principles</span>
               <ul className="mt-2 space-y-1">{x.ingredients.map((i) => <li key={i.id}><strong>{i.name}</strong>{i.principle && <span className="text-ink-2"> — {i.principle}</span>} <span className="text-ink-3">({i.origin === "human" ? "your idea" : i.origin === "library" ? "wildcard" : "BOT"})</span></li>)}</ul>
             </div>
             <div>
-              <span className="eyebrow block text-ink-3">Transformations</span>
+              <span className="block text-sm font-semibold text-ink-2">Design changes</span>
               <ul className="mt-2 list-disc space-y-1 pl-4 text-ink-2">{x.transformations.map((t, i) => <li key={i}>{t}</li>)}</ul>
             </div>
           </div>
         </Disclosure>
-        <Disclosure title="Architectural scale-up" meta="home · spaces · building">
+        <Disclosure title="Design development" meta="micro · meso · macro">
           <div className="grid gap-8 md:grid-cols-3">
             <Sketch kind="section" spec={x.diagram} text={{ home: shortNote(x.scale.micro, 22), spaces: shortNote(x.scale.meso, 22), building: shortNote(x.scale.macro, 22) }} className="aspect-[22/15] w-full md:col-span-1" />
             <div className="space-y-3 md:col-span-2">
-              <p><strong className="block font-display uppercase">The Home</strong>{x.scale.micro}</p>
-              <p><strong className="block font-display uppercase">The Spaces</strong>{x.scale.meso}</p>
-              <p><strong className="block font-display uppercase">The Building</strong>{x.scale.macro}</p>
+              <p><strong className="block font-display uppercase">{names.micro}</strong>{x.scale.micro}</p>
+              <p><strong className="block font-display uppercase">{names.meso}</strong>{x.scale.meso}</p>
+              <p><strong className="block font-display uppercase">{names.macro}</strong>{x.scale.macro}</p>
             </div>
           </div>
         </Disclosure>

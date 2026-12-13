@@ -318,7 +318,7 @@ async function recentIngredients(session: Session) {
 
 async function aiAction(_session: Session, data: ProjectData, body: StudioRequest): Promise<ProjectData> {
   const v2 = data.v2!;
-  const provider = await resolveProvider(v2.mode);
+  const provider = await resolveProvider(v2.mode, v2.demoJourney);
   const mock = provider.mode === "demo";
   const call = (kind: string) => v2.aiCalls.push({ kind, at: now(), mock });
   const site = data.siteAnalysis;
@@ -382,9 +382,13 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
       const set = v2.conceptSets.find((c) => c.id === inputs.conceptSetId)!;
       const base = inputs.baseDevelopmentId ? v2.developments.find((d) => d.id === inputs.baseDevelopmentId)! : null;
       const selected = set.concepts.filter((c) => inputs.conceptIds.includes(c.id));
-      const out = tidyDevelopment(
-        await provider.develop({ brief: data.brief, site, ingredients: set.ingredients, selected, base: base ? forModel(base) : null, ...inputs }),
-      );
+      const raw = await provider.develop({ brief: data.brief, site, ingredients: set.ingredients, selected, base: base ? forModel(base) : null, ...inputs });
+      // Demo replay: the captured version keeps its original human inputs (twist / borrow / own concept).
+      const replayIn = (raw as { replayInputs?: Pick<typeof inputs, "twist" | "borrowDomain" | "ownDirection"> }).replayInputs;
+      if (replayIn) Object.assign(inputs, replayIn);
+      const { replayInputs: _ri, ...clean } = raw as typeof raw & { replayInputs?: unknown };
+      void _ri;
+      const out = tidyDevelopment(clean);
       call("develop");
       const dev: Development = { ...out, id: id("d"), signature: developSignature(inputs), inputs, scaleEdits: {}, refinedFrom: null, mock, at: now() };
       v2.developments.push(dev);

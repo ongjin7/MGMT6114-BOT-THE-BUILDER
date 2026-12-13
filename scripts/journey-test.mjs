@@ -1,6 +1,6 @@
 // End-to-end check of demo journeys: capture a confirmed Live build (owner), then
-// replay it in a Demo build — supported path returns the captured content and
-// sketches; anything else is refused honestly. No AI calls are made by Demo.
+// replay it as a visitor would — from "Try a demo" to the final images — and unpublish it.
+// Demo replay must make ZERO AI calls.
 // Usage: BASE_URL=http://localhost:3200 OWNER_CODE=... FAKE_OPENAI_URL=http://127.0.0.1:4010 node scripts/journey-test.mjs
 const BASE = process.env.BASE_URL ?? "http://localhost:3200";
 const FAKE = process.env.FAKE_OPENAI_URL;
@@ -28,72 +28,88 @@ async function call(path, { method = "GET", body } = {}) {
 await call("/api/auth/login", { method: "POST", body: {} });
 await call("/api/auth/live", { method: "POST", body: { code: process.env.OWNER_CODE } });
 
-// 1. find a confirmed Live build with sketches (the live smoke test leaves one)
+console.log("Capture (owner)");
 const list = (await call("/api/projects")).json.projects;
 let source = null;
 for (const s of list) {
   const p = (await call(`/api/projects/${s.id}`)).json?.project;
-  if (p?.projectMode === "live" && p.data.concept && Object.keys(p.data.v2?.sketches ?? {}).length) {
+  if (p?.projectMode === "live" && p.data.concept && p.data.images.concept_sheet && Object.keys(p.data.v2?.sketches ?? {}).length) {
     source = p;
     break;
   }
 }
-ok(!!source, "found a confirmed Live build with sketches to capture");
-
-// 2. capture (owner only)
+ok(!!source, "found a finished Live build (confirmed, concept sheet, sketches)");
 let r = await call("/api/demo-journeys", { method: "POST", body: { projectId: source.id, slot: "B" } });
-ok(r.status === 200 && r.json.images > 0, `captured as demo journey B (${r.json.images} images copied)`);
+ok(r.status === 200 && r.json.images > 0, `captured as journey B (${r.json.images} images copied to server storage)`);
 const j = r.json.journeys.find((x) => x.slot === "B");
-ok(!!j && j.ingredients.length > 0, `journey B lists its ingredients: ${j.ingredients.join(" + ")}`);
+ok(!!j && j.concept === source.data.concept.pkg.conceptName && j.views.includes("concept_sheet"), `journey B lists “${j.concept}” with views: ${j.views.join(", ")}`);
+const cover = await fetch(BASE + j.cover, { headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ") } });
+ok(cover.status === 200, "its cover image is served to signed-in visitors (journey picker)");
 
-// 3. lock Live → new builds are Demo
+console.log("Replay as a visitor (Live locked → Demo)");
 await call("/api/auth/live", { method: "DELETE" });
-r = await call("/api/projects", { method: "POST", body: { brief: source.data.brief } });
-let p = r.json.project;
-ok(p.projectMode === "demo", "new build is a Demo build");
 if (FAKE) await fetch(`${FAKE}/__reset`);
-const st = (body) => call("/api/studio", { method: "POST", body: { projectId: p.id, revision: p.revision, ...body } });
+r = await call("/api/projects", { method: "POST", body: { brief: null, journey: "B" } });
+let p = r.json.project;
+ok(r.status === 201 && p.projectMode === "demo" && p.data.v2.demoJourney === "B", "Try a demo → journey B creates a Demo build tied to that journey");
+ok(JSON.stringify(p.data.brief) === JSON.stringify(source.data.brief), "the Demo build uses the journey's own brief (not the example)");
+const st = async (body) => {
+  const res = await call("/api/studio", { method: "POST", body: { projectId: p.id, revision: p.revision, ...body } });
+  if (res.json?.project) p = res.json.project;
+  return res;
+};
 
 r = await st({ action: "spark" });
-p = r.json.project;
-const deck = p.data.v2.spark.inspirations.map((i) => i.name.toLowerCase());
-ok(j.ingredients.filter((n) => !/^a building/.test(n)).some((n) => deck.includes(n.toLowerCase())), "Demo SPARK deck offers the captured journey's ingredients");
+ok(JSON.stringify(p.data.v2.spark.inspirations.map((i) => i.name)) === JSON.stringify(source.data.v2.spark.inspirations.map((i) => i.name)), "SPARK replays the exact captured deck");
+ok(p.data.v2.spark.alternates.length === source.data.v2.spark.alternates.length && (p.data.v2.spark.wildcards ?? []).length === (source.data.v2.spark.wildcards ?? []).length, "…including its Shuffle decks and Surprise Me wildcards");
 
-// unsupported combination → honest refusal
 r = await st({ action: "concepts", ingredients: [{ id: "x", name: "Lighthouse", principle: "", icon: "light", distance: "far", origin: "library" }] });
-ok(r.status === 422 && /isn't in the demo/.test(r.json.error), `unsupported combination refused: “${r.json.error}”`);
+ok(r.status === 422 && /isn't in the demo/.test(r.json.error), `uncaptured combination refused honestly: “${r.json.error.slice(0, 90)}…”`);
 p = (await call(`/api/projects/${p.id}`)).json.project;
 
-// supported combination → the captured concepts
-const sourceSet = source.data.v2.conceptSets.find((s) => s.id === source.data.v2.developments.find((d) => d.id === source.data.v2.activeDevelopmentId).inputs.conceptSetId);
-const ings = sourceSet.ingredients.map((i) => ({ ...i }));
-r = await st({ action: "concepts", ingredients: ings });
-p = r.json.project;
+const sd = source.data.v2.developments.find((d) => d.id === source.data.v2.activeDevelopmentId);
+const sourceSet = source.data.v2.conceptSets.find((s) => s.id === sd.inputs.conceptSetId);
+r = await st({ action: "concepts", ingredients: sourceSet.ingredients });
 const set = p.data.v2.conceptSets.at(-1);
-ok(r.status === 200 && JSON.stringify(set.concepts.map((c) => c.name)) === JSON.stringify(sourceSet.concepts.map((c) => c.name)), "supported combination replays the captured three concepts");
-
+ok(r.status === 200 && JSON.stringify(set.concepts.map((c) => c.name)) === JSON.stringify(sourceSet.concepts.map((c) => c.name)), "the captured three concepts replay");
 r = await call("/api/sketch", { method: "POST", body: { projectId: p.id, target: "set", id: set.id } });
 p = r.json.project;
-ok(set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "ready" && p.data.v2.sketches[c.id].source === "demo"), "the captured concept sketches are copied into the Demo build");
+ok(set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "ready"), "…with their captured sketches");
 
-// a move that wasn't captured → refused with the supported move named
-r = await st({ action: "develop", conceptIds: [set.concepts[2].id], powerUps: ["wild"] });
-ok(r.status === 422 && /In this demo journey you can develop/.test(r.json.error), `uncaptured move refused: “${r.json.error.slice(0, 110)}…”`);
-p = (await call(`/api/projects/${p.id}`)).json.project;
-
-// the captured move → the captured version + sketch
-const sd = source.data.v2.developments.find((d) => !d.refinedFrom && !d.inputs.baseDevelopmentId);
 const names = sourceSet.concepts.filter((c) => sd.inputs.conceptIds.includes(c.id)).map((c) => c.name);
-r = await st({ action: "develop", conceptIds: set.concepts.filter((c) => names.includes(c.name)).map((c) => c.id), powerUps: sd.inputs.powerUps, twist: sd.inputs.twist });
-p = r.json.project;
+r = await st({ action: "develop", conceptIds: set.concepts.filter((c) => names.includes(c.name)).map((c) => c.id), powerUps: sd.inputs.powerUps, twist: sd.inputs.powerUps.includes("twist") ? "a different twist typed by a visitor" : "" });
 const dev = p.data.v2.developments.at(-1);
-ok(r.status === 200 && dev.name === sd.name && dev.change === sd.change, "captured move replays the same version, word for word");
+ok(r.status === 200 && dev.name === sd.name && dev.change === sd.change, `the captured move replays (${sd.inputs.powerUps.join(" + ") || "develop as is"} → “${sd.name}”)`);
+ok(dev.inputs.twist === sd.inputs.twist, "the original human twist is kept on the replayed version (contribution records stay true)");
 r = await call("/api/sketch", { method: "POST", body: { projectId: p.id, target: "dev", id: dev.id } });
 p = r.json.project;
-ok(p.data.v2.sketches[dev.id]?.status === "ready", "its transformation sketch is replayed too");
+ok(p.data.v2.sketches[dev.id]?.status === "ready", "…and its transformation sketch");
+
+r = await st({ action: "evaluate" });
+const sev = source.data.v2.evaluations.find((e) => e.developmentId === sd.id);
+const ev = p.data.v2.evaluations.at(-1);
+ok(r.status === 200 && ev.challenge === sev.challenge && JSON.stringify(ev.scores) === JSON.stringify(sev.scores), "BUILD review replays word for word");
+
+r = await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: dev.id } });
+p = r.json.project;
+ok(r.status === 200 && p.data.concept?.pkg.conceptName === source.data.concept.pkg.conceptName, "Bring it to life confirms the same design");
+for (const kind of ["concept_sheet", ...["day", "night", "rain"].filter((k) => source.data.images[k])]) {
+  r = await call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: p.data.concept.conceptVersion } });
+  p = r.json.project ?? p;
+  ok(r.status === 200 && p.data.images[kind], `${kind.replace("_", " ")}: the captured image is replayed`);
+}
 
 if (FAKE) {
   const log = await (await fetch(`${FAKE}/__requests`)).json();
-  ok(log.length === 0, "Demo replay made ZERO OpenAI requests");
+  ok(log.length === 0, "the whole replay made ZERO OpenAI requests");
 }
+
+console.log("Unpublish (owner)");
+await call("/api/auth/live", { method: "POST", body: { code: process.env.OWNER_CODE } });
+r = await call("/api/demo-journeys?slot=B", { method: "DELETE" });
+ok(r.status === 200 && !r.json.journeys.some((x) => x.slot === "B"), "journey B unpublished");
+r = await call("/api/projects", { method: "POST", body: { brief: null, journey: "B" } });
+ok(r.status === 404, "an unpublished journey can no longer be started");
+ok((await call(`/api/projects/${source.id}`)).status === 200, "the original Live project is untouched");
+
 console.log(`\nAll ${passed} journey checks passed.`);

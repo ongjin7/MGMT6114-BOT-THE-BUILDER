@@ -89,7 +89,7 @@ export const POST = handle(async (req: Request) => {
       ? { ...concept.pkg, designSpecification: `${concept.pkg.designSpecification} Scale-up — micro: ${scale.micro} Meso: ${scale.meso} Macro: ${scale.macro}` }
       : concept.pkg;
     const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label));
-    const provider = await resolveProvider(mode);
+    const provider = await resolveProvider(mode, rec.data.v2?.demoJourney);
     const out = await provider.image({
       kind: body.kind,
       prompt,

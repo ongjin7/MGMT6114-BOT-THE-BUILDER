@@ -80,7 +80,7 @@ export const POST = handle(async (req: Request) => {
 });
 
 async function demoSketches(projectId: string, v2: V2State, targets: string[], out: Record<string, SketchRecord>) {
-  const js = await loadJourneys();
+  const js = (await loadJourneys()).filter((j) => !v2.demoJourney || j.slot === v2.demoJourney);
   for (const t of targets) {
     const found = js.length ? journeySketch(js, v2, t) : null;
     if (!found?.asset) {

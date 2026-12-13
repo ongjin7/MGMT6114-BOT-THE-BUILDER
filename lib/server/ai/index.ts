@@ -17,8 +17,8 @@ export function providerFor(mode: "demo" | "live"): StudioProvider {
  * Demo builds replay captured demo journeys when the owner has captured any;
  * until then they use the pre-written demo library. Never Live AI.
  */
-export async function resolveProvider(mode: "demo" | "live"): Promise<StudioProvider> {
+export async function resolveProvider(mode: "demo" | "live", slot?: "A" | "B" | "C"): Promise<StudioProvider> {
   if (mode === "live") return openAIProvider;
   const journeys = await loadJourneys();
-  return journeys.length ? journeyProvider(journeys) : demoProvider;
+  return journeys.length ? journeyProvider(journeys, slot) : demoProvider;
 }

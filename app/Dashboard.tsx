@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { StudioHero } from "@/components/v3/StudioHero";
 import { ErrorNote, fmtDate } from "@/components/ui";
-import { api, ApiError } from "@/lib/client/api";
+import { api, ApiError, type DemoJourney } from "@/lib/client/api";
 import { EXAMPLE_BRIEF } from "@/lib/example-brief";
 import type { ProjectSummary } from "@/lib/project-types";
 import { briefSchema } from "@/lib/schemas";
@@ -59,16 +59,34 @@ export function Dashboard() {
   }, []);
   useEffect(load, [load]);
 
-  /** One click into a free Demo build (never Live AI, so no API cost). */
-  const tryDemo = async () => {
+  // Published demo journeys (captured from real Live builds; replayed at zero cost).
+  const [journeys, setJourneys] = useState<DemoJourney[] | null>(null);
+  const [picker, setPicker] = useState(false);
+  useEffect(() => {
+    api.demoJourneys().then((r) => setJourneys(r.journeys)).catch(() => setJourneys([]));
+  }, []);
+
+  /** Into a free Demo build (never Live AI, so no API cost): a chosen journey, or the example brief. */
+  const startDemo = async (journey?: "A" | "B" | "C") => {
     setStarting(true);
     try {
       const brief = briefSchema.parse({ ...EXAMPLE_BRIEF, grossFloorArea: EXAMPLE_BRIEF.grossFloorArea || null });
-      const { project } = await api.createProject(brief, { demo: true });
+      const { project } = await api.createProject(journey ? null : brief, journey ? { journey } : { demo: true });
       router.push(`/studio?id=${project.id}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not start the demo.");
       setStarting(false);
+    }
+  };
+  const tryDemo = () => (journeys && journeys.length ? setPicker((x) => !x) : startDemo());
+  const MOVE: Record<string, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
+  const removeJourney = async (slot: "A" | "B" | "C") => {
+    if (!window.confirm(`Unpublish demo journey ${slot}? Visitors will no longer see it. Your original Live project is not affected.`)) return;
+    try {
+      const r = await api.removeJourney(slot);
+      setJourneys(r.journeys);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not remove that journey.");
     }
   };
 
@@ -100,6 +118,33 @@ export function Dashboard() {
                 {starting ? "Opening…" : "Try a demo"}
               </button>
             </div>
+            {picker && journeys && journeys.length > 0 && (
+              <div className="mt-6 animate-rise" role="dialog" aria-label="Choose a demo journey">
+                <p className="text-[0.95rem] font-semibold text-ink">Choose a demo journey — free, pre-generated from real AI builds</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {journeys.map((j) => (
+                    <button
+                      key={j.slot}
+                      onClick={() => startDemo(j.slot)}
+                      disabled={starting}
+                      className="group flex items-center gap-3 overflow-hidden rounded-2xl bg-white p-2 pr-4 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:ring-cobalt/50 disabled:opacity-60"
+                    >
+                      <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-[#121319]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {j.cover && <img src={j.cover} alt="" className="h-full w-full object-cover" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-display text-lg font-bold uppercase leading-tight">{j.concept ?? `Journey ${j.slot}`}</span>
+                        <span className="block truncate text-sm text-ink-2">
+                          {j.ingredients.join(" + ")}
+                          {j.moves.length > 0 && ` → ${j.moves.map((m) => MOVE[m] ?? m).join(" + ")}`}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {mode && (
               <p className="mt-4 flex items-center gap-2 text-sm text-ink-2">
                 <span className={`h-2 w-2 rounded-full ${mode === "live" ? "bg-ok" : "bg-route"}`} aria-hidden />
@@ -191,6 +236,34 @@ export function Dashboard() {
               </li>
             ))}
           </ul>
+        )}
+        {mode === "live" && journeys && (
+          <div className="mt-14 border-t border-ink/10 pt-6">
+            <h3 className="font-display text-xl font-bold uppercase tracking-tight">Demo journeys <span className="ml-2 align-middle text-sm font-normal normal-case text-ink-2">Owner · what visitors replay for free</span></h3>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+              {(["A", "B", "C"] as const).map((slot) => {
+                const j = journeys.find((x) => x.slot === slot);
+                return (
+                  <li key={slot} className="rounded-2xl bg-white p-4 ring-1 ring-ink/10">
+                    <p className="text-sm font-semibold text-ink-2">Journey {slot}</p>
+                    {j ? (
+                      <>
+                        <p className="mt-1 truncate font-display text-lg font-bold uppercase">{j.concept ?? "Untitled"}</p>
+                        <p className="truncate text-sm text-ink-2">{j.ingredients.join(" + ")}</p>
+                        <p className="mt-1 text-sm text-ink-2">Views: {j.views.map((v) => v.replace("_", " ")).join(", ") || "none"}</p>
+                        <div className="mt-3 flex gap-2">
+                          <button onClick={() => startDemo(slot)} className="rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-paper hover:bg-cobalt">Review</button>
+                          <button onClick={() => removeJourney(slot)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 hover:text-[#c4321f]">Unpublish</button>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-sm text-ink-2">Empty — save a finished Live project from its Concept Gallery.</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
     </AppShell>

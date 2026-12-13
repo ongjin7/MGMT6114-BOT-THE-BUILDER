@@ -290,6 +290,8 @@ export type SketchRecord = {
 
 export type V2State = {
   version: 2;
+  /** Demo builds started from a captured journey replay exactly that journey. */
+  demoJourney?: "A" | "B" | "C";
   /** Sketches by concept id or development id; viewing/restoring never regenerates. */
   sketches?: Record<string, SketchRecord>;
   /** Targets currently being drawn (duplicate protection). */

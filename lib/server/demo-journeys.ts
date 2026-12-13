@@ -7,6 +7,7 @@ import { HttpError } from "@/lib/server/http";
 import { WILDCARDS } from "@/lib/v2/wildcards";
 import type { ConceptSet, Development, EvaluationOut, Ingredient, SketchRecord, StudioRequest, V2State } from "@/lib/v2/types";
 import type { DevelopTask, StudioProvider } from "./ai/studio";
+import { assetUrl } from "@/lib/server/projects/service";
 
 /**
  * Demo journeys: a few complete Live builds, captured by the owner and replayed
@@ -19,7 +20,7 @@ import type { DevelopTask, StudioProvider } from "./ai/studio";
 export const DEMO_OWNER = "__demo_library__";
 export const SLOTS = ["A", "B", "C"] as const;
 export type Slot = (typeof SLOTS)[number];
-const SLOT_ID: Record<Slot, string> = {
+export const SLOT_ID: Record<Slot, string> = {
   A: "00000000-0000-4000-8000-00000000000a",
   B: "00000000-0000-4000-8000-00000000000b",
   C: "00000000-0000-4000-8000-00000000000c",
@@ -124,11 +125,24 @@ function evaluationOut(j: Journey, devId: string): EvaluationOut | null {
 const devOut = (d: Development) => strip(d as unknown as Record<string, unknown>, ["id", "signature", "inputs", "scaleEdits", "refinedFrom", "mock", "at"]) as never;
 
 /** Replays captured journeys through the normal provider interface (no AI, no cost). */
-export function journeyProvider(js: Journey[]): StudioProvider & { replay: true } {
+export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & { replay: true } {
+  // A build started from a journey replays only that journey (its exact deck, brief and moves).
+  const js = slot ? all.filter((j) => j.slot === slot) : all;
   return {
     mode: "demo",
     replay: true,
     async spark() {
+      const one = slot ? js[0] : null;
+      if (one?.v2.spark) {
+        const strip = (i: Ingredient) => ({ name: i.name, principle: i.principle, icon: i.icon, distance: i.distance });
+        return {
+          botLine: one.v2.spark.botLine,
+          inspirations: one.v2.spark.inspirations.map(strip),
+          alternates: one.v2.spark.alternates.map(strip),
+          wildcards: (one.v2.spark.wildcards ?? []).map(strip),
+          siteReading: one.record.data.siteAnalysis ?? null,
+        };
+      }
       const seen = new Set<string>();
       const deck: Ingredient[] = [];
       for (const j of js)
@@ -150,7 +164,8 @@ export function journeyProvider(js: Journey[]): StudioProvider & { replay: true 
       const j = journeyFor(js, t.ingredients) ?? unsupported(js);
       const d = findDevelopment(j, t);
       if (!d) throw new HttpError(422, `That move isn't captured in the demo. ${supportedMoves(j, t)} Live AI can do any move.`, "demo_unsupported");
-      return devOut(d);
+      // The architect's original words travel with the replayed version, so contribution records stay true.
+      return { ...(devOut(d) as Record<string, unknown>), replayInputs: { twist: d.inputs.twist, borrowDomain: d.inputs.borrowDomain, ownDirection: d.inputs.ownDirection } } as never;
     },
     async evaluate(t) {
       const j = journeyFor(js, t.ingredients) ?? unsupported(js);
@@ -227,12 +242,36 @@ export async function captureJourney(session: Session, rec: ProjectRecord, slot:
 }
 
 export async function listJourneys() {
-  return (await loadJourneys()).map((j) => ({
-    slot: j.slot,
-    ingredients: j.set.ingredients.map((i) => i.name),
-    concept: j.record.data.concept?.pkg.conceptName ?? null,
-    capturedAt: j.record.createdAt,
-  }));
+  return (await loadJourneys()).map((j) => {
+    const img = j.record.data.images.concept_sheet ?? j.record.data.images.day;
+    const moves = j.v2.developments.filter((d) => !d.refinedFrom).map((d) => d.inputs.powerUps).filter((p) => p.length);
+    return {
+      slot: j.slot,
+      ingredients: j.set.ingredients.map((i) => i.name),
+      concept: j.record.data.concept?.pkg.conceptName ?? null,
+      buildingType: j.record.data.brief.buildingType,
+      moves: Array.from(new Set(moves.flat())),
+      views: (["concept_sheet", "day", "night", "rain"] as const).filter((k) => !!j.record.data.images[k]),
+      cover: img ? assetUrl(img.key) : null,
+      capturedAt: j.record.createdAt,
+    };
+  });
+}
+
+/** Owner-only: remove a demo journey (record and its image copies). */
+export async function removeJourney(slot: Slot) {
+  const { projects, assets } = stores();
+  await projects.remove(SLOT_ID[slot], DEMO_OWNER).catch(() => false);
+  await assets.removeProject(SLOT_ID[slot]).catch(() => 0);
+  cache = null;
+}
+
+export async function journeyRecord(slot: Slot) {
+  return stores().projects.get(SLOT_ID[slot], DEMO_OWNER);
+}
+
+export function isJourneyId(id: string) {
+  return Object.values(SLOT_ID).includes(id);
 }
 
 export type { StudioRequest };

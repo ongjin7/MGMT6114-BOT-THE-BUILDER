@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
 import { aiModeFor } from "@/lib/server/env";
-import { captureJourney, listJourneys, SLOTS } from "@/lib/server/demo-journeys";
+import { captureJourney, listJourneys, removeJourney, SLOTS } from "@/lib/server/demo-journeys";
 import { loadOwned } from "@/lib/server/projects/service";
 
 /** Which demo journeys exist (anyone signed in may see the list; it holds no secrets). */
@@ -25,4 +25,13 @@ export const POST = handle(async (req: Request) => {
   const rec = await loadOwned(session, body.projectId);
   const out = await captureJourney(session, rec, body.slot);
   return NextResponse.json({ ok: true, ...out, journeys: await listJourneys() });
+});
+
+/** Owner-only: unpublish a demo journey (removes its copied text and images). */
+export const DELETE = handle(async (req: Request) => {
+  const session = await requireSession();
+  if (aiModeFor(session) !== "live") throw new HttpError(403, "Only the owner (Live AI unlocked) can remove demo journeys.", "live_locked");
+  const slot = z.enum(SLOTS).parse(new URL(req.url).searchParams.get("slot"));
+  await removeJourney(slot);
+  return NextResponse.json({ ok: true, journeys: await listJourneys() });
 });

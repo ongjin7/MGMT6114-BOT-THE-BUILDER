@@ -51,15 +51,15 @@ const SPARK: SparkOut = {
 function fusion(p: Archetype, q: Archetype) {
   return {
     name: `The ${q.adj} ${p.noun}`,
-    idea: `${p.essence}, built from ${q.motif}.`,
-    how: `${cap(p.place)} meet ${q.motif}: ${p.gives} that is also ${q.gives}.`,
+    idea: `${cap(p.place)} connected by ${q.motif}.`,
+    how: `${cap(p.place)} keep the logic of ${lc(p.essence)}; ${q.motif} link them and add shared space between them.`,
     micro: p.micro,
     meso: q.meso,
-    macro: `${p.essence} shaped by ${q.motif}, across the whole building.`,
-    value: `${cap(p.gives)} that is also ${q.gives}.`,
+    macro: `${cap(p.place)} and ${q.motif} organise the whole building.`,
+    value: `Combines ${p.gives} with ${q.gives}.`,
     dna: [p.dna[0], p.dna[1], q.dna[0], q.dna[1]],
-    change: `Fused two ideas: ${q.motif} now shape the ${p.place}.`,
-    mech: { mechanism: "Creative Blending" as const, how: `${p.essence} and ${lc(q.essence)} combined into one system.` },
+    change: `Fused two concepts: ${q.motif} now connect the ${p.place}.`,
+    mech: { mechanism: "Creative Blending" as const, how: `Combined ${lc(p.essence)} with ${lc(q.essence)}.` },
   };
 }
 

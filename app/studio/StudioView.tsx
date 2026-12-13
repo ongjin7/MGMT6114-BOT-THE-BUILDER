@@ -15,6 +15,7 @@ import { BackButton, Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryC
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
+import { scaleNames } from "@/lib/v2/scale-names";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
 import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
@@ -32,17 +33,6 @@ type SketchCtx = {
 const SkContext = createContext<SketchCtx | null>(null);
 const useSk = () => useContext(SkContext)!;
 
-/** User-facing names for micro / meso / macro, adapted to the building type. */
-function scaleNames(buildingType: string) {
-  const t = buildingType.toLowerCase();
-  if (/school|campus|educat|classroom|universit|college/.test(t)) return { micro: "The Classroom", meso: "Shared Learning Spaces", macro: "The Campus" };
-  if (/library/.test(t)) return { micro: "The Study Space", meso: "The Shared Spaces", macro: "The Library" };
-  if (/office|workplace/.test(t)) return { micro: "The Workspace", meso: "The Shared Spaces", macro: "The Building" };
-  if (/hotel|resort/.test(t)) return { micro: "The Room", meso: "The Shared Spaces", macro: "The Hotel" };
-  if (/clinic|hospital|health/.test(t)) return { micro: "The Care Room", meso: "The Shared Spaces", macro: "The Building" };
-  if (/museum|gallery/.test(t)) return { micro: "The Encounter", meso: "The Galleries", macro: "The Building" };
-  return { micro: "The Home", meso: "The Shared Spaces", macro: "The Building" };
-}
 const SHORT: Record<PowerUpKey, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
 
 export function StudioView() {
@@ -188,7 +178,7 @@ export function StudioView() {
   const busy = !!pending;
   const line = pending ? botLine(pending.moment, moment.seed) : (moment.text ?? botLine(moment.m, moment.seed));
 
-  const evaluate = () => act("Reviewing on the drawing board", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })));
+  const evaluate = () => act("Reviewing the design", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })));
 
   return (
     <AppShell projectId={id} wide onNavigate={guardNav}>
@@ -1037,27 +1027,31 @@ function Reveal({
               fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
             />
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-cobalt">After</p>
-          <h2 className="mt-1 font-display text-[clamp(1.9rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+          <h2 className="mt-4 font-display text-[clamp(1.9rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           {dev.principle && <span className="mt-2 inline-block rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{dev.principle}</span>}
           <p className="mt-1.5 text-ink-2">{dev.proposition}</p>
-          {look.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="What to look for in the new sketch">
-              <span className="mr-1 text-sm font-semibold text-route">Look for</span>
-              {look.map((l) => <span key={l} className="rounded-full bg-signal-50 px-2.5 py-0.5 text-[0.8rem] ring-1 ring-signal">{l}</span>)}
-            </div>
-          )}
         </div>
       </section>
 
       <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-2">
-        <p className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5"><span className="block text-sm font-semibold text-ink-2">What changed</span><span className="editorial mt-1 block text-xl leading-snug">{dev.change}</span></p>
-        <p className="rounded-2xl bg-ink px-6 py-5 text-paper"><span className="block text-sm font-semibold text-signal">Why it matters</span><span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{dev.emergentValue}</span></p>
+        <div className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5">
+          <span className="block text-sm font-semibold text-ink-2">What changed</span>
+          <p className="mt-1 text-lg leading-snug text-ink">{dev.change}</p>
+          {look.length > 0 && (
+            <ul className="mt-3 space-y-1 text-[0.95rem] text-ink-2" aria-label="Visible changes in the sketch">
+              {look.map((l) => <li key={l} className="flex gap-2"><span aria-hidden className="text-cobalt">—</span>{l}</li>)}
+            </ul>
+          )}
+        </div>
+        <div className="rounded-2xl bg-ink px-6 py-5 text-paper">
+          <span className="block text-sm font-semibold text-signal">Why it matters</span>
+          <p className="mt-1 text-lg leading-snug">{dev.emergentValue}</p>
+        </div>
       </div>
 
       {/* whole-building scale-up: one principle, three scales (words, not stand-in pictures) */}
       <section className="mx-auto mt-14 max-w-5xl" aria-label="Whole-building scale-up">
-        <h3 className="font-display text-2xl font-bold uppercase tracking-tight">One idea, three scales</h3>
+        <h3 className="font-display text-2xl font-bold uppercase tracking-tight">Design development</h3>
         <div className="mt-5 grid gap-6 border-t border-ink/10 pt-5 md:grid-cols-3">
           <ScaleItem label={sk.scale.micro} sub="Micro · individual experience" n="01" text={scale.micro} edited={!!dev.scaleEdits.micro} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
           <ScaleItem label={sk.scale.meso} sub="Meso · shared spaces and relationships" n="02" text={scale.meso} edited={!!dev.scaleEdits.meso} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
@@ -1149,7 +1143,7 @@ function Build({
         <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" fallback={<ConceptPoster name={dev.name} principle={dev.principle} />} /></div>
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
-        <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
+        <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review this design</PrimaryCta></div>
       </div>
     );
   }
@@ -1191,8 +1185,8 @@ function Build({
         </section>
 
         {/* one last challenge + approval */}
-        <section className="flex flex-col" aria-label="One last challenge">
-          <span className="text-sm font-semibold text-route">One last challenge</span>
+        <section className="flex flex-col" aria-label="Key design challenge">
+          <span className="text-sm font-semibold text-route">Key design challenge</span>
           <p className="editorial mt-3 text-[1.7rem] leading-snug">“{ev.challenge}”</p>
           <div className="mt-6 flex flex-wrap gap-2">
             {ev.refinements.map((r) => (
@@ -1225,7 +1219,7 @@ function Build({
           )}
 
           <div className="mt-auto border-t border-ink/10 pt-8">
-            <p className="text-sm text-ink-2">Happy with it? Approving this version draws the concept sheet.</p>
+            <p className="text-sm text-ink-2">Ready? Approving this version produces the final concept sheet.</p>
             <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
             {live && <p className="mt-2 text-xs text-ink-3">Generates 1 image (uses API credit). Other views only on request.</p>}
             <BackButton onClick={onBack} className="mt-4">Back to Remix</BackButton>
@@ -1234,16 +1228,16 @@ function Build({
       </div>
 
       <div className="mt-14 max-w-5xl">
-        <Disclosure title="Design assessment" meta="indicative · preliminary">
+        <Disclosure title="Design assessment" meta="Indicative and preliminary — not a professional review">
           <div className="grid gap-10 md:grid-cols-[1fr_320px]">
             <div className="space-y-5 text-sm">
-              <p><span className="block text-sm font-semibold text-cobalt">Strongest creative feature</span>{ev.strongestFeature}</p>
+              <p><span className="block text-sm font-semibold text-cobalt">Strongest feature</span>{ev.strongestFeature}</p>
               <div>
-                <span className="block text-sm font-semibold text-ink-2">Whole-building scale-up</span>
+                <span className="block text-sm font-semibold text-ink-2">Design development</span>
                 <ul className="mt-1 space-y-1 text-ink-2">
-                  <li><strong>Home:</strong> {scale.micro}</li>
-                  <li><strong>Spaces:</strong> {scale.meso}</li>
-                  <li><strong>Building:</strong> {scale.macro}</li>
+                  <li><strong>{sk.scale.micro}:</strong> {scale.micro}</li>
+                  <li><strong>{sk.scale.meso}:</strong> {scale.meso}</li>
+                  <li><strong>{sk.scale.macro}:</strong> {scale.macro}</li>
                 </ul>
               </div>
               <div>

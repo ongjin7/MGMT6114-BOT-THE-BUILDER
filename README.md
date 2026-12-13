@@ -138,6 +138,8 @@ The Demo run asserts that the fake API received **zero** requests. The Live run 
 
 ## Demo journeys (capture once, replay free)
 
+Full step-by-step guide: [docs/DEMO-JOURNEYS.md](docs/DEMO-JOURNEYS.md).
+
 Demo Mode replays up to three **complete Live builds** (journeys A, B, C). Each is coherent by construction: its concepts, sketches, remixes, review and final images all come from one real build.
 
 1. Unlock Live AI (owner code) and run a journey in Live mode — ideally from SPARK cards or Surprise Me (an own idea only replays if typed identically).
