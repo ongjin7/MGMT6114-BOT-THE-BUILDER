@@ -116,7 +116,7 @@ export function AppShell({
               href={hrefFor(n.href)}
               aria-current={pathname === n.href ? "page" : undefined}
               onClick={(e) => onNavigate && !onNavigate(n.href) && e.preventDefault()}
-              className={`eyebrow shrink-0 rounded-[2px] px-2 py-1.5 ${pathname === n.href ? "bg-ink text-paper" : "text-ink-2"}`}
+              className={`eyebrow flex min-h-11 shrink-0 items-center rounded-[2px] px-2.5 ${pathname === n.href ? "bg-ink text-paper" : "text-ink-2"}`}
             >
               {n.n} {n.label}
             </Link>

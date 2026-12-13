@@ -272,7 +272,7 @@ export function ConceptView() {
                 <p className="editorial mt-2 max-w-2xl text-xl text-ink-2">{c.v2?.proposition ?? pkg.designRationale}</p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <button onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">
+                <button onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))} className="inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-wider text-ink-2 hover:text-cobalt">
                   ← Return to Studio
                 </button>
                 <button onClick={() => setSaveOpen(true)} className="group inline-flex items-center gap-3 rounded-full bg-ink px-6 py-3 font-mono text-xs uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
@@ -327,7 +327,7 @@ export function ConceptView() {
                       <span className="block aspect-[3/2] w-24 shrink-0 overflow-hidden rounded-lg bg-white/[0.06]">
                         {img ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={img.url} alt="" className="h-full w-full object-cover" />
+                          <img src={img.url.startsWith("/api/assets/") ? `${img.url}?w=320` : img.url} alt="" className="h-full w-full object-cover" />
                         ) : (
                           <span className="flex h-full w-full items-center justify-center text-white/55">{running ? <Spinner className="h-5 w-5" /> : <ViewIcon k={t.kind} />}</span>
                         )}

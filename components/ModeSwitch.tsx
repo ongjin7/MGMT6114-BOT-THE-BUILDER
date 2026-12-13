@@ -21,7 +21,7 @@ export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null;
   if (!mode) return null;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} className="rounded-[2px] focus-visible:outline-signal">
+      <button onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} className="inline-flex min-h-11 items-center rounded-[2px] focus-visible:outline-signal">
         <ModeBadge mode={mode} />
       </button>
       {open && (

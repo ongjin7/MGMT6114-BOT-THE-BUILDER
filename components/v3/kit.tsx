@@ -151,7 +151,7 @@ export function SlimProgress({ round, reachable, onGo }: { round: RoundKey; reac
               onClick={() => onGo(r.key)}
               aria-current={now ? "step" : undefined}
               title={`${r.tagline} · ARCHITECT stage${r.stages.length > 1 ? "s" : ""} ${r.stages.join(", ")}`}
-              className={`flex items-center gap-1.5 font-mono text-[0.72rem] uppercase tracking-[0.16em] transition ${now ? "text-ink" : done ? "text-cobalt hover:underline" : "text-ink-3"} ${can ? "cursor-pointer" : "cursor-default"}`}
+              className={`flex min-h-11 items-center gap-1.5 font-mono text-[0.72rem] uppercase tracking-[0.16em] transition ${now ? "text-ink" : done ? "text-cobalt hover:underline" : "text-ink-3"} ${can ? "cursor-pointer" : "cursor-default"}`}
             >
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[0.6rem] ${now ? "bg-ink text-paper" : done ? "bg-cobalt text-white" : "border border-ink/25"}`}>{done ? "✓" : now ? "●" : ""}</span>
               {r.name}
@@ -249,7 +249,7 @@ export function DnaStrip({ items, className = "", full = false }: { items: DnaIt
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="font-semibold text-cobalt hover:underline"
+          className="inline-flex min-h-11 items-center font-semibold text-cobalt hover:underline lg:min-h-0"
         >
           {open ? "Hide" : "View all"}
         </button>
@@ -276,13 +276,13 @@ export function DnaStrip({ items, className = "", full = false }: { items: DnaIt
 /** One composition for every numbered section: number, heading, optional lead — all on the same left edge. */
 export function SectionHead({ n, title, lead, aside, className = "" }: { n?: string; title: string; lead?: ReactNode; aside?: ReactNode; className?: string }) {
   return (
-    <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 ${className}`}>
-      <span className="w-7 font-mono text-sm text-cobalt">{n ?? ""}</span>
+    <div className={`grid items-baseline gap-x-4 ${n ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1"} ${className}`}>
+      {n && <span className="w-7 font-mono text-sm text-cobalt">{n}</span>}
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.3rem)] font-extrabold uppercase leading-none tracking-tight">{title}</h2>
         {aside}
       </div>
-      {lead && <div className="col-start-2 mt-2 max-w-3xl text-[1rem] leading-relaxed text-ink-2">{lead}</div>}
+      {lead && <div className={`${n ? "col-start-2" : ""} mt-2 max-w-3xl text-[1rem] leading-relaxed text-ink-2`}>{lead}</div>}
     </div>
   );
 }

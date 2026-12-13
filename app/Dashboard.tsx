@@ -198,7 +198,7 @@ export function Dashboard() {
                     >
                       <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-[#121319]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {j.cover && <img src={j.cover} alt="" className="h-full w-full object-cover" />}
+                        {j.cover && <img src={`${j.cover}?w=320`} alt="" className="h-full w-full object-cover" />}
                       </span>
                       <span className="min-w-0">
                         <span className="block font-display text-lg font-bold uppercase leading-tight">{j.name ?? j.concept ?? `Journey ${j.slot}`}</span>
@@ -259,7 +259,7 @@ export function Dashboard() {
                   <div className="relative aspect-[4/3] overflow-hidden bg-[#121319]">
                     {p.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover/card:scale-[1.04]" />
+                      <img src={thumb(p.coverUrl, 960)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover/card:scale-[1.04]" />
                     ) : (
                       <div className="blueprint-dark flex h-full items-center justify-center">
                         <span className="font-display text-6xl font-extrabold uppercase text-cobalt-100/30">{(p.conceptName ?? p.name).slice(0, 2)}</span>
@@ -298,7 +298,7 @@ export function Dashboard() {
                     onClick={() => setConfirming(p.id)}
                     aria-label={`Delete ${p.name}`}
                     title="Delete project"
-                    className="absolute right-4 top-4 z-10 rounded-full bg-white/90 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-2 shadow-sm transition hover:text-[#c4321f] focus-visible:opacity-100 sm:opacity-0 sm:group-hover/card:opacity-100"
+                    className="absolute right-3 top-3 z-10 inline-flex min-h-11 items-center rounded-full bg-white/90 px-3.5 font-mono text-[10px] sm:right-4 sm:top-4 sm:min-h-0 sm:py-1.5 uppercase tracking-wider text-ink-2 shadow-sm transition hover:text-[#c4321f] focus-visible:opacity-100 sm:opacity-0 sm:group-hover/card:opacity-100"
                   >
                     Delete
                   </button>
@@ -360,4 +360,9 @@ export function Dashboard() {
       </section>
     </AppShell>
   );
+}
+
+/** A resized copy for cards (only our own private asset URLs support ?w=). */
+function thumb(url: string, w: 320 | 640 | 960) {
+  return url.startsWith("/api/assets/") && !url.includes("?") ? `${url}?w=${w}` : url;
 }

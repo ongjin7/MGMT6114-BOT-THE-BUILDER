@@ -459,6 +459,21 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
         />
       </div>
     </div>
+    {/* Phones/tablets: the Blender sits below the ingredients, so keep the mix and its action in reach. */}
+    {picked.length > 0 && (
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          <p className="min-w-0 flex-1 text-[0.92rem] leading-tight text-ink">
+            <strong className="font-semibold">{picked.length} in the Blender</strong>
+            <span className="block truncate text-ink-2">{picked.map((p) => p.name).join(" + ")}</span>
+          </p>
+          <button type="button" onClick={() => onCreate(picked)} className="min-h-12 shrink-0 rounded-full bg-ink px-5 font-mono text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-paper">
+            Blend →
+          </button>
+        </div>
+      </div>
+    )}
+    {picked.length > 0 && <div aria-hidden className="h-20 lg:hidden" />}
     </>
   );
 }
@@ -626,7 +641,7 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
         {items.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-cobalt/70">
             <svg viewBox="0 0 40 40" className="h-10 w-10 animate-[bob_2.4s_ease-in-out_infinite]" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M20 6v20m-7-7 7 7 7-7" /><path d="M8 32h24" /></svg>
-            <span className="mt-2 font-display text-xl font-semibold uppercase">Drop ingredients here</span>
+            <span className="mt-2 font-display text-xl font-semibold uppercase"><span className="hidden lg:inline">Drop ingredients here</span><span className="lg:hidden">Tap ingredients to add them</span></span>
           </div>
         )}
       </div>
@@ -885,12 +900,14 @@ function Workbench({
       </div>
       {limitHint && <p role="alert" className="mt-3 text-[0.95rem] font-medium text-route">You can combine two concepts at a time — deselect one first.</p>}
 
-      <div className={`mt-6 grid gap-5 ${compact ? "grid-cols-3" : "md:grid-cols-3"}`}>
+      <p className="mt-4 text-sm text-ink-2 md:hidden">Swipe to compare all three →</p>
+      {/* Phones: a swipeable row (never three squeezed columns); tablet/desktop: the three-up grid. */}
+      <div className="-mx-5 mt-3 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-3 sm:-mx-8 sm:px-8 md:mx-0 md:mt-6 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0 md:pb-0">
         {set.concepts.map((c, i) => {
           const on = picked.includes(c.id);
           const poster = <ConceptPoster name={c.name} principle={c.principle} icons={posterIcons(c.tags, set.ingredients)} />;
           return (
-            <article key={c.id} style={{ animationDelay: `${i * 90}ms` }} className="flex min-w-0 animate-rise flex-col">
+            <article key={c.id} style={{ animationDelay: `${i * 90}ms` }} className={`flex min-w-0 shrink-0 snap-center animate-rise flex-col md:w-auto ${compact ? "w-[58%]" : "w-[84%]"}`}>
               <button
                 onClick={() => togglePick(c.id)}
                 aria-pressed={on}
@@ -931,7 +948,7 @@ function Workbench({
               </button>
               {!compact && (
                 <>
-                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start rounded-full px-2 py-1 text-sm font-semibold text-cobalt hover:underline" aria-expanded={why === c.id}>
+                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-1 inline-flex min-h-11 items-center self-start rounded-full px-2 text-sm font-semibold text-cobalt hover:underline" aria-expanded={why === c.id}>
                     {why === c.id ? "− Hide the reasoning" : "+ Why this works"}
                   </button>
                   {why === c.id && (
@@ -993,7 +1010,7 @@ function Workbench({
                         record={sk.rec(o.sketchId)}
                         pending={sk.pending(o.sketchId)}
                         alt={o.name}
-                        className={objects.length > 1 ? "aspect-[3/4] rounded-none" : "aspect-[4/3] max-h-[72vh] rounded-none"}
+                        className={objects.length > 1 ? "aspect-[3/4] rounded-none" : "aspect-[4/3] max-h-[52vh] rounded-none lg:max-h-[72vh]"}
                         fit="contain"
                         natural
                         fallback={<ConceptPoster name={o.name} principle={o.principle} icons={posterIcons(o.tags, set.ingredients)} />}
@@ -1195,11 +1212,11 @@ function Reveal({
         </div>
 
         {/* the creative action: one indicator on the BEFORE → AFTER line (pointing down on small screens) */}
-        <div className="flex items-center justify-center gap-3 py-2 lg:col-start-2 lg:row-start-2 lg:flex-col lg:py-0">
+        <div className="flex flex-col items-center justify-center gap-1.5 py-2 lg:col-start-2 lg:row-start-2 lg:gap-3 lg:py-0">
           <span className="max-w-[11rem] rounded-full bg-ink px-4 py-2 text-center text-sm font-semibold uppercase leading-tight tracking-wide text-signal">
             {actions.length ? actions.map((k) => SHORT[k]).join(" + ") : dev.refinedFrom ? "Refined" : "Continued as is"}
           </span>
-          <svg viewBox="0 0 64 16" className="h-4 w-16 rotate-90 text-route lg:rotate-0" aria-hidden>
+          <svg viewBox="0 0 64 16" className="my-3 h-4 w-10 rotate-90 text-route lg:my-0 lg:w-16 lg:rotate-0" aria-hidden>
             <path d="M2 8H56M48 2l8 6-8 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>

@@ -612,7 +612,7 @@ function Scale({
             title={levels[n].label}
             tabIndex={v === n ? 0 : -1}
             onClick={() => onChange(n)}
-            className={`relative flex-1 rounded-md outline-none transition-all duration-300 focus-visible:ring-2 focus-visible:ring-cobalt/40 focus-visible:ring-offset-2 ${
+            className={`relative flex-1 rounded-md outline-none transition-all duration-300 before:absolute before:inset-x-0 before:-bottom-3 before:-top-5 before:content-[''] focus-visible:ring-2 focus-visible:ring-cobalt/40 focus-visible:ring-offset-2 ${
               n <= v ? "bg-cobalt" : "bg-ink/[0.08] hover:bg-cobalt/25"
             } ${n < v ? "opacity-70" : ""}`}
             style={{ height: 10 + n * 7 }}
