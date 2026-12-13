@@ -2,8 +2,7 @@ import { HttpError } from "../http";
 import type { VisualBrief } from "@/lib/v2/types";
 import { FORM_BOARD, type BoardRefs, type EnvironmentKey, type ExperienceKey, type MaterialKey } from "@/lib/v2/board";
 import "server-only";
-import { esc, type DiagramForm, type DiagramMod, type DiagramSpec } from "@/lib/diagrams";
-import { shortNote, sketchSvg } from "@/lib/sketch";
+import type { DiagramForm, DiagramMod } from "@/lib/diagrams";
 import type { ConceptOption, DevelopmentOut, EvaluationOut, Ingredient, SparkOut } from "@/lib/v2/types";
 import { ARCHETYPES, INGREDIENT_FORM, type Archetype } from "./demo-archetypes";
 import type { ConceptForModel, DevelopTask, StudioProvider } from "./studio";
@@ -386,64 +385,8 @@ export const demoProvider: StudioProvider = {
     throw new HttpError(422, "Demo preview: bespoke sketches appear once demo journeys are captured.", "demo_preview");
   },
 
-  async image(req) {
-    const spec = req.spec ?? { form: "stacked-stages", accent: null, mods: [] };
-    return { bytes: new TextEncoder().encode(demoIllustration(req.kind, req.conceptName, spec, req.scale, req.proposition)), contentType: "image/svg+xml" };
+  async image() {
+    // The pre-written library has no architectural visualisations; captured demo journeys provide real ones.
+    throw new HttpError(422, "Demo preview: this demo path has no captured architectural visualisation yet.", "demo_preview");
   },
 };
-
-/* --------------------- pre-made demo illustrations (SVG) --------------------- */
-
-function nest(svg: string, x: number, y: number, w: number, h: number) {
-  return svg.replace(/^<svg[^>]*?viewBox="([^"]+)"[^>]*>/, `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="$1">`);
-}
-
-function wrap(text: string, max: number) {
-  const out: string[] = [];
-  let line = "";
-  for (const w of text.split(/\s+/)) {
-    if ((line + " " + w).trim().length > max) {
-      out.push(line.trim());
-      line = w;
-    } else line += ` ${w}`;
-  }
-  if (line.trim()) out.push(line.trim());
-  return out;
-}
-
-function demoIllustration(kind: string, name: string, spec: DiagramSpec, scale?: { micro: string; meso: string; macro: string }, proposition?: string) {
-  const W = 1536;
-  const H = 1024;
-  const note = (t?: string, n = 24) => shortNote(t, n);
-  if (kind === "concept_sheet") {
-    const street = nest(sketchSvg("street", spec, { feature: note(scale?.macro, 28) }, "paper", { w: 520, h: 360 }), 30, 160, 900, 623);
-    const section = nest(sketchSvg("section", spec, { home: note(scale?.micro, 22), spaces: note(scale?.meso, 22), building: note(scale?.macro, 22) }, "paper", { w: 440, h: 300 }), 950, 180, 556, 379);
-    const lines = (["micro", "meso", "macro"] as const)
-      .map((k, i) => {
-        const y = 640 + i * 96;
-        const label = k === "micro" ? "THE HOME" : k === "meso" ? "THE SPACES" : "THE BUILDING";
-        const body = wrap(scale?.[k] ?? "", 40)
-          .slice(0, 2)
-          .map((l, j) => `<text x="980" y="${y + 30 + j * 28}" font-family="Georgia, serif" font-style="italic" font-size="22" fill="#1c1d24">${esc(l)}</text>`)
-          .join("");
-        return `<text x="980" y="${y}" font-family="monospace" font-size="16" letter-spacing="3" fill="#293fd5">${label}</text>${body}`;
-      })
-      .join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fbfaf6"/>
-<text x="40" y="70" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="52" fill="#1c1d24">${esc(name.toUpperCase())}</text>
-<text x="40" y="112" font-family="Georgia, serif" font-style="italic" font-size="26" fill="#4a4b55">${esc(proposition ?? "")}</text>
-<text x="40" y="150" font-family="monospace" font-size="16" letter-spacing="3" fill="#7b7c86">WHOLE BUILDING · STREET VIEW</text>
-<text x="980" y="160" font-family="monospace" font-size="16" letter-spacing="3" fill="#7b7c86">THE CREATIVE PRINCIPLE · SECTION</text>
-<line x1="950" y1="140" x2="950" y2="${H - 70}" stroke="#1c1d24" stroke-dasharray="6 6" stroke-opacity=".35"/>
-${street}${section}${lines}<text x="40" y="${H - 28}" font-family="monospace" font-size="18" fill="#7b7c86">DEMO MODE · pre-made schematic sketch, not AI-generated · surroundings indicative</text></svg>`;
-  }
-  const palette = kind === "night" ? "night" : kind === "rain" ? "rain" : "day";
-  // Title band on top, then the street scene scaled to fit below it (no overlap with hand notes).
-  const sh = H - 100;
-  const sw = Math.round((sh * 520) / 360);
-  const scene = nest(sketchSvg("street", spec, { feature: note(scale?.macro, 28) }, palette, { w: 520, h: 360 }), Math.round((W - sw) / 2), 100, sw, sh);
-  const fg = kind === "day" ? "#1c1d24" : "#f4f1e7";
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${palette === "night" ? "#0f1430" : palette === "rain" ? "#6f7b88" : "#fbfaf6"}"/>${scene}
-<text x="40" y="70" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="40" fill="${fg}">${esc(name.toUpperCase())}</text>
-<text x="${W - 40}" y="66" text-anchor="end" font-family="monospace" font-size="17" fill="${fg}" opacity=".85">DEMO MODE · pre-made schematic ${esc(kind)} sketch · not AI-generated</text></svg>`;
-}

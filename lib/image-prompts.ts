@@ -10,6 +10,8 @@ export function composeImagePrompt(
   pkg: ConceptPackage,
   site: SiteAnalysis | null,
   referenceNames: string[],
+  /** The approved version's visual brief and features: what the sheet must explain. */
+  concept?: { visual?: { format: string; centralIdea: string; mustShow: string[]; relationships: string[]; highlight: string }; features?: string[] },
 ): string {
   const siteBlock = site
     ? [
@@ -57,8 +59,17 @@ export function composeImagePrompt(
     siteBlock,
     refs,
     kind === "concept_sheet"
-      ? "FORMAT: landscape 16:9 concept sheet; consistent black architectural line drawings with light grey shading on white; left = overall whole-building design in its urban setting; right = sectional perspective, cutaway, axonometric or diagram of the creative principle. Competition-quality linework."
-      : "FORMAT: landscape realistic editorial exterior perspective in clear tropical daylight; believable scale, materials, shadows, vegetation and streetscape; competition-quality architectural photography look.",
+      ? [
+          "FORMAT: one landscape 3:2 architectural competition concept board on warm white paper, two panels with a clean gutter.",
+          "LEFT (about 60%): a compelling whole-building perspective of THIS design — distinctive massing and identity, articulated façades, real materials and textures, landscaping, people for scale, and the surrounding context — rendered as refined architectural illustration (crisp ink linework with soft watercolour washes), not a photo and not a basic geometric model.",
+          `RIGHT (about 40%): ${concept?.visual ? `a ${concept.visual.format.replace(/-/g, " ")} that explains the central creative principle: ${concept.visual.centralIdea}. Show ${concept.visual.mustShow.join("; ")}. Make these relationships readable: ${concept.visual.relationships.join("; ")}.` : "the most suitable section, cutaway, axonometric or relationship diagram explaining how the central creative principle organises the building."}`,
+          concept?.visual ? `Highlight ${concept.visual.highlight} in a single cobalt-blue accent; everything else in ink, warm greys and natural material tones.` : "Use one cobalt-blue accent for the key idea; otherwise ink, warm greys and natural material tones.",
+          concept?.features?.length ? `Key features that must be visible and correct: ${concept.features.join("; ")}.` : "",
+          "NO TEXT anywhere in the image: no titles, labels, annotations, numbers, legends or lettering — the presentation adds its own labels.",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : "FORMAT: landscape realistic editorial exterior perspective in clear daylight suited to the site's climate; believable scale, materials, shadows, vegetation, people and streetscape; the same massing, façades and landscape as the concept sheet; competition-quality architectural photography look; no text.",
     guard,
   ]
     .filter(Boolean)

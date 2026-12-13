@@ -6,6 +6,7 @@ import type { ConceptPackage } from "../schemas";
 import type { DiagramSpec } from "../diagrams";
 import { POWER_UPS } from "./types";
 import type {
+  VisualBrief,
   ConceptOption,
   ConceptSet,
   DevelopInputs,
@@ -253,6 +254,8 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
     extras: {
       proposition: dev.proposition,
       diagram: dev.diagram,
+      developmentId: dev.id,
+      ...(dev.visual ? { visual: dev.visual } : {}),
       dna: designDna(s, devId),
       scale,
       mechanisms: mech,
@@ -269,10 +272,10 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
 
 export type StoryStep =
   | { kind: "ingredients"; items: Ingredient[] }
-  | { kind: "concept"; label: string; diagram?: DiagramSpec }
+  | { kind: "concept"; label: string; diagram?: DiagramSpec; id?: string; principle?: string }
   | { kind: "power"; powers: string[] }
   | { kind: "refine"; label: string; origin: "ai" | "human" }
-  | { kind: "final"; label: string; diagram: DiagramSpec };
+  | { kind: "final"; label: string; diagram: DiagramSpec; id?: string };
 
 /** Structured creative journey for the gallery's visual narrative — only what actually happened. */
 export function story(s: V2State, devId: string | null = s.activeDevelopmentId): StoryStep[] {
@@ -281,14 +284,14 @@ export function story(s: V2State, devId: string | null = s.activeDevelopmentId):
   const set = s.conceptSets.find((x) => x.id === chain[0].inputs.conceptSetId);
   const steps: StoryStep[] = [{ kind: "ingredients", items: usedIngredients(s, devId) }];
   const picked = (set?.concepts ?? []).filter((c) => chain[0].inputs.conceptIds.includes(c.id));
-  for (const c of picked) steps.push({ kind: "concept", label: c.name, diagram: c.diagram });
+  for (const c of picked) steps.push({ kind: "concept", label: c.name, diagram: c.diagram, id: c.id, principle: c.principle });
   if (chain[0].inputs.ownDirection) steps.push({ kind: "concept", label: "Your own direction" });
   for (const d of chain) {
     if (d.refinedFrom) steps.push({ kind: "refine", label: d.refinedFrom.origin === "human" ? "Your refinement" : d.refinedFrom.refinement.split(" — ")[0], origin: d.refinedFrom.origin });
     else if (d.inputs.powerUps.length) steps.push({ kind: "power", powers: d.inputs.powerUps });
   }
   const last = chain.at(-1)!;
-  steps.push({ kind: "final", label: last.name, diagram: last.diagram });
+  steps.push({ kind: "final", label: last.name, diagram: last.diagram, id: last.id });
   return steps;
 }
 
@@ -296,6 +299,9 @@ export type V2ConfirmedExtras = {
   story: StoryStep[];
   proposition: string;
   diagram: DiagramSpec;
+  /** The approved version: its id (for its sketch) and visual brief (for the final sheet). */
+  developmentId?: string;
+  visual?: VisualBrief;
   dna: DnaItem[];
   scale: { micro: string; meso: string; macro: string };
   mechanisms: { mechanism: string; how: string[] }[];

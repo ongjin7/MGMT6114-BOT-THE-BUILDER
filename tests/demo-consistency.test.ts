@@ -70,12 +70,11 @@ describe("Demo Mode stays consistent with the architect's real choices", () => {
     expect(dev.diagram.mods).toContain("twisted");
   });
 
-  it("demo images are drawn from the confirmed concept's own diagram and name", async () => {
+  it("demo never passes off a stand-in drawing as an architectural visualisation", async () => {
     const spec = { form: "rotating-modules", accent: null, mods: ["unstacked"] } as const;
-    const img = await demoProvider.image({ kind: "concept_sheet", prompt: "", references: [], conceptName: "Palazzo Unstacked", spec: { ...spec, mods: [...spec.mods] }, proposition: "Spaces adapt", scale: { micro: "m1", meso: "m2", macro: "m3" } });
-    const svg = new TextDecoder().decode(img.bytes);
-    expect(svg).toContain("PALAZZO UNSTACKED");
-    expect(svg).toContain("THE HOME");
-    expect(svg).toContain("pre-made schematic");
+    await expect(
+      demoProvider.image({ kind: "concept_sheet", prompt: "", references: [], conceptName: "Palazzo Unstacked", spec: { ...spec, mods: [...spec.mods] }, proposition: "Spaces adapt", scale: { micro: "m1", meso: "m2", macro: "m3" } }),
+    ).rejects.toMatchObject({ status: 422, code: "demo_preview" });
   });
+
 });

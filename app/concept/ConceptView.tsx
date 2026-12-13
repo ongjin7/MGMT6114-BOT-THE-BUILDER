@@ -14,10 +14,10 @@ import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
 import { scaleNames } from "@/lib/v2/scale-names";
 import { Scorecard } from "@/components/v2/parts";
-import { Icon } from "@/components/v2/Icon";
-import { Sketch } from "@/components/v3/Sketch";
-import { shortNote } from "@/lib/sketch";
+import { Illustration } from "@/components/v3/Illustration";
+import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
 import { Disclosure, DnaStrip, PowerIcon } from "@/components/v3/kit";
+import type { SketchRecord } from "@/lib/v2/types";
 import { POWER_UPS, type PowerUpKey } from "@/lib/v2/types";
 import type { ImageKind } from "@/lib/schemas";
 
@@ -50,11 +50,14 @@ function Celebration() {
 }
 
 const TABS: { kind: ImageKind; label: string; icon: string; blurb: string }[] = [
-  { kind: "concept_sheet", label: "Concept Sheet", icon: "▦", blurb: "Whole-building design and the creative principle, in line drawing." },
-  { kind: "day", label: "Day", icon: "☀", blurb: "Realistic daytime perspective in its site context." },
-  { kind: "night", label: "Night", icon: "☾", blurb: "An edit of the day render — lighting only." },
-  { kind: "rain", label: "Rain", icon: "☂", blurb: "An edit of the day render — weather only." },
+  { kind: "concept_sheet", label: "Concept Sheet", icon: "▦", blurb: "The whole building and the principle that shapes it." },
+  { kind: "day", label: "Day", icon: "☀", blurb: "The building in realistic daylight, in its setting." },
+  { kind: "night", label: "Night", icon: "☾", blurb: "Architectural lighting and atmosphere after dark — an edit of the Day view." },
+  { kind: "rain", label: "Rain", icon: "☂", blurb: "How the building meets weather and landscape — an edit of the Day view." },
 ];
+
+/** A real architectural image — not an older Demo build's programmatic placeholder drawing. */
+const isCaptured = (img?: { contentType?: string }) => !!img && !String(img.contentType ?? "").includes("svg");
 
 type ImgState = { status: "idle" | "running" | "error"; error?: string; startedAt?: number };
 
@@ -115,6 +118,8 @@ export function ConceptView() {
       const sheet = existing || p.data.pendingImages.concept_sheet ? Promise.resolve(p) : generate("concept_sheet", p.data.concept!.conceptVersion);
       sheet.then((np) => {
         const url = np?.data.images.concept_sheet?.url;
+        // Demo path without a captured sheet: open the gallery's preview board, not an error.
+        if (!np && p.projectMode !== "live") return (setPhase(null), done());
         if (!np || (!url && !np.data.pendingImages.concept_sheet)) return setPhase("error");
         if (!url) return (setPhase(null), done());
         setPhase("loading");
@@ -233,10 +238,9 @@ export function ConceptView() {
           <section className="bg-paper">
             <div className="mx-auto flex max-w-[1500px] flex-wrap items-end justify-between gap-6 px-5 pb-6 pt-8 sm:px-8">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <span className="eyebrow text-ink-3">Concept Gallery</span>
-                  <span className={`eyebrow ${project.status === "saved" ? "text-ok" : "text-ink-3"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Not saved yet"}</span>
-                  {c.mock && <span className="eyebrow text-route">Pre-generated demonstration</span>}
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className={`rounded-full px-3 py-1 font-semibold ${project.status === "saved" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Approved · not saved yet"}</span>
+                  <span className={`rounded-full px-3 py-1 font-semibold ${project.projectMode === "live" ? "bg-cobalt-50 text-cobalt" : "bg-[#fde7e2] text-route"}`}>{project.projectMode === "live" ? "Live AI" : "Demo · pre-generated"}</span>
                 </div>
                 <h1 className="mt-2 font-display text-[clamp(2.2rem,4.2vw,3.6rem)] font-extrabold uppercase leading-none tracking-tight">{pkg.conceptName}</h1>
                 <p className="editorial mt-2 max-w-2xl text-xl text-ink-2">{c.v2?.proposition ?? pkg.designRationale}</p>
@@ -271,6 +275,8 @@ export function ConceptView() {
                 key={tab}
                 tab={TABS.find((t) => t.kind === tab)!}
                 project={project}
+                notes={(c.v2?.dna ?? []).filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint")).map((d) => d.label).slice(0, 5)}
+                sketch={c.v2?.developmentId ? project.data.v2?.sketches?.[c.v2.developmentId] : undefined}
                 state={imgs[tab]}
                 onGenerate={() => generate(tab, c.conceptVersion)}
                 onGenerateDay={() => {
@@ -280,8 +286,9 @@ export function ConceptView() {
               />
               <div role="tablist" aria-label="Views" className="flex gap-3 overflow-x-auto lg:flex-col">
                 {TABS.map((t) => {
-                  const img = project.data.images[t.kind];
+                  const img = isCaptured(project.data.images[t.kind]) ? project.data.images[t.kind] : undefined;
                   const running = imgs[t.kind]?.status === "running" || !!project.data.pendingImages[t.kind];
+                  const demo = project.projectMode !== "live";
                   return (
                     <button
                       key={t.kind}
@@ -300,20 +307,20 @@ export function ConceptView() {
                       </span>
                       <span className="flex items-center justify-between px-3 py-2 text-xs">
                         <span className="font-mono uppercase tracking-wider">{t.label}</span>
-                        <span className="text-white/40">{img ? "" : running ? "…" : "+"}</span>
+                        <span className="text-white/50">{img ? "" : running ? "…" : demo ? "—" : "+ Generate"}</span>
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <p className="text-xs text-white/40 lg:col-span-2">
-                Schematic and illustrative visualisations. Surroundings are indicative; views may not be exactly consistent; no engineering, regulatory or survey validation is implied.
+              <p className="text-sm text-white/50 lg:col-span-2">
+                Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.
               </p>
             </div>
           </section>
 
           {/* Editorial content */}
-          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} buildingType={project.data.brief.buildingType} /> : (
+          {c.v2 ? <V2Story c={c as ConfirmedConcept & { v2: V2ConfirmedExtras }} buildingType={project.data.brief.buildingType} sketches={project.data.v2?.sketches ?? {}} /> : (
           <section className="mx-auto grid max-w-[1600px] gap-12 px-5 py-14 lg:grid-cols-[1fr_1fr]">
             <Block n="01" title="Creative development">
               <dl className="space-y-4">
@@ -432,22 +439,27 @@ export function ConceptView() {
 function ImagePanel({
   tab,
   project,
+  notes,
+  sketch,
   state,
   onGenerate,
   onGenerateDay,
 }: {
   tab: (typeof TABS)[number];
   project: ClientProject;
+  notes: string[];
+  sketch?: SketchRecord;
   state?: ImgState;
   onGenerate: () => void;
   onGenerateDay: () => void;
 }) {
   const live = project.projectMode === "live" || (project.projectMode === "legacy" && project.aiMode === "live");
-  const cost = live ? "1 image · uses API credit" : "pre-made demo view · free";
-  const img = project.data.images[tab.kind];
+  const raw = project.data.images[tab.kind];
+  const img = isCaptured(raw) ? raw : undefined;
   const serverRunning = !!project.data.pendingImages[tab.kind];
   const running = state?.status === "running" || serverRunning;
-  const needsDay = (tab.kind === "night" || tab.kind === "rain") && !project.data.images.day;
+  const needsDay = (tab.kind === "night" || tab.kind === "rain") && !isCaptured(project.data.images.day);
+  const c = project.data.concept!;
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!running) return;
@@ -459,61 +471,102 @@ function ImagePanel({
   }, [running]);
 
   return (
-    <div role="tabpanel" className="mt-5">
-      <div className="relative mx-auto flex aspect-[3/2] w-full max-w-[calc((100vh-12rem)*1.5)] items-center justify-center overflow-hidden border border-white/10 bg-[#121319]">
+    <div role="tabpanel" aria-label={tab.label}>
+      <div className={`relative mx-auto flex w-full max-w-[calc((100vh-10rem)*1.5)] items-center justify-center overflow-hidden rounded-sm bg-[#0d0e13] shadow-[0_40px_80px_-40px_rgba(0,0,0,.9)] ${!img && !live && tab.kind === "concept_sheet" ? "min-h-[18rem] sm:aspect-[3/2]" : "aspect-[3/2]"}`}>
         {img ? (
-          <a href={img.url} target="_blank" rel="noopener" className="block h-full w-full" aria-label={`Open ${tab.label} full size`}>
+          <a href={img.url} target="_blank" rel="noopener" className="block h-full w-full bg-white" aria-label={`Open ${tab.label} at full size`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={`${tab.label} of the confirmed concept`} className="h-full w-full animate-rise object-contain" />
+            <img src={img.url} alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
           </a>
         ) : running ? (
           <div className="text-center" role="status" aria-live="polite">
-            <div className="mx-auto h-1 w-64 overflow-hidden bg-white/10">
+            <div className="mx-auto h-1 w-64 overflow-hidden rounded-full bg-white/10">
               <div className="h-full w-1/3 animate-[scan_1.4s_infinite] bg-signal" />
             </div>
-            <p className="display mt-5 text-3xl">Generating {tab.label}</p>
-            <p className="eyebrow mt-2 text-cobalt-100">{elapsed}s · typically 30–120s</p>
+            <p className="mt-5 font-display text-3xl font-bold">Generating the {tab.label.toLowerCase()}</p>
+            <p className="mt-2 text-sm text-white/60">{elapsed}s · usually 30–120 seconds</p>
           </div>
-        ) : state?.status === "error" ? (
+        ) : state?.status === "error" && live ? (
           <div className="max-w-md px-6 text-center">
-            <p className="text-route">{state.error}</p>
-            <Button variant="signal" className="mt-4" onClick={onGenerate}>
-              Retry {tab.label}
-            </Button>
+            <p className="text-[1.05rem] text-white">{state.error}</p>
+            <button onClick={onGenerate} className="mt-5 rounded-full bg-signal px-6 py-3 text-sm font-semibold text-ink">Retry {tab.label}</button>
+          </div>
+        ) : !live && tab.kind === "concept_sheet" ? (
+          <DemoPreviewBoard project={project} notes={notes} sketch={sketch} />
+        ) : !live ? (
+          <div className="max-w-md px-6 text-center text-white/80">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/5 text-white/60"><ViewIcon k={tab.kind} /></span>
+            <p className="mt-4 font-display text-2xl font-bold text-white">{tab.label} view not in this demo</p>
+            <p className="mt-2 text-[0.95rem]">Demo Mode only shows views captured from a real Live run. In Live AI Mode you can generate it on request.</p>
           </div>
         ) : (
           <div className="max-w-md px-6 text-center">
-            <p className="display text-3xl">{tab.label}</p>
-            <p className="mt-2 text-sm text-cobalt-100">{tab.blurb}</p>
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/[0.06] text-signal"><ViewIcon k={tab.kind} /></span>
+            <p className="mt-4 font-display text-3xl font-bold text-white">{tab.label}</p>
+            <p className="mt-2 text-[0.98rem] text-white/75">{tab.blurb}</p>
             {needsDay ? (
               <>
-                <p className="mt-4 text-sm text-signal">
-                  {tab.label} is an edit of the Day perspective, so the building, camera and surroundings stay the same. The Day view is needed first.
-                </p>
-                <Button variant="signal" className="mt-4" onClick={onGenerateDay}>
-                  Generate Day first · {live ? "1 image" : "free"}
-                </Button>
+                <p className="mt-4 text-[0.95rem] text-signal">This view is an edit of the Day view, so the building, camera and surroundings stay identical. Generate Day first.</p>
+                <button onClick={onGenerateDay} className="mt-5 rounded-full bg-signal px-6 py-3 text-sm font-semibold text-ink hover:bg-white">Generate Day first</button>
               </>
             ) : (
-              <>
-                <Button variant="signal" className="mt-5" onClick={onGenerate}>
-                  Generate {tab.label}
-                </Button>
-                <p className="eyebrow mt-2 text-cobalt-100">{cost}</p>
-              </>
+              <button onClick={onGenerate} className="mt-5 rounded-full bg-signal px-6 py-3 text-sm font-semibold text-ink hover:bg-white">Generate {tab.label}</button>
             )}
+            <p className="mt-3 text-sm text-white/55">Optional · 1 image · uses API credit</p>
           </div>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-cobalt-100">
-          {tab.blurb} {img?.mock && <Tag tone="route">Demo placeholder</Tag>}
-        </span>
-        {img && (
-          <a href={`${img.url}?download=1`} className="eyebrow border border-white/30 px-3 py-2 hover:border-signal hover:text-signal">
-            ↓ Download
-          </a>
+
+      {/* keyed notes: labels live here, not inside the image, so they stay accurate and readable */}
+      <div className="mt-5 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
+        {img && tab.kind === "concept_sheet" && notes.length > 0 ? (
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-semibold text-signal">On this sheet</span>
+            <ol className="mt-2 grid gap-x-8 gap-y-1.5 text-[0.98rem] text-white/85 sm:grid-cols-2">
+              {notes.map((n, i) => (
+                <li key={n} className="flex gap-2.5"><span className="font-mono text-sm text-signal">{String(i + 1).padStart(2, "0")}</span>{n}</li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p className="max-w-2xl text-[0.98rem] text-white/70">{tab.blurb}</p>
         )}
+        <div className="flex items-center gap-3">
+          {img && (raw?.mock ? <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-white/75">Captured demo image</span> : <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-white/75">Generated for this design</span>)}
+          {img && (
+            <a href={`${img.url}?download=1`} className="rounded-full px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:text-signal hover:ring-signal">
+              ↓ Download original
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Demo without a captured sheet: an honest presentation board of the approved design — never a stand-in drawing. */
+function DemoPreviewBoard({ project, notes, sketch }: { project: ClientProject; notes: string[]; sketch?: SketchRecord }) {
+  const c = project.data.concept!;
+  const hasSketch = sketch?.status === "ready" && !!sketch.asset;
+  return (
+    <div className="grid h-full w-full gap-6 bg-[#fbfaf6] p-6 text-ink sm:grid-cols-[1.2fr_1fr] sm:p-10">
+      <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-ink/[0.07]">
+        {hasSketch ? (
+          <SketchFrame record={sketch} pending={false} alt={`Approved concept sketch: ${c.pkg.conceptName}`} className="h-full w-full rounded-none" fit="contain" />
+        ) : (
+          <ConceptPoster name={c.pkg.conceptName} principle={c.v2?.proposition} />
+        )}
+      </div>
+      <div className="flex min-h-0 flex-col justify-center">
+        <span className="text-sm font-semibold text-route">Demo preview · key features</span>
+        {notes.length > 0 && (
+          <ol className="mt-4 space-y-1.5 text-[0.98rem]">
+            {notes.map((n, i) => <li key={n} className="flex gap-2.5"><span className="font-mono text-sm text-cobalt">{String(i + 1).padStart(2, "0")}</span>{n}</li>)}
+          </ol>
+        )}
+        <p className="mt-5 text-sm text-ink-2">
+          {hasSketch ? "This is the approved concept sketch. " : ""}The full architectural concept sheet for this demo path hasn&apos;t been captured yet — it appears once a Live run of this journey is saved to the demo library.
+        </p>
       </div>
     </div>
   );
@@ -694,7 +747,7 @@ function Archive({ project }: { project: ClientProject }) {
 
 /* ------------------------------ V2 gallery story ------------------------------ */
 
-function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; buildingType: string }) {
+function V2Story({ c, buildingType, sketches }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; buildingType: string; sketches: Record<string, SketchRecord> }) {
   const x = c.v2;
   const names = scaleNames(buildingType);
   const ev = x.evaluation;
@@ -707,47 +760,11 @@ function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedE
   ];
   return (
     <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
-      {/* The story behind your building — a visual narrative */}
-      <section aria-label="Design journey">
-        <span className="text-sm font-semibold text-cobalt">Design journey</span>
-        <ol className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-6">
-          {story.map((st, i) => (
-            <li key={i} className="flex items-center gap-4">
-              {st.kind === "ingredients" && (
-                <span className="flex items-center gap-2">
-                  {st.items.map((ing) => (
-                    <span key={ing.id} title={`${ing.name} — ${ing.principle || "your idea"}`} className="flex flex-col items-center">
-                      <span className={`flex h-14 w-14 items-center justify-center rounded-full ring-1 ring-ink/10 ${ing.origin === "human" ? "bg-signal-50" : ing.origin === "library" ? "bg-[#fde7e2] text-route" : "bg-cobalt-50 text-cobalt"}`}>
-                        <Icon name={ing.icon} className="h-7 w-7" />
-                      </span>
-                      <span className="mt-1 max-w-[6rem] truncate text-[0.7rem] text-ink-2">{ing.name}</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-              {st.kind === "concept" && (
-                <span className="flex flex-col items-center">
-                  {st.diagram ? <Sketch kind="elevation" spec={st.diagram} className="h-24 w-24" /> : <span className="hand text-xl">your direction</span>}
-                  <span className="text-[0.72rem] text-ink-2">{st.label}</span>
-                </span>
-              )}
-              {st.kind === "power" && (
-                <span className="flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-signal">
-                  {st.powers.map((k) => <PowerIcon key={k} k={k as PowerUpKey} className="h-4 w-4" />)}
-                  <span className="ml-1 font-mono text-[0.66rem] uppercase tracking-wider">{st.powers.map((k) => POWER_UPS.find((p) => p.key === k)?.label).join(" + ")}</span>
-                </span>
-              )}
-              {st.kind === "refine" && <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.66rem] uppercase tracking-wider text-cobalt">Refined · {st.label}</span>}
-              {st.kind === "final" && (
-                <span className="flex flex-col items-center">
-                  <Sketch kind="street" spec={st.diagram} palette="day" className="h-32 w-48 overflow-hidden rounded-xl" />
-                  <span className="font-display text-lg font-bold uppercase">{st.label}</span>
-                </span>
-              )}
-              {i < story.length - 1 && <span aria-hidden className="text-xl text-route">→</span>}
-            </li>
-          ))}
-        </ol>
+      {/* How the concept evolved — inspirations → principles → creative actions → final concept */}
+      <section aria-label="How the concept evolved">
+        <h2 className="font-display text-[clamp(1.8rem,3vw,2.6rem)] font-extrabold uppercase leading-none tracking-tight">How the concept evolved</h2>
+        <p className="mt-2 max-w-3xl text-[1rem] text-ink-2">From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step.</p>
+        <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} />
       </section>
 
       <section className="mt-14 grid gap-10 md:grid-cols-[2fr_3fr]">
@@ -776,13 +793,10 @@ function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedE
           </div>
         </Disclosure>
         <Disclosure title="Design development" meta="micro · meso · macro">
-          <div className="grid gap-8 md:grid-cols-3">
-            <Sketch kind="section" spec={x.diagram} text={{ home: shortNote(x.scale.micro, 22), spaces: shortNote(x.scale.meso, 22), building: shortNote(x.scale.macro, 22) }} className="aspect-[22/15] w-full md:col-span-1" />
-            <div className="space-y-3 md:col-span-2">
-              <p><strong className="block font-display uppercase">{names.micro}</strong>{x.scale.micro}</p>
-              <p><strong className="block font-display uppercase">{names.meso}</strong>{x.scale.meso}</p>
-              <p><strong className="block font-display uppercase">{names.macro}</strong>{x.scale.macro}</p>
-            </div>
+          <div className="grid gap-6 text-[0.98rem] md:grid-cols-3">
+            <p><strong className="block font-display text-lg uppercase">{names.micro}</strong><span className="text-ink-2">{x.scale.micro}</span></p>
+            <p><strong className="block font-display text-lg uppercase">{names.meso}</strong><span className="text-ink-2">{x.scale.meso}</span></p>
+            <p><strong className="block font-display text-lg uppercase">{names.macro}</strong><span className="text-ink-2">{x.scale.macro}</span></p>
           </div>
         </Disclosure>
         <Disclosure title="Human–AI contributions" meta={`${x.contributions.humanIdeas.length} original human ideas`}>
@@ -839,6 +853,110 @@ function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedE
   );
 }
 
+
+const ORIGIN_LABEL = { human: "Your idea", ai: "BOT suggestion", library: "Wildcard", joint: "Developed together" } as const;
+const ORIGIN_DOT = { human: "bg-signal ring-1 ring-ink/50", ai: "bg-cobalt", library: "bg-route", joint: "bg-[linear-gradient(90deg,#f1cf54_50%,#293fd5_50%)]" } as const;
+
+function Arrow() {
+  return (
+    <svg viewBox="0 0 40 16" className="mx-auto h-4 w-10 shrink-0 rotate-90 text-route lg:rotate-0" aria-hidden>
+      <path d="M2 8H34M28 2l7 6-7 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Thumb({ record, name, principle }: { record?: SketchRecord; name: string; principle?: string }) {
+  return record?.status === "ready" && record.asset ? (
+    <SketchFrame record={record} pending={false} alt={name} className="aspect-[4/3] w-full rounded-xl ring-1 ring-ink/[0.07]" fit="contain" />
+  ) : (
+    <div className="aspect-[4/3] w-full overflow-hidden rounded-xl ring-1 ring-ink/[0.07]"><ConceptPoster name={name} principle={principle} /></div>
+  );
+}
+
+/** The creative journey as four stages, using what actually happened (and the real sketches where they exist). */
+function Evolution({ story, sketches, mechanisms }: { story: V2ConfirmedExtras["story"]; sketches: Record<string, SketchRecord>; mechanisms: V2ConfirmedExtras["mechanisms"] }) {
+  const ings = story.find((s) => s.kind === "ingredients");
+  const concepts = story.filter((s): s is Extract<typeof s, { kind: "concept" }> => s.kind === "concept");
+  const moves = story.filter((s) => s.kind === "power" || s.kind === "refine");
+  const final = story.find((s): s is Extract<typeof s, { kind: "final" }> => s.kind === "final");
+  const col = "rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]";
+  const head = "text-sm font-semibold uppercase tracking-wide text-ink-2";
+  return (
+    <div className="mt-7">
+      <div className="grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1fr_auto_0.8fr_auto_1.2fr]">
+        <div className={col}>
+          <h3 className={head}>Inspirations</h3>
+          <ul className="mt-3 space-y-3">
+            {(ings?.kind === "ingredients" ? ings.items : []).map((i) => (
+              <li key={i.id} className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper ring-1 ring-ink/10">
+                  {i.origin === "human" ? <span className="hand text-lg">“”</span> : <Illustration icon={i.icon} className="h-8 w-8" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold leading-tight text-ink">{i.name}</span>
+                  {i.principle && <span className="block text-sm leading-snug text-ink-2">{i.principle}</span>}
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT[i.origin]}`} />{ORIGIN_LABEL[i.origin]}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <Arrow />
+        <div className={col}>
+          <h3 className={head}>Principles explored</h3>
+          <div className={`mt-3 grid gap-3 ${concepts.length > 1 ? "grid-cols-2 lg:grid-cols-1" : ""}`}>
+            {concepts.map((cpt) => (
+              <figure key={cpt.label}>
+                {cpt.id ? <Thumb record={sketches[cpt.id]} name={cpt.label} principle={cpt.principle} /> : <div className="hand flex aspect-[4/3] items-center justify-center rounded-xl bg-signal-50 p-3 text-center text-xl">your own direction</div>}
+                <figcaption className="mt-1.5 text-sm"><span className="font-semibold text-ink">{cpt.label}</span>{cpt.principle && <span className="block text-ink-2">{cpt.principle}</span>}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+        <Arrow />
+        <div className={`${col} flex flex-col`}>
+          <h3 className={head}>Creative moves</h3>
+          <ul className="mt-3 space-y-2">
+            {moves.length ? (
+              moves.map((m, i) =>
+                m.kind === "power" ? (
+                  <li key={i} className="flex flex-wrap gap-1.5">
+                    {m.powers.map((k) => (
+                      <span key={k} className="flex items-center gap-1.5 rounded-full bg-ink py-1 pl-1 pr-3 text-signal">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white"><PowerIcon k={k as PowerUpKey} className="h-4 w-4" /></span>
+                        <span className="text-sm font-semibold">{POWER_UPS.find((p) => p.key === k)?.label}</span>
+                      </span>
+                    ))}
+                  </li>
+                ) : m.kind === "refine" ? (
+                  <li key={i} className="flex items-center gap-1.5 text-sm"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT[m.origin === "human" ? "human" : "joint"]}`} /><span className="font-semibold">Refined:</span> {m.label}</li>
+                ) : null,
+              )
+            ) : (
+              <li className="text-sm text-ink-2">Continued as chosen.</li>
+            )}
+          </ul>
+          {mechanisms.length > 0 && (
+            <ul className="mt-auto space-y-1.5 border-t border-ink/10 pt-3 text-sm text-ink-2">
+              {mechanisms.map((m) => <li key={m.mechanism}><strong className="text-ink">{m.mechanism}</strong> — {m.how[0]}</li>)}
+            </ul>
+          )}
+        </div>
+        <Arrow />
+        <div className="rounded-2xl bg-ink p-5 text-paper">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-signal">Final concept</h3>
+          {final && (
+            <figure className="mt-3">
+              {final.id ? <Thumb record={sketches[final.id]} name={final.label} /> : null}
+              <figcaption className="mt-2 font-display text-xl font-bold uppercase leading-tight">{final.label}</figcaption>
+            </figure>
+          )}
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-paper/70"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed together · approved by you</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Owner-only: copy this finished Live build into a Demo journey slot (no AI call). */
 function CaptureJourney({ projectId }: { projectId: string }) {

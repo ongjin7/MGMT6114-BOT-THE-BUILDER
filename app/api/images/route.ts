@@ -87,7 +87,8 @@ export const POST = handle(async (req: Request) => {
     const pkg = scale
       ? { ...concept.pkg, designSpecification: `${concept.pkg.designSpecification} Scale-up — micro: ${scale.micro} Meso: ${scale.meso} Macro: ${scale.macro}` }
       : concept.pkg;
-    const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label));
+    const features = (concept.v2?.dna ?? []).filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint")).map((d) => d.label);
+    const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label), { visual: concept.v2?.visual, features });
     const provider = await resolveProvider(mode, rec.data.v2?.demoJourney);
     const out = await provider.image({
       kind: body.kind,

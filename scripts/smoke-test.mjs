@@ -189,23 +189,32 @@ ok(!ideas.includes(s1.name), "selecting BOT's ingredient is a decision, not an o
 ok(p.data.concept.v2.journey.length >= 3, `journey: ${p.data.concept.v2.journey.join(" → ")}`);
 const v = p.data.concept.conceptVersion;
 const img = (kind) => call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: v } });
-ok((await img("concept_sheet")).status === 200, "concept sheet generated (the only automatic image)");
-p = (await call(`/api/projects/${p.id}`)).json.project;
-ok(!p.data.images.day && !p.data.images.night, "day/night/rain not generated automatically");
-r = await img("night");
-ok(r.status === 409 && /day/i.test(r.json.error), "night explains it needs the day render first");
-ok((await img("day")).status === 200 && (await img("night")).status === 200, "day then night on request");
-r = await img("night");
-ok(r.json.cached === true, "requesting an existing image returns the cached one");
+if (EXPECT === "live") {
+  ok((await img("concept_sheet")).status === 200, "concept sheet generated (the only automatic image)");
+  p = (await call(`/api/projects/${p.id}`)).json.project;
+  ok(!p.data.images.day && !p.data.images.night, "day/night/rain not generated automatically");
+  r = await img("night");
+  ok(r.status === 409 && /day/i.test(r.json.error), "night explains it needs the day render first");
+  ok((await img("day")).status === 200 && (await img("night")).status === 200, "day then night on request");
+  r = await img("night");
+  ok(r.json.cached === true, "requesting an existing image returns the cached one");
+} else {
+  // Demo without captured journeys: no stand-in drawings — an honest "not captured" answer, nothing stored.
+  r = await img("concept_sheet");
+  ok(r.status === 422 && r.json.code === "demo_preview", "demo: no captured sheet → honest 'demo preview', no placeholder image");
+  p = (await call(`/api/projects/${p.id}`)).json.project;
+  ok(!p.data.images.concept_sheet && !Object.keys(p.data.pendingImages).length, "demo: nothing stored, nothing left pending");
+}
 
 console.log("Save & reopen");
 p = (await call(`/api/projects/${p.id}`)).json.project;
 r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "save", revision: p.revision, name: "The Living Opera" } });
 ok(r.status === 200 && r.json.project.status === "saved", "saved — no AI call");
 p = r.json.project;
-ok((await call("/api/projects")).json.projects.some((x) => x.id === p.id && x.coverUrl), "listed in Saved Project Builds with a cover");
+ok((await call("/api/projects")).json.projects.some((x) => x.id === p.id && (x.coverUrl || EXPECT === "demo")), "listed in Saved Project Builds (with a cover where an image exists)");
 const reopened = (await call(`/api/projects/${p.id}`)).json.project;
-ok(reopened.data.v2.aiCalls.length === 5 && reopened.data.images.concept_sheet.key === p.data.images.concept_sheet.key, "reopened without regenerating anything");
+ok(reopened.data.v2.aiCalls.length === 5 && reopened.data.images.concept_sheet?.key === p.data.images.concept_sheet?.key, "reopened without regenerating anything");
+ok(reopened.data.concept.v2.developmentId && reopened.data.v2.developments.length >= 2 && reopened.data.v2.conceptSets.length >= 1 && reopened.data.concept.v2.dna.length > 0 && reopened.data.v2.evaluations.length >= 1, "saved build keeps the whole journey: versions, concepts, DNA, reviews");
 
 console.log("Security");
 const saved = { ...cookies };
