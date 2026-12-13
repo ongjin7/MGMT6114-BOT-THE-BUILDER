@@ -1064,59 +1064,66 @@ function Reveal({
         })}
       </nav>
 
-      {/* BEFORE → ACTION → AFTER — one composition; the new design is the hero */}
-      <section aria-label="Transformation" className="mt-8 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)]">
-        {/* before + the move that was applied */}
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-2">Before</h3>
-          <div className={`mt-3 grid gap-3 ${sources.length > 1 ? "grid-cols-2 lg:grid-cols-1" : ""}`}>
-            {sources.length ? (
-              sources.map((s, i) => (
-                <figure key={s.name}>
-                  <div className="overflow-hidden rounded-[14px] bg-white ring-1 ring-ink/[0.07]">
-                    <SketchFrame
-                      record={sk.rec(sourceIds[i])}
-                      pending={sk.pending(sourceIds[i])}
-                      alt={`Before: ${s.name}`}
-                      className="aspect-[4/3] rounded-none"
-                      fit="contain"
-                      fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />}
-                    />
-                  </div>
-                  <figcaption className="mt-1.5 text-[0.95rem] font-medium text-ink">{s.name}</figcaption>
-                </figure>
-              ))
-            ) : (
-              <figure>
-                <div className="hand flex aspect-[4/3] items-center justify-center rounded-[14px] bg-signal-50 p-5 text-center text-2xl">“{dev.inputs.ownDirection || "Your direction"}”</div>
-                <figcaption className="mt-1.5 text-[0.95rem] font-medium text-ink">Your own concept</figcaption>
+      {/* BEFORE → ACTION → AFTER — one composition: labels share a row, the action sits on the line between the drawings */}
+      <section
+        aria-label="Transformation"
+        className="mt-8 grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,2.1fr)] lg:grid-rows-[auto_auto_auto]"
+      >
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-2 lg:col-start-1 lg:row-start-1">Before</h3>
+
+        {/* the original concept(s): sketch-shaped tiles (sheet panels are tall, single sketches square) */}
+        <div className={`grid content-center gap-3 lg:col-start-1 lg:row-start-2 ${sources.length > 1 ? "grid-cols-2" : ""}`}>
+          {sources.length ? (
+            sources.map((s, i) => (
+              <figure key={s.name} className="min-w-0">
+                <div className="overflow-hidden rounded-[14px] bg-white ring-1 ring-ink/[0.07]">
+                  <SketchFrame
+                    record={sk.rec(sourceIds[i])}
+                    pending={sk.pending(sourceIds[i])}
+                    alt={`Before: ${s.name}`}
+                    className={`${sources.length > 1 ? "aspect-[4/5]" : "aspect-square"} rounded-none`}
+                    fit="contain"
+                    fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />}
+                  />
+                </div>
+                <figcaption className="mt-1.5 truncate text-[0.95rem] font-medium text-ink">{s.name}</figcaption>
               </figure>
-            )}
-          </div>
-          {/* one transformation indicator */}
-          <div className="mt-5 flex items-center gap-3">
-            <span className="rounded-full bg-ink px-4 py-2 text-sm font-semibold uppercase tracking-wide text-signal">
-              {actions.length ? actions.map((k) => SHORT[k]).join(" + ") : dev.refinedFrom ? "Refined" : "Continued as is"}
-            </span>
-            <svg viewBox="0 0 60 16" className="h-4 w-14 text-route" aria-hidden><path d="M2 8H52M45 2l8 6-8 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <span className="text-sm font-semibold uppercase tracking-wide text-cobalt">After</span>
-          </div>
+            ))
+          ) : (
+            <figure>
+              <div className="hand flex aspect-square items-center justify-center rounded-[14px] bg-signal-50 p-5 text-center text-2xl">“{dev.inputs.ownDirection || "Your direction"}”</div>
+              <figcaption className="mt-1.5 text-[0.95rem] font-medium text-ink">Your own concept</figcaption>
+            </figure>
+          )}
         </div>
 
-        {/* after — the hero */}
-        <div>
-          <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-2 ring-cobalt">
-            <SketchFrame
-              record={sk.rec(dev.id)}
-              pending={sk.pending(dev.id)}
-              alt={`After: ${dev.name}`}
-              className="aspect-[4/3] animate-pop rounded-none"
-              fit="contain"
-              onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
-              fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
-            />
-          </div>
-          <h2 className="mt-5 font-display text-[clamp(2rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+        {/* the creative action: one indicator on the BEFORE → AFTER line (pointing down on small screens) */}
+        <div className="flex items-center justify-center gap-3 py-2 lg:col-start-2 lg:row-start-2 lg:flex-col lg:py-0">
+          <span className="max-w-[11rem] rounded-full bg-ink px-4 py-2 text-center text-sm font-semibold uppercase leading-tight tracking-wide text-signal">
+            {actions.length ? actions.map((k) => SHORT[k]).join(" + ") : dev.refinedFrom ? "Refined" : "Continued as is"}
+          </span>
+          <svg viewBox="0 0 64 16" className="h-4 w-16 rotate-90 text-route lg:rotate-0" aria-hidden>
+            <path d="M2 8H56M48 2l8 6-8 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-cobalt lg:col-start-3 lg:row-start-1">After</h3>
+
+        {/* after — the hero: shaped for the bespoke sketch (square drawings), shown whole */}
+        <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-2 ring-cobalt lg:col-start-3 lg:row-start-2">
+          <SketchFrame
+            record={sk.rec(dev.id)}
+            pending={sk.pending(dev.id)}
+            alt={`After: ${dev.name}`}
+            className="aspect-square animate-pop rounded-none sm:aspect-[6/5]"
+            fit="contain"
+            onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
+            fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
+          />
+        </div>
+
+        <div className="lg:col-start-3 lg:row-start-3">
+          <h2 className="mt-2 font-display text-[clamp(2rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="mt-2 max-w-3xl text-[1.1rem] leading-snug text-ink-2">{dev.proposition}</p>
 
           {/* what changed / why it matters — light, one sentence each */}
