@@ -25,7 +25,19 @@ function openai() {
   return client;
 }
 
+/** Maps any live failure to a clear error. Never falls back to demo output. */
 function mapError(err: unknown): never {
+  try {
+    mapErrorInner(err);
+  } catch (e) {
+    if (e instanceof HttpError && !e.message.startsWith("Live AI")) {
+      throw new HttpError(e.status, `Live AI request failed — ${e.message.charAt(0).toLowerCase()}${e.message.slice(1)}`, e.code);
+    }
+    throw e;
+  }
+}
+
+function mapErrorInner(err: unknown): never {
   if (err instanceof HttpError) throw err;
   if (err instanceof OpenAI.APIError) {
     console.error("[openai]", err.status, err.code ?? "", err.message.slice(0, 300));

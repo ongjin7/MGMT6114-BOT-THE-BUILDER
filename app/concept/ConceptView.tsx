@@ -78,10 +78,11 @@ export function ConceptView() {
         );
         router.replace(`/concept?id=${p.id}`);
       } catch (e) {
+        await load(); // refresh revision so Retry is not rejected as stale
         setPkgState({ running: false, error: e instanceof ApiError ? e.message : "Could not produce the concept package." });
       }
     },
-    [accept, generate, router],
+    [accept, generate, router, load],
   );
 
   useEffect(() => {
@@ -171,7 +172,7 @@ export function ConceptView() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="eyebrow text-cobalt">Concept Gallery · 04</span>
                   {project.status === "saved" ? <Tag tone="ok">Saved · {project.name}</Tag> : <Tag tone="signal">Not yet saved</Tag>}
-                  {c.mock && <Tag tone="route">Mock package</Tag>}
+                  {c.mock && <Tag tone="route">Demo sample package</Tag>}
                 </div>
                 <h1 className="display mt-3 text-[clamp(3rem,7vw,6rem)]">{pkg.conceptName}</h1>
                 <p className="editorial mt-3 max-w-3xl text-xl leading-relaxed text-ink-2">{pkg.designRationale}</p>
@@ -413,7 +414,7 @@ function ImagePanel({
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <span className="text-sm text-cobalt-100">
-          {tab.blurb} {img?.mock && <Tag tone="route">Mock placeholder</Tag>}
+          {tab.blurb} {img?.mock && <Tag tone="route">Demo placeholder</Tag>}
         </span>
         {img && (
           <a href={`${img.url}?download=1`} className="eyebrow border border-white/30 px-3 py-2 hover:border-signal hover:text-signal">
@@ -586,7 +587,7 @@ function BriefDetails({ project }: { project: ClientProject }) {
         ))}
         {s && (
           <div className="text-xs text-ink-2">
-            <div className="eyebrow text-ink-3">Site reading {project.data.siteAnalysisMock && "(mock)"}</div>
+            <div className="eyebrow text-ink-3">Site reading {project.data.siteAnalysisMock && "(demo sample)"}</div>
             <p className="mt-1"><strong>Observed:</strong> {s.observed.join("; ")}</p>
             <p className="mt-1"><strong>Inferred:</strong> {s.inferred.join("; ")}</p>
             <p className="mt-1"><strong>Unknown:</strong> {s.unknown.join("; ")}</p>

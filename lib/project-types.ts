@@ -143,5 +143,6 @@ export type ClientProject = Omit<ProjectRecord, "owner" | "data"> & {
     })[];
   };
   unsavedChanges: boolean;
-  mockMode: boolean;
+  /** Mode the server is operating in right now (not when the project was made). */
+  aiMode: "demo" | "live";
 };

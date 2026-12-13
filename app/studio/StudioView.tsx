@@ -55,6 +55,8 @@ export function StudioView() {
           const fresh = await load();
           setError({ message: err.message + (fresh ? "" : "") });
         } else {
+          // The server may have advanced the revision (request lock); refresh so Retry uses the latest.
+          await load();
           setError({ message: err.message, retry: { label, body } });
         }
       } finally {
@@ -182,7 +184,7 @@ export function StudioView() {
                 <span className="ml-3 align-middle font-serif text-xl font-normal normal-case italic text-ink-3">{STAGES[stage - 1].full}</span>
               </h1>
             </div>
-            {current?.mock && <Tag tone="route">Mock reply</Tag>}
+            {current?.mock && <Tag tone="route">Demo sample reply</Tag>}
           </header>
 
           {project?.unsavedChanges && (
@@ -219,6 +221,15 @@ export function StudioView() {
               <Thinking label="BOT is already working on this project" />
               <Button variant="secondary" onClick={load} className="mt-4">
                 Check again
+              </Button>
+            </div>
+          )}
+
+          {project && !busy && !reply && !d?.pendingRequest && (
+            <div className="mt-8 border border-dashed border-ink/30 bg-sheet p-6">
+              <p className="text-ink-2">BOT hasn&apos;t asked its first question for this build yet.</p>
+              <Button className="mt-4" onClick={() => send("BOT is reading your brief", { ...base, action: "start" })}>
+                Begin with BOT →
               </Button>
             </div>
           )}

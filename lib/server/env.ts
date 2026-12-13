@@ -36,14 +36,21 @@ export function hasOpenAIKey() {
   return Boolean(process.env.OPENAI_API_KEY);
 }
 
+export type AIMode = "demo" | "live";
+
 /**
- * Mock mode: explicit BOT_MOCK_MODE=1, or local development without a key.
- * On Vercel, mock mode is never implied — a missing key is a configuration error.
+ * Operating mode, decided per request from the server environment only:
+ *  - "live": OPENAI_API_KEY is configured → every AI call goes to OpenAI.
+ *  - "demo": no key (or BOT_MOCK_MODE=1 forces it) → clearly labelled sample output.
+ * Adding the key in Vercel and redeploying switches to live; no code changes.
+ * A failed live call is reported as an error and is never replaced by a sample.
  */
-export function isMockMode() {
-  if (process.env.BOT_MOCK_MODE === "1") return true;
-  return !hasOpenAIKey() && !isVercel;
+export function aiMode(): AIMode {
+  if (process.env.BOT_MOCK_MODE === "1") return "demo";
+  return hasOpenAIKey() ? "live" : "demo";
 }
+
+export const isMockMode = () => aiMode() === "demo";
 
 /** Durable storage is required on Vercel; the file store is for local dev only. */
 export function storageMode(): "cloud" | "local" {

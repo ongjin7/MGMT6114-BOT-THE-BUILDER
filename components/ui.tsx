@@ -62,11 +62,29 @@ export function ErrorNote({ message, onRetry, className = "" }: { message: strin
   );
 }
 
-export function MockBanner() {
+/** Full-width strip shown on every page while the server is in Demo Mode. */
+export function DemoBanner() {
   return (
-    <div className="bg-route px-4 py-1.5 text-center text-white">
-      <span className="eyebrow">Mock mode · sample responses for local testing — not real AI output</span>
+    <div className="bg-route px-4 py-1.5 text-center text-white" role="note">
+      <span className="eyebrow">Demo Mode · sample responses and placeholder images — not real AI output. Add OPENAI_API_KEY in Vercel to go live.</span>
     </div>
+  );
+}
+
+/** Compact, always-visible indicator of the current operating mode. */
+export function ModeBadge({ mode }: { mode: "demo" | "live" | null }) {
+  if (!mode) return null;
+  const live = mode === "live";
+  return (
+    <span
+      title={live ? "Live AI Mode — requests go to the OpenAI API" : "Demo Mode — sample output, no AI calls"}
+      className={`eyebrow inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 !text-[0.62rem] ${
+        live ? "border-ok/40 bg-white text-ok" : "border-route/40 bg-white text-route"
+      }`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-ok" : "bg-route"}`} />
+      {live ? "Live AI Mode" : "Demo Mode"}
+    </span>
   );
 }
 

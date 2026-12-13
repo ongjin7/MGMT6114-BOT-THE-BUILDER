@@ -46,9 +46,10 @@ type P = { project: ClientProject };
 
 export const api = {
   session: () =>
-    request<{ user: { displayName: string; initials: string }; demoAccount: boolean; mockMode: boolean; storage: "cloud" | "local" }>(
+    request<{ user: { displayName: string; initials: string }; demoAccount: boolean; aiMode: "demo" | "live"; storage: "cloud" | "local" }>(
       "/api/session",
     ),
+  status: () => request<{ aiMode: "demo" | "live" }>("/api/status"),
   login: (code: string) => request<{ ok: true }>("/api/auth/login", json("POST", { code })),
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),

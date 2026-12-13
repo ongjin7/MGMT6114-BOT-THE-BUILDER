@@ -11,7 +11,7 @@ import type {
 } from "@/lib/project-types";
 import type { Session } from "../auth";
 import { HttpError } from "../http";
-import { config, isMockMode } from "../env";
+import { aiMode, config } from "../env";
 import { stores } from "./store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -139,7 +139,7 @@ export function toClient(rec: ProjectRecord): ClientProject {
       archive: data.archive.map((a) => ({ ...a, images: withUrls(a.images) as ClientProject["data"]["images"] })),
     },
     unsavedChanges: rec.status !== "saved" || rec.data.savedRevision !== rec.revision,
-    mockMode: isMockMode(),
+    aiMode: aiMode(),
   };
 }
 

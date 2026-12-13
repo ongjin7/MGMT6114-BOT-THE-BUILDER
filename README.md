@@ -6,6 +6,22 @@ BOT's creative behaviour is governed by the team's ARCHITECT master prompt (`pro
 
 > Academic MVP (SMU MGMT6110). Outputs are illustrative. No engineering, regulatory, environmental or survey validation is implied.
 
+## Operating modes
+
+The app is fully API-ready. One environment variable decides the mode, checked on the server for every request:
+
+| | **Demo Mode** | **Live AI Mode** |
+| --- | --- | --- |
+| When | `OPENAI_API_KEY` is not set (or `BOT_MOCK_MODE=1`) | `OPENAI_API_KEY` is set in Vercel's server environment |
+| BOT replies, site analysis, evaluation, package | Labelled sample responses (`lib/server/ai/mock-provider.ts`) | OpenAI Responses API (`lib/server/ai/openai-provider.ts`) |
+| Images | Labelled placeholder images | OpenAI image generation and edits |
+| Indicator | Red "Demo Mode" banner on every page, plus a header badge; samples tagged "Demo" | Green "Live AI Mode" header badge (also on the sign-in page) |
+
+- **Switching to live** needs no code changes: add the key in Vercel and redeploy.
+- **Same app in both modes.** Both providers implement one `AIProvider` interface (`lib/server/ai/types.ts`), and `lib/server/ai/index.ts` picks one by mode. Routes, storage and every frontend component are identical.
+- **No silent fallback.** A failed live request returns an error ("Live AI request failed — …") with **Retry**. It is never replaced by a demo sample, and the project is left unchanged.
+- **Labels stay with the content.** Each stored reply and image records whether it came from Demo Mode, so demo content in a saved project stays labelled after you go live.
+
 ## Four pages
 
 | Page | Route | Purpose |
@@ -43,15 +59,16 @@ lib/
   image-prompts.ts                one design specification + site context for every view
   session-token.ts                HMAC-signed session cookie (Web Crypto)
   server/
-    env.ts                        server-only config; model IDs; mock/storage modes
+    env.ts                        server-only config; model IDs; Demo/Live mode; storage mode
     auth.ts, http.ts              session check, safe error mapping (no stack traces to clients)
-    ai/                           prompt assembly, OpenAI provider, labelled mock provider
+    ai/                           prompt assembly; openai-provider (live) and mock-provider (demo) behind one interface
     projects/                     store (Neon + private Blob, or local dev files), ownership-checked service
     generated/architect-prompt.ts AUTO-GENERATED at build from prompts/bot-the-builder.md (git-ignored)
 prompts/bot-the-builder.md        ARCHITECT runtime prompt (source of truth, unmodified)
 proxy.ts                          redirects signed-out page visits to /login
 scripts/generate-prompt.mjs       compiles the prompt into a server-only module
-scripts/smoke-test.mjs            43-check end-to-end API test of the JO journey (mock server)
+scripts/smoke-test.mjs            end-to-end API test of the JO journey (Demo Mode: 46 checks; Live via fake API: 62)
+scripts/fake-openai.mjs           LOCAL TEST FIXTURE: fake OpenAI HTTP API to exercise Live AI Mode without a key
 tests/                            Vitest unit tests
 ```
 
@@ -86,7 +103,7 @@ The model IDs are configurable. The defaults were picked from the installed Open
 - **Spending is bounded:** daily quotas per demo account for ideation, packages and images, plus function timeouts (`maxDuration` 300 s).
 - **Errors are safe:** clients get messages, never stack traces or raw system instructions.
 
-## Local development (no OpenAI key, mock mode)
+## Local development (Demo Mode)
 
 Requires Node 20.9+.
 
@@ -97,7 +114,7 @@ npm run dev
 
 Open http://localhost:3000 and sign in with the **local-only** demo code `jo-local-demo`.
 
-Without `OPENAI_API_KEY`, the app runs in **mock mode**. A red banner, "MOCK OUTPUT" image labels and `[MOCK]` text make it clear these are sample responses, not AI output. Without `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN`, projects are stored in `.data/` (git-ignored). That file store is local development only and is refused on Vercel.
+Without `OPENAI_API_KEY`, the app runs in **Demo Mode**. A red banner, "DEMO MODE" image labels and `[DEMO]` text make it clear these are sample responses, not AI output. Without `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN`, projects are stored in `.data/` (git-ignored). That file store is local development only and is refused on Vercel.
 
 Do not put the real OpenAI key in a local `.env` file; live testing happens on the protected Vercel deployment.
 
@@ -110,11 +127,34 @@ npm test
 npm run build
 ```
 
-End-to-end API smoke test, run against a running **mock** dev server:
+End-to-end API smoke test against a running **Demo Mode** dev server:
 
 ```powershell
-$env:BASE_URL="http://localhost:3000"; npm run smoke
+$env:BASE_URL="http://localhost:3000"; $env:EXPECT_MODE="demo"; npm run smoke
 ```
+
+**Testing the Live AI Mode code without a real key.** `scripts/fake-openai.mjs` is a local stand-in that speaks the OpenAI HTTP API. It records what the app sends and can inject failures. Start it, then start the app pointed at it with an obviously fake key. The official SDK honours `OPENAI_BASE_URL`.
+
+```powershell
+node scripts/fake-openai.mjs
+```
+
+```powershell
+$env:OPENAI_API_KEY="sk-fake-local-test"; $env:OPENAI_BASE_URL="http://127.0.0.1:4010/v1"; npx next dev -p 3200
+```
+
+```powershell
+$env:BASE_URL="http://localhost:3200"; $env:EXPECT_MODE="live"; $env:FAKE_OPENAI_URL="http://127.0.0.1:4010"; npm run smoke
+```
+
+The live run adds checks that:
+- every BOT turn sends the ARCHITECT prompt as `instructions` with a strict JSON schema, and the history grows;
+- the site plan goes to the vision model as an actual image;
+- `web_search` runs only for Stage 5, and only retrieved URLs become "verified";
+- the concept sheet and day render use the site plan as an image-edit reference, and night/rain are edits of the day render;
+- upstream text and image failures surface as errors, leave the project unchanged and can be retried.
+
+This proves the integration wiring, not model quality.
 
 It covers the JO journey from setup and upload through all six stages, refinement, revisit, confirm, parallel sheet/day generation, night-from-day, save, list, re-sign-in and reopen without regeneration. It also checks unauthenticated, forged-session, unknown-project, unreferenced-asset and path-traversal requests, stale and duplicate submissions, and the "refine a copy" path that leaves the saved original untouched.
 
@@ -133,12 +173,14 @@ It covers the JO journey from setup and upload through all six stages, refinemen
 5. **Protect the deployment:** keep Vercel Deployment Protection on for previews. The access code gate protects the app itself.
 6. **Set OpenAI usage limits and alerts** in the OpenAI dashboard before sharing the link. One full session is roughly 8–15 text calls, 1 web-search evaluation and 2–4 images.
 
-On Vercel, missing storage or auth configuration returns a clear 503 configuration error. The app does not silently fall back to mock mode or local files.
+Before step 3's key is added, the deployment runs in **Demo Mode**. After adding `OPENAI_API_KEY` and redeploying, the header badge switches to **Live AI Mode**.
+
+Storage (step 2) and the access gate (`BOT_ACCESS_CODE`, `SESSION_SECRET`) are required in **both** modes on Vercel, because saved builds must survive reloads. If they are missing, the app returns a clear 503 configuration error rather than falling back to Vercel's temporary filesystem.
 
 ## Limitations
 
 - **Single-account protected demo.** One server-assigned owner (`jo`) behind a shared access code. It is clearly labelled and is not a multi-user account system. Adding real auth (e.g. Auth.js or Clerk) would only replace `requireSession()`.
-- **Live OpenAI behaviour is untested locally** because no key was used by design. Structured-output schemas were validated with the SDK's strict JSON-schema conversion, but real model replies, web-search citations, image quality and site fidelity must be checked on the protected Vercel deployment.
+- **Real OpenAI calls have not been made** (no key was used, by design). The whole live code path was exercised end to end against the local fake OpenAI API: request shapes, structured parsing, web-search source handling, image generate/edit uploads and error handling. What remains is checking real model behaviour on the protected Vercel deployment: whether the configured models are available to your key, reply quality, real web-search citations, image quality and site fidelity.
 - **Visual consistency** between the sheet, day, night and rain views is pursued (one shared specification, day render as the edit reference) but not guaranteed. Surroundings are indicative, not surveyed.
 - **Precedent verification** depends on the web-search tool returning matching URLs. Otherwise precedents are labelled "uncertain" or "unverified".
 - **Unsaved drafts** are kept server-side by URL but are listed in My Studio only after **Save Project Build**.

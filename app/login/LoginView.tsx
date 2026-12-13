@@ -1,14 +1,18 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IsoCity, BotMascot } from "@/components/brand";
-import { Button, ErrorNote } from "@/components/ui";
+import { Button, ErrorNote, ModeBadge } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 
 export function LoginView() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  useEffect(() => {
+    api.status().then((s) => setMode(s.aiMode)).catch(() => {});
+  }, []);
   const router = useRouter();
   const next = useSearchParams().get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -41,7 +45,10 @@ export function LoginView() {
       </section>
       <section className="flex items-center justify-center bg-paper p-8">
         <form onSubmit={submit} className="w-full max-w-sm animate-rise">
-          <BotMascot className="mb-6 h-20 w-16" />
+          <div className="mb-6 flex items-end justify-between">
+            <BotMascot className="h-20 w-16" />
+            <ModeBadge mode={mode} />
+          </div>
           <div className="eyebrow text-cobalt">Sign in</div>
           <h2 className="display mt-2 text-5xl">Welcome back</h2>
           <p className="mt-3 text-sm text-ink-2">
@@ -64,6 +71,12 @@ export function LoginView() {
           <Button type="submit" loading={busy} className="mt-8 w-full">
             Enter My Studio →
           </Button>
+          {mode === "demo" && (
+            <p className="mt-4 text-xs text-ink-3">
+              Demo Mode: BOT replies and images are labelled samples. Live AI Mode activates automatically when the
+              server has an OpenAI API key.
+            </p>
+          )}
         </form>
       </section>
     </div>

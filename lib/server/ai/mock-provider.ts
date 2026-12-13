@@ -4,9 +4,10 @@ import type { AIProvider } from "./types";
 import type { ModelMessage } from "./prompt";
 
 /**
- * MOCK PROVIDER — deterministic sample output for local testing without an
- * OpenAI key. Every reply/image is flagged mock=true and labelled in the UI.
- * It is NOT real AI output and never runs on Vercel unless BOT_MOCK_MODE=1.
+ * DEMO MODE PROVIDER — deterministic sample output used when OPENAI_API_KEY is
+ * not configured. Every reply/image is flagged mock=true and labelled "Demo" in
+ * the UI. It is NOT real AI output and is never used as a fallback for a failed
+ * live request (see ./index.ts: the provider is chosen by mode, not by outcome).
  */
 
 type Turn = { action: string; selected_options: { id: string; title: string }[]; own_input: string | null };
@@ -31,8 +32,8 @@ function summary(ctx: ReturnType<typeof readContext>, title: string | null): Bot
   return {
     title,
     summary: title
-      ? `[MOCK] ${title}: a ${B(ctx.brief, "building_type", "building")} at ${B(ctx.brief, "address_or_postal_code")} shaped by ${ctx.ideas.length ? `your idea “${ctx.ideas.at(-1)}”` : "the selected direction"}.`
-      : "[MOCK] No concept yet — gathering inspiration.",
+      ? `[DEMO] ${title}: a ${B(ctx.brief, "building_type", "building")} at ${B(ctx.brief, "address_or_postal_code")} shaped by ${ctx.ideas.length ? `your idea “${ctx.ideas.at(-1)}”` : "the selected direction"}.`
+      : "[DEMO] No concept yet — gathering inspiration.",
     keyPoints: [
       ...ctx.picks.slice(-3).map((p) => `Selected: ${p}`),
       ...ctx.ideas.slice(-2).map((i) => `Your idea: ${i}`),
@@ -45,15 +46,15 @@ export const mockProvider: AIProvider = {
 
   async analyseSite(_brief, images): Promise<SiteAnalysis> {
     return {
-      observed: [`[MOCK] ${images.length} reference image(s) received — not actually analysed in mock mode`],
-      inferred: ["[MOCK] Street frontage assumed on the longest boundary (indicative)"],
+      observed: [`[DEMO] ${images.length} reference image(s) received — not analysed in Demo Mode`],
+      inferred: ["[DEMO] Street frontage assumed on the longest boundary (indicative)"],
       unknown: ["Exact neighbouring heights", "North orientation"],
-      orientation: "unknown (mock)",
-      boundary: "Indicative rectangular plot (mock)",
-      roads: "One primary street frontage (mock)",
-      neighbouringMassing: "Mid-rise blocks of approximate massing (indicative, mock)",
-      openSpaceAndLandscape: "Street trees and a small open space (indicative, mock)",
-      imageContextSummary: "[MOCK] Indicative mid-rise urban block with a tree-lined street.",
+      orientation: "unknown (demo sample)",
+      boundary: "Indicative rectangular plot (demo sample)",
+      roads: "One primary street frontage (demo sample)",
+      neighbouringMassing: "Mid-rise blocks of approximate massing (indicative, demo sample)",
+      openSpaceAndLandscape: "Street trees and a small open space (indicative, demo sample)",
+      imageContextSummary: "[DEMO] Indicative mid-rise urban block with a tree-lined street.",
     };
   },
 
@@ -77,7 +78,7 @@ export const mockProvider: AIProvider = {
           wantsSuggestions
             ? {
                 stage: 1,
-                message: "[MOCK] Here are four contrasting inspirations to borrow principles from or blend.",
+                message: "[DEMO] Here are four contrasting inspirations to borrow principles from or blend.",
                 question: "Which inspiration should seed the concept?",
                 options: [
                   { id: "A", title: "Coral reef ecosystems", description: "Many species share one porous, layered structure that filters light and water." },
@@ -93,7 +94,7 @@ export const mockProvider: AIProvider = {
               }
             : {
                 stage: 1,
-                message: `[MOCK] Welcome. We'll develop one whole-building concept for your ${type}.`,
+                message: `[DEMO] Welcome. We'll develop one whole-building concept for your ${type}.`,
                 question: "How would you like to start our creative exploration?",
                 options: [
                   { id: "A", title: "Introduce my own inspiration", description: "Share a short phrase or idea and BOT builds on it." },
@@ -109,7 +110,7 @@ export const mockProvider: AIProvider = {
       case 2:
         reply = {
           stage: 2,
-          message: `[MOCK] Building on ${seed ? `“${seed}”` : ctx.picks.at(-1) ?? "your inspiration"}, three different creative logics:`,
+          message: `[DEMO] Building on ${seed ? `“${seed}”` : ctx.picks.at(-1) ?? "your inspiration"}, three different creative logics:`,
           question: "Which concept direction should we develop?",
           options: [
             { id: "A", title: "Stacked Courtyards", description: "A familiar courtyard typology stacked so every level gets a shared garden room." },
@@ -127,7 +128,7 @@ export const mockProvider: AIProvider = {
       case 3:
         reply = {
           stage: 3,
-          message: "[MOCK] The circulation core and the unit layout are still conventional.",
+          message: "[DEMO] The circulation core and the unit layout are still conventional.",
           question: "How should we challenge the concept?",
           options: [
             { id: "A", title: "I have my own creative challenge", description: "Describe it in a few words." },
@@ -145,7 +146,7 @@ export const mockProvider: AIProvider = {
       case 4:
         reply = {
           stage: 4,
-          message: "[MOCK] Scaling the principle from micro (unit threshold) to meso (shared decks) to macro (the whole silhouette).",
+          message: "[DEMO] Scaling the principle from micro (unit threshold) to meso (shared decks) to macro (the whole silhouette).",
           question: "Which development strategy should shape the whole building?",
           options: [
             { id: "A", title: "Threshold-led", description: "Every unit opens onto a shared porous edge that aggregates into the facade." },
@@ -163,7 +164,7 @@ export const mockProvider: AIProvider = {
       case 5:
         reply = {
           stage: 5,
-          message: "[MOCK] Preliminary evaluation of the current concept.",
+          message: "[DEMO] Preliminary evaluation of the current concept.",
           question: "Which refinement, if any, should we apply?",
           options: [
             { id: "A", title: "Deepen the porosity gradient", description: "Make openness vary with privacy needs floor by floor." },
@@ -174,22 +175,22 @@ export const mockProvider: AIProvider = {
           allowCustomInput: true,
           conceptSummary: summary(ctx, name),
           evaluation: {
-            originality: "[MOCK] Moderately high.",
-            interestingness: "[MOCK] Strong experiential sequence.",
-            usefulness: "[MOCK] Shared spaces serve the stated users.",
-            integrativeDepth: "[MOCK] The principle shapes plan, section and facade.",
-            preliminaryFeasibility: "[MOCK] Plausible; structure and fire separation remain open questions.",
-            strongestFeature: "[MOCK] A single principle organises the whole building.",
-            unresolvedWeakness: "[MOCK] Privacy at the porous edge.",
+            originality: "[DEMO] Moderately high.",
+            interestingness: "[DEMO] Strong experiential sequence.",
+            usefulness: "[DEMO] Shared spaces serve the stated users.",
+            integrativeDepth: "[DEMO] The principle shapes plan, section and facade.",
+            preliminaryFeasibility: "[DEMO] Plausible; structure and fire separation remain open questions.",
+            strongestFeature: "[DEMO] A single principle organises the whole building.",
+            unresolvedWeakness: "[DEMO] Privacy at the porous edge.",
             noveltyScore: 3,
-            noveltyReasoning: "[MOCK] Familiar sky-garden precedents exist, but the porosity logic differs.",
+            noveltyReasoning: "[DEMO] Familiar sky-garden precedents exist, but the porosity logic differs.",
             precedents: [
-              { name: "[MOCK] Example precedent", location: null, resemblance: "Shared sky gardens.", difference: "Porosity drives the whole form.", sourceUrl: null, sourceTitle: null, confidence: "uncertain" },
+              { name: "[DEMO] Example precedent", location: null, resemblance: "Shared sky gardens.", difference: "Porosity drives the whole form.", sourceUrl: null, sourceTitle: null, confidence: "uncertain" },
             ],
             fitWithPractice: {
               verdict: "partnership",
-              explanation: "[MOCK] Deliverable with a facade/environmental engineering partner.",
-              assumptions: "[MOCK] No information about the practice was provided.",
+              explanation: "[DEMO] Deliverable with a facade/environmental engineering partner.",
+              assumptions: "[DEMO] No information about the practice was provided.",
             },
           },
           confirmationReady: false,
@@ -198,7 +199,7 @@ export const mockProvider: AIProvider = {
       default:
         reply = {
           stage: 6,
-          message: `[MOCK] Summary: ${name}. Its central idea shapes the whole ${type}; your decisions (${[...ctx.picks.slice(-3), ...ctx.ideas.slice(-2)].join("; ") || "selections recorded"}) shaped it.`,
+          message: `[DEMO] Summary: ${name}. Its central idea shapes the whole ${type}; your decisions (${[...ctx.picks.slice(-3), ...ctx.ideas.slice(-2)].join("; ") || "selections recorded"}) shaped it.`,
           question: "Would you like to confirm this concept?",
           options: [
             { id: "A", title: "Confirm and produce the final concept package", description: "Generate the package and visuals." },
@@ -224,30 +225,30 @@ export const mockProvider: AIProvider = {
     const type = B(ctx.brief, "building_type", "building");
     return {
       conceptName: name,
-      designRationale: `[MOCK] ${name} lets one creative principle organise the whole ${type}, from each unit threshold to the silhouette.`,
+      designRationale: `[DEMO] ${name} lets one creative principle organise the whole ${type}, from each unit threshold to the silhouette.`,
       creativeDevelopment: {
-        mechanisms: "[MOCK] Analogical Thinking and Creative Blending (sample text).",
-        sourcePrinciples: "[MOCK] Porosity and shared routes.",
-        transformation: "[MOCK] The principle becomes the building's organising section.",
+        mechanisms: "[DEMO] Analogical Thinking and Creative Blending (sample text).",
+        sourcePrinciples: "[DEMO] Porosity and shared routes.",
+        transformation: "[DEMO] The principle becomes the building's organising section.",
         architectSelections: ctx.picks.join("; ") || "None recorded",
         architectContributions: ctx.ideas.join("; ") || "None recorded",
-        botContributions: "[MOCK] Option sets, evaluation and scale-up strategies.",
-        wholeBuilding: "[MOCK] Plan, section and facade follow the same logic.",
-        unresolvedIssue: "[MOCK] Privacy along the shared edge.",
+        botContributions: "[DEMO] Option sets, evaluation and scale-up strategies.",
+        wholeBuilding: "[DEMO] Plan, section and facade follow the same logic.",
+        unresolvedIssue: "[DEMO] Privacy along the shared edge.",
       },
       noveltyAndFit: {
         noveltyScore: 3,
-        noveltyReasoning: "[MOCK] Indicative only.",
-        fitWithPracticeRoute: "[MOCK] Partnership with an environmental engineer.",
+        noveltyReasoning: "[DEMO] Indicative only.",
+        fitWithPracticeRoute: "[DEMO] Partnership with an environmental engineer.",
       },
       developmentSteps: [
-        { title: "Site & feasibility study", description: "[MOCK] Confirm constraints and capacity." },
-        { title: "Design development", description: "[MOCK] Test the principle in plan and section." },
-        { title: "Authority approvals", description: "[MOCK] Planning and building submissions." },
-        { title: "Tender & construction", description: "[MOCK] Procurement and delivery." },
+        { title: "Site & feasibility study", description: "[DEMO] Confirm constraints and capacity." },
+        { title: "Design development", description: "[DEMO] Test the principle in plan and section." },
+        { title: "Authority approvals", description: "[DEMO] Planning and building submissions." },
+        { title: "Tender & construction", description: "[DEMO] Procurement and delivery." },
       ],
-      designSpecification: `[MOCK] ${B(ctx.brief, "number_of_storeys")}-storey ${type}.`,
-      imagePrompts: { conceptSheet: "[MOCK] concept sheet", day: "[MOCK] day", night: "[MOCK] night", rain: "[MOCK] rain" },
+      designSpecification: `[DEMO] ${B(ctx.brief, "number_of_storeys")}-storey ${type}.`,
+      imagePrompts: { conceptSheet: "[DEMO] concept sheet", day: "[DEMO] day", night: "[DEMO] night", rain: "[DEMO] rain" },
     };
   },
 
@@ -283,7 +284,7 @@ ${blocks}
 <line x1="0" y1="820" x2="1536" y2="820" stroke="${ink}" stroke-width="3"/>
 ${rain}
 <rect x="0" y="0" width="1536" height="96" fill="#e2402a"/>
-<text x="48" y="62" font-family="monospace" font-size="36" fill="#fff">MOCK OUTPUT — placeholder, not generated by AI · ${esc(kind.toUpperCase())}</text>
+<text x="48" y="62" font-family="monospace" font-size="36" fill="#fff">DEMO MODE — placeholder image, not generated by AI · ${esc(kind.toUpperCase())}</text>
 <text x="48" y="980" font-family="monospace" font-size="30" fill="${ink}">${esc(name)} · ${refs} reference image(s) passed</text>
 </svg>`;
 }

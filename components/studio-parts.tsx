@@ -166,7 +166,7 @@ export function Precedents({ evaluation }: { evaluation: Evaluation }) {
           {evaluation.retrieval === "web_search"
             ? "Checked with live web search"
             : evaluation.retrieval === "mock"
-              ? "Mock — no retrieval"
+              ? "Demo Mode — no retrieval"
               : "Web search unavailable — not verified"}
         </span>
       </div>
@@ -280,7 +280,7 @@ export function ConceptSidebar({ project }: { project: ClientProject }) {
         )}
         {d.siteAnalysis && (
           <div className="mt-3 text-xs text-ink-2">
-            <div className="eyebrow text-ink-3">Site reading {d.siteAnalysisMock && "(mock)"}</div>
+            <div className="eyebrow text-ink-3">Site reading {d.siteAnalysisMock && "(demo sample)"}</div>
             <p className="mt-1"><strong>Observed:</strong> {d.siteAnalysis.observed.join("; ")}</p>
             <p className="mt-1"><strong>Inferred:</strong> {d.siteAnalysis.inferred.join("; ")}</p>
             <p className="mt-1"><strong>Unknown:</strong> {d.siteAnalysis.unknown.join("; ")}</p>

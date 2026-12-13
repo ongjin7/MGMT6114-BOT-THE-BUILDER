@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/client/api";
 import { Wordmark } from "./brand";
-import { MockBanner } from "./ui";
+import { DemoBanner, ModeBadge } from "./ui";
 
 type SessionInfo = Awaited<ReturnType<typeof api.session>>;
 
@@ -48,7 +48,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen flex-col">
-      {session?.mockMode && <MockBanner />}
+      {session?.aiMode === "demo" && <DemoBanner />}
       <header className="sticky top-0 z-30 border-b border-ink/10 bg-paper/90 backdrop-blur">
         <div className={`mx-auto flex h-16 items-center gap-6 px-5 ${wide ? "max-w-[1600px]" : "max-w-7xl"}`}>
           <Link href="/" aria-label="BOT the Builder — My Studio" onClick={(e) => onNavigate && !onNavigate("/") && e.preventDefault()}>
@@ -78,7 +78,7 @@ export function AppShell({
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3" ref={menuRef}>
-            {session?.demoAccount && <span className="eyebrow hidden text-ink-3 lg:inline">Demo account</span>}
+            <ModeBadge mode={session?.aiMode ?? null} />
             <button
               onClick={() => setMenu((m) => !m)}
               aria-haspopup="menu"
@@ -91,7 +91,7 @@ export function AppShell({
               <div role="menu" className="absolute right-5 top-14 w-64 animate-rise border border-ink/15 bg-sheet p-2 shadow-[var(--shadow-lift)]">
                 <div className="border-b border-ink/10 px-3 py-2">
                   <div className="font-display text-xl font-bold uppercase">{session?.user.displayName}</div>
-                  <div className="eyebrow mt-1 text-ink-3">Single-account protected demo</div>
+                  <div className="eyebrow mt-1 text-ink-3">Protected single-account access</div>
                 </div>
                 <button
                   role="menuitem"

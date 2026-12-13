@@ -34,8 +34,13 @@ ok((await call("/api/auth/login", { method: "POST", body: { code: "wrong-code" }
 ok((await call("/api/auth/login", { method: "POST", body: { code: CODE }, auth: false })).status === 200 && cookie, "access code issues HttpOnly session");
 const session = await call("/api/session");
 ok(session.json.user.displayName === "JO", "session is the server-assigned JO demo owner");
-const mock = session.json.mockMode;
-console.log(`  (mock mode: ${mock}, storage: ${session.json.storage})`);
+const mode = session.json.aiMode;
+const mock = mode === "demo";
+const FAKE = process.env.FAKE_OPENAI_URL; // set only when testing Live AI Mode against scripts/fake-openai.mjs
+console.log(`  (mode: ${mode}, storage: ${session.json.storage}${FAKE ? ", live calls → local fake OpenAI" : ""})`);
+ok(mode === (process.env.EXPECT_MODE || mode), `server reports ${mode === "live" ? "Live AI Mode" : "Demo Mode"}`);
+const status = await call("/api/status", { auth: false });
+ok(status.json.aiMode === mode && !JSON.stringify(status.json).includes("sk-"), "public status shows mode only, no secrets");
 
 console.log("Project setup");
 ok((await call("/api/projects", { method: "POST", body: { brief: { buildingType: "" } } })).status === 400, "invalid brief rejected with 400");
@@ -80,6 +85,13 @@ while (p.data.stage < 5) {
   p = r.json.project;
 }
 ok(p.data.turns.at(-1).evaluation?.precedents.every((x) => x.status !== "verified" || x.sourceUrl), "Stage 5 evaluation with honest precedent status");
+ok(p.data.turns.at(-1).mock === mock, `Stage 5 reply flagged as ${mock ? "demo sample" : "live AI"}`);
+if (FAKE) {
+  const ev = p.data.turns.at(-1).evaluation;
+  ok(ev.retrieval === "web_search", "live: Stage 5 ran the web_search tool");
+  ok(ev.precedents[0].status === "verified" && ev.precedents[0].sourceUrl === "https://example.org/precedent-a", "live: retrieved source marked verified with link");
+  ok(ev.precedents[1].status !== "verified" && ev.precedents[1].sourceUrl === null, "live: model-invented URL dropped, not verified");
+}
 r = await ideate({ action: "respond", selectedOptionIds: ["B"] });
 p = r.json.project;
 ok(p.data.stage === 5, "Submit Refinement stays in Stage 5");
@@ -113,6 +125,23 @@ const [sheet, day] = await Promise.all(
 ok(sheet.status === 200 && day.status === 200, "concept sheet and day render generated in parallel");
 r = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "night", conceptVersion: v } });
 ok(r.status === 200, "night generated on demand from the day render");
+if (FAKE) {
+  // Live failure must surface as an error — never a silent demo substitute.
+  await fetch(`${FAKE}/__fail?target=images`);
+  const failed = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "rain", conceptVersion: v } });
+  await fetch(`${FAKE}/__fail?target=none`);
+  ok(failed.status >= 500 && failed.json.error && !failed.json.project, `live: upstream image failure → error ${failed.status} (“${failed.json.error}”), no substitute`);
+  const after = (await call(`/api/projects/${p.id}`)).json.project;
+  ok(!after.data.images.rain && !after.data.pendingImages.rain, "live: failed image not recorded and slot released for retry");
+  const retry = await call("/api/images", { method: "POST", body: { projectId: p.id, kind: "rain", conceptVersion: v } });
+  ok(retry.status === 200 && retry.json.project.data.images.rain.mock === false, "live: retry succeeds with a live (non-demo) image");
+  await fetch(`${FAKE}/__fail?target=responses`);
+  const before = (await call(`/api/projects/${p.id}`)).json.project;
+  const tf = await call("/api/ideate", { method: "POST", body: { projectId: p.id, revision: before.revision, action: "refine_again" } });
+  await fetch(`${FAKE}/__fail?target=none`);
+  const after2 = (await call(`/api/projects/${p.id}`)).json.project;
+  ok(tf.status >= 500 && after2.data.concept && !after2.data.pendingRequest, `live: failed text call → error ${tf.status}, project unchanged and unlocked`);
+}
 p = (await call(`/api/projects/${p.id}`)).json.project;
 ok(p.data.images.concept_sheet && p.data.images.day && p.data.images.night, "all generated images recorded");
 const dayKey = p.data.images.day.key;
@@ -151,4 +180,20 @@ ok(fr.status === 200 && fr.json.project.data.archive.length === 1, "refining the
 const original = (await call(`/api/projects/${p.id}`)).json.project;
 ok(original.data.concept && original.data.images.day.key === dayKey, "saved original is untouched");
 
+if (FAKE) {
+  console.log("Live request shapes (recorded by fake OpenAI)");
+  const log = await (await fetch(`${FAKE}/__requests`)).json();
+  const resp = log.filter((x) => x.path === "/v1/responses");
+  ok(log.every((x) => x.authorized), "every live call carried the server-side key (Authorization header)");
+  ok(resp.filter((x) => x.schema === "bot_reply").every((x) => x.architectInstructions && x.strict), "every BOT turn sent the ARCHITECT prompt as instructions with a strict JSON schema");
+  ok(resp.some((x) => x.schema === "site_analysis" && x.hasInputImage), "site plan sent to the vision model as an actual image");
+  ok(resp.some((x) => x.schema === "bot_reply" && x.tools.includes("web_search")), "web_search enabled for Stage 5");
+  ok(resp.filter((x) => x.schema === "bot_reply" && !x.tools.includes("web_search")).length > 0, "web_search not enabled outside Stage 5");
+  const turnsSent = resp.filter((x) => x.schema === "bot_reply").map((x) => x.messages);
+  ok(turnsSent.every((n, i) => i === 0 || n >= turnsSent[i - 1] || n > 1), "conversation history grows across turns");
+  ok(resp.some((x) => x.schema === "concept_package" && x.architectInstructions), "final package requested with the ARCHITECT prompt");
+  const edits = log.filter((x) => x.path === "/v1/images/edits");
+  ok(edits.some((x) => x.imageParts === 1 && x.promptHasSpec), "concept sheet/day used the site plan as an image-edit reference with the shared spec");
+  ok(edits.some((x) => x.promptPreservesDay), "night/rain sent as edits of the day render");
+}
 console.log(`\nAll ${passed} checks passed.`);
