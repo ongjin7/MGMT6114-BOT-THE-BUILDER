@@ -1,4 +1,5 @@
 import "server-only";
+import { AESTHETIC_LEVELS, FUNCTION_LEVELS, levelOf } from "@/lib/brief-guide";
 import type { Brief } from "@/lib/schemas";
 import type { VisualBrief } from "@/lib/v2/types";
 
@@ -20,18 +21,30 @@ const FORMAT: Record<VisualBrief["format"], string> = {
   "relationship-diagram": "an architectural relationship drawing in axonometric showing how the parts connect to the central system",
 };
 
-export type SketchSubject = { name: string; principle: string; idea: string; visual: VisualBrief };
+export type SketchSubject = { name: string; principle: string; idea: string; visual: VisualBrief; inspirations?: string[] };
 
+/** The project as the drawing needs it: what it is, for whom, what it holds, where, and the two preferences. */
 function site(brief: Brief) {
   const scale = [brief.storeys ? `${brief.storeys} storeys` : "", brief.heightLimit ? `height limit: ${brief.heightLimit}` : ""].filter(Boolean).join(", ") || "scale as appropriate to the brief";
   const context = [brief.siteDescription, brief.surroundings].filter((x) => x && x.trim()).join(" ");
-  return `Project: ${brief.buildingType}, ${scale}. ${context ? `Site context (indicative): ${context}` : "Site not specified: use a simple, neutral, indicative setting."}`;
+  const f = FUNCTION_LEVELS[levelOf(brief.functionalLevel)].label;
+  const a = AESTHETIC_LEVELS[levelOf(brief.aestheticLevel)].label;
+  return [
+    `Project: ${brief.buildingType}, ${scale}${brief.location ? `, ${brief.location}` : ""}.`,
+    `For: ${brief.userRequirements} Must contain: ${brief.components}`,
+    brief.style ? `Architectural preferences: ${brief.style}.` : "",
+    `Function: ${f}. Aesthetic ambition: ${a}.`,
+    context ? `Site context (indicative): ${context}` : "Site not specified: use a simple, neutral, indicative setting.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function subject(s: SketchSubject, accent?: string) {
   const v = s.visual;
   return [
     `Concept: ${s.idea} Creative principle: ${s.principle}.`,
+    s.inspirations?.length ? `Inspired by ${s.inspirations.join(" + ")} — translate the working principle into architecture; never draw the source itself.` : "",
     `Draw it as ${FORMAT[v.format]}.`,
     `The drawing must make obvious: ${v.centralIdea}.`,
     `Must show: ${v.mustShow.join("; ")}.`,

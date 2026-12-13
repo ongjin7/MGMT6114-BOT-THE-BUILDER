@@ -52,6 +52,8 @@ export type DevelopTask = ConceptsTask & {
   twist: string;
   borrowDomain: string;
   ownDirection: string;
+  /** Earlier versions on the way to the current one: name, moves applied, what changed, mechanisms. */
+  history?: { name: string; moves: string[]; change: string; mechanisms: string[] }[];
 };
 export type EvaluateTask = ConceptsTask & { concept: ConceptForModel; humanContributions: string[]; webSearch: boolean };
 export type RefineTask = ConceptsTask & {
@@ -226,6 +228,7 @@ export function developMessages(t: DevelopTask): TaskMessages {
       blender: t.ingredients.map(ing),
       selected_concepts: t.selected.map(({ name, idea, how, tags, logic, mechanism }) => ({ name, idea, how, tags, logic, mechanism })),
       current_concept: t.base,
+      design_history: t.history ?? [],
       architect_inputs: { twist: t.twist || null, borrow_domain: t.borrowDomain || null, own_direction: t.ownDirection || null },
     },
   };

@@ -26,6 +26,7 @@ import {
   effectiveScale,
   evalFor,
   ingredientSignature,
+  lineage,
   words,
 } from "@/lib/v2/logic";
 import { WILDCARDS } from "@/lib/v2/wildcards";
@@ -142,7 +143,7 @@ function localAction(data: ProjectData, v2in: V2State, body: StudioRequest): Pro
 
 /** Validate claimed origins: "ai"/"library" must match what BOT/the library actually offered. */
 function sanitiseIngredients(v2: V2State, list: Extract<StudioRequest, { action: "concepts" }>["ingredients"]): Ingredient[] {
-  const offered = [...(v2.spark?.inspirations ?? []), ...(v2.spark?.alternates ?? [])];
+  const offered = [...(v2.spark?.inspirations ?? []), ...(v2.spark?.alternates ?? []), ...(v2.spark?.wildcards ?? [])];
   return list.map((i) => {
     const origin =
       i.origin === "ai" && offered.some((o) => o.name.toLowerCase() === i.name.toLowerCase())
@@ -312,7 +313,11 @@ function explorationLenses() {
 /** Ingredient names from the owner's recent projects, so new sessions don't repeat them by habit. */
 async function recentIngredients(session: Session) {
   const recs = await stores().projects.listSaved(session.owner).catch(() => []);
-  const names = recs.slice(0, 6).flatMap((r) => r.data.v2?.spark?.inspirations.map((i) => i.name) ?? []);
+  // Live projects only: Demo builds hold the pre-written library (Opera House, Octopus…), which must never prime a Live brief.
+  const names = recs
+    .filter((r) => r.data.v2?.mode === "live" && r.data.v2.spark && !r.data.v2.spark.mock)
+    .slice(0, 6)
+    .flatMap((r) => r.data.v2!.spark!.inspirations.map((i) => i.name));
   return Array.from(new Set(names)).slice(0, 30);
 }
 
@@ -382,7 +387,10 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
       const set = v2.conceptSets.find((c) => c.id === inputs.conceptSetId)!;
       const base = inputs.baseDevelopmentId ? v2.developments.find((d) => d.id === inputs.baseDevelopmentId)! : null;
       const selected = set.concepts.filter((c) => inputs.conceptIds.includes(c.id));
-      const raw = await provider.develop({ brief: data.brief, site, ingredients: set.ingredients, selected, base: base ? forModel(base) : null, ...inputs });
+      const history = base
+        ? lineage(v2, base.id).map((d) => ({ name: d.name, moves: d.refinedFrom ? [`refine: ${d.refinedFrom.refinement}`] : d.inputs.powerUps, change: d.change, mechanisms: d.mechanismsApplied.map((m) => m.mechanism) }))
+        : [];
+      const raw = await provider.develop({ brief: data.brief, site, ingredients: set.ingredients, selected, base: base ? forModel(base) : null, history, ...inputs });
       // Demo replay: the captured version keeps its original human inputs (twist / borrow / own concept).
       const replayIn = (raw as { replayInputs?: Pick<typeof inputs, "twist" | "borrowDomain" | "ownDirection"> }).replayInputs;
       if (replayIn) Object.assign(inputs, replayIn);

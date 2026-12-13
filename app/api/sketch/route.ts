@@ -6,6 +6,7 @@ import { handle, HttpError, readJson } from "@/lib/server/http";
 import { aiModeFor, config } from "@/lib/server/env";
 import { openAIProvider } from "@/lib/server/ai/openai-provider";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
+import { usedIngredients } from "@/lib/v2/logic";
 import { editPrompt, sheetPrompt, singlePrompt, type SketchSubject } from "@/lib/server/ai/sketch-prompts";
 import { journeySketch, loadJourneys } from "@/lib/server/demo-journeys";
 import { stores } from "@/lib/server/projects/store";
@@ -99,8 +100,11 @@ async function demoSketches(projectId: string, v2: V2State, targets: string[], o
   }
 }
 
-const subj = (x: { name: string; principle?: string; idea?: string; proposition?: string; visual?: SketchSubject["visual"] }): SketchSubject | null =>
-  x.visual ? { name: x.name, principle: x.principle ?? "", idea: x.idea ?? x.proposition ?? "", visual: x.visual } : null;
+const subj = (
+  x: { name: string; principle?: string; idea?: string; proposition?: string; visual?: SketchSubject["visual"]; tags?: string[] },
+  inspirations: string[] = x.tags ?? [],
+): SketchSubject | null =>
+  x.visual ? { name: x.name, principle: x.principle ?? "", idea: x.idea ?? x.proposition ?? "", visual: x.visual, inspirations: inspirations.slice(0, 4) } : null;
 
 async function sketchRef(v2: V2State, id: string, label: string): Promise<ReferenceImage | null> {
   const a = v2.sketches?.[id]?.asset;
@@ -124,7 +128,7 @@ async function liveSketches(
   };
 
   if (t.set) {
-    const concepts = t.set.concepts.map(subj);
+    const concepts = t.set.concepts.map((c) => subj(c));
     if (concepts.some((c) => !c)) throw new HttpError(400, "These concepts predate sketches; develop one to draw it.");
     if (t.targets.length === t.set.concepts.length) {
       // One sheet, three equal panels → three stored crops.
@@ -167,7 +171,7 @@ async function liveSketches(
     out[d.id] = { ...v2.sketches[parentId], source: "inherited", at: now() };
     return;
   }
-  const s = subj(d);
+  const s = subj(d, usedIngredients(v2, d.id).map((i) => i.name));
   if (!s) throw new HttpError(400, "This version predates sketches.");
   const refs: ReferenceImage[] = [];
   if (parentId) {

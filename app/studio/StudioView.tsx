@@ -349,9 +349,9 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
           ))}
           <WildcardTile
             onDraw={() => {
-              // Contextual wildcards from this project's SPARK call first (Live), then the curated library.
-              const used = new Set(all.map((a) => a.name.toLowerCase()));
-              const fresh = (spark.wildcards ?? []).filter((x) => !used.has(x.name.toLowerCase()));
+              // Live: this brief's contextual wildcards, then its unseen far-distance alternates; the curated library only when both run out.
+              const used = new Set([...deck, ...board.extras].map((a) => a.name.toLowerCase()));
+              const fresh = [...(spark.wildcards ?? []), ...(spark.mock ? [] : spark.alternates.filter((x) => x.distance === "far"))].filter((x) => !used.has(x.name.toLowerCase()));
               const w = fresh.length ? { ...fresh[Math.floor(Math.random() * fresh.length)], id: `wild-${Date.now().toString(36)}` } : drawWildcard(all.map((a) => a.name));
               if (w) add(w);
               onSay("wildDraw");

@@ -11,6 +11,9 @@ import http from "node:http";
 const PORT = Number(process.env.FAKE_OPENAI_PORT || 4010);
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const log = [];
+// FAKE_MIRROR=1: build every reply ONLY from what the app sent (brief, blender, concept…), and record
+// full request text, so tests can follow two different briefs end to end. Still a fixture: no model quality.
+const MIRROR = process.env.FAKE_MIRROR === "1";
 let fail = "none";
 
 const read = (req) =>
@@ -103,6 +106,14 @@ async function responses(req, res, raw) {
     authorized: req.headers.authorization === "Bearer sk-fake-local-test",
   });
   if (fail === "responses") return send(res, 500, { error: { message: "fake upstream failure", type: "server_error" } });
+  if (MIRROR) {
+    log.at(-1).task = input.map((m) => (typeof m.content === "string" ? m.content : (m.content || []).map((c) => c.text || "").join(" "))).join("\n");
+    log.at(-1).instructions = body.instructions || "";
+    log.at(-1).state = stateText;
+    const st = JSON.parse(stateText.replace(/^<studio_state>\n?/, "").replace(/\n?<\/studio_state>$/, ""));
+    const obj = mirror(format, st, hasImage);
+    return send(res, 200, { id: "resp_fake", object: "response", created_at: Math.floor(Date.now() / 1000), status: "completed", model: body.model, output: [{ type: "message", id: "msg_1", status: "completed", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(obj), annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
+  }
 
   const output = [];
   let obj;
@@ -127,6 +138,69 @@ async function responses(req, res, raw) {
   send(res, 200, { id: "resp_fake", object: "response", created_at: Math.floor(Date.now() / 1000), status: "completed", model: body.model, output, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
 }
 
+/* ---------------- mirror replies: derived only from the request ---------------- */
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+const STOP = new Set("and the for with that this from into their them they who what more than over under about also very most some such each other plus have will must should".split(" "));
+function briefWords(b) {
+  const c = b.confirmed_requirements;
+  const p = b.creative_preferences;
+  const open = (v) => (String(v).startsWith("none") ? "" : v); // "none — open" placeholders are not brief content
+  const text = [c.building_type, c.designing_for, c.key_spaces_and_requirements, open(p.design_priorities), open(p.architectural_preferences)].join(" ");
+  return Array.from(new Set(text.toLowerCase().match(/[a-z][a-z-]{3,}/g).filter((w) => !STOP.has(w))));
+}
+const dist = (n) => (n % 3 === 0 ? "far" : n % 3 === 1 ? "near" : "middle");
+function mirror(format, st, hasImage) {
+  const b = st.brief;
+  const bt = b.confirmed_requirements.building_type;
+  const f = b.creative_preferences.function;
+  const a = b.creative_preferences.aesthetic_ambition;
+  const vis = (name, i) => ({ format: ["axonometric", "section", "relationship-diagram"][i % 3], centralIdea: `${name} for a ${bt}`, mustShow: [`the ${bt.toLowerCase()} as a whole`, `${name} spaces`], relationships: [`how ${name} organises the plan`], highlight: name, avoid: ["a literal copy of the source"] });
+  if (format === "spark") {
+    const w = briefWords(b);
+    const ing = (n) => ({ name: `${cap(w[n % w.length])} lens ${n}`, principle: `Principle drawn from "${w[n % w.length]}" in this brief`, icon: "spark", distance: dist(n) });
+    return { botLine: `Ideas for a ${bt}`, inspirations: [1, 2, 3, 4, 5, 6].map(ing), alternates: Array.from({ length: 12 }, (_, i) => ing(i + 7)), wildcards: Array.from({ length: 6 }, (_, i) => ing(i + 19)), siteReading: hasImage ? { ...SITE, observed: [`site reference for ${bt}`] } : null };
+  }
+  if (format === "concepts") {
+    const names = st.blender.map((x) => x.name);
+    return {
+      botLine: `Three directions from ${names.join(" + ")}`,
+      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => {
+        const name = `${names[i % names.length]} ${["Courts", "Weave", "Leap"][i]}`;
+        return { name, idea: `${cap(logic)} ${bt.toLowerCase()} shaped by ${names.join(" and ")} (Function ${f.score} ${f.level}, Aesthetic ${a.score} ${a.level})`, how: `Applies ${names[i % names.length]} to ${b.confirmed_requirements.key_spaces_and_requirements}`, principle: `${names[i % names.length]} principle`, visual: vis(name, i), tags: names.slice(0, 3), logic, mechanism: names.length > 1 && i ? "blend" : "analogy", diagram: { form: ["stepped-terraces", "cellular-cluster", "branching-arms"][i], accent: null, mods: [] }, board: { materials: ["timber", "planting"], experience: "gathering", environment: "breeze" } };
+      }),
+    };
+  }
+  if (format === "develop") {
+    const from = st.current_concept?.name ?? st.selected_concepts.map((c) => c.name).join(" × ");
+    const twist = st.architect_inputs.twist;
+    const name = `${from} Remix`;
+    return {
+      botLine: "Look what we changed", name, proposition: `${name}: a ${bt.toLowerCase()} for ${b.confirmed_requirements.designing_for}`, principle: `${from} principle`,
+      change: `Developed ${from}${twist ? ` with the twist "${twist}"` : ""}`,
+      transformation: { retained: [from], transformed: [`${from} organisation`], introduced: twist ? [twist] : [`${bt} feature`], visibleDifferences: [`${name} visible change`] },
+      materialChange: true, visual: vis(name, 4), diagram: { form: "cellular-cluster", accent: null, mods: [] }, board: { materials: ["timber", "planting"], experience: "gathering", environment: "breeze" },
+      dna: [`${from} feature`, `${bt} organisation`, `History ${st.design_history.length}`],
+      micro: `${name} individual spaces`, meso: `${name} shared spaces`, macro: `${name} building form`,
+      mechanismsApplied: [{ mechanism: st.selected_concepts.length > 1 ? "Creative Blending" : "Analogical Thinking", how: `Applied to ${from}` }],
+      transformations: [`${from} → ${name}`], emergentValue: `${name} value for ${b.confirmed_requirements.designing_for}`,
+    };
+  }
+  const c = st.concept;
+  const evalOut = {
+    botLine: `Reviewed ${c?.name}`, scores: SCORES, strongestFeature: `${c?.name} strength`, challenge: `How does ${c?.name} resolve its key issue?`,
+    refinements: [1, 2, 3].map((i) => ({ title: `${c?.name} fix ${i}`, description: `Refines ${c?.name}` })),
+    novelty: { ...EVAL.novelty, precedents: [] },
+    package: { ...PKG, designSpecification: `${c?.name}: ${bt} spec`, imagePrompts: { conceptSheet: `${c?.name} ${bt} sheet`, day: `${c?.name} day`, night: `${c?.name} night`, rain: `${c?.name} rain` } },
+  };
+  if (format === "evaluate") return evalOut;
+  if (format === "refine") {
+    const { novelty, ...rest } = evalOut;
+    void novelty;
+    return { development: { ...mirror("develop", { ...st, current_concept: c, selected_concepts: [], architect_inputs: {}, design_history: [] }, false), name: `${c?.name} (refined)` }, evaluation: rest };
+  }
+  return {};
+}
+
 let sharpMod = null;
 async function fakePng(size) {
   const [w, h] = String(size || "1024x1024").split("x").map(Number);
@@ -140,6 +214,7 @@ async function images(req, res, raw, kind) {
   let entry = { path: `/v1/images/${kind}`, authorized: req.headers.authorization === "Bearer sk-fake-local-test" };
   if (kind === "generations") {
     const body = JSON.parse(raw.toString());
+    if (MIRROR) entry.prompt = String(body.prompt);
     entry = { ...entry, model: body.model, size: body.size, quality: body.quality, promptHasSpec: String(body.prompt).includes("FAKE-SPEC"), promptHasVisual: String(body.prompt).includes("FAKE-VISUAL"), threePanels: String(body.prompt).includes("THREE equal-width vertical panels") };
   } else {
     const text = raw.toString("latin1");
@@ -150,6 +225,7 @@ async function images(req, res, raw, kind) {
       promptPreservesDay: text.includes("daytime render and is the edit reference"),
       promptHasVisibleDiff: text.includes("FAKE-VISIBLE-DIFF"),
       size: (text.match(/name="size"\r?\n\r?\n([0-9x]+)/) || [])[1],
+      ...(MIRROR ? { prompt: (raw.toString("utf8").match(/name="prompt"\r?\n\r?\n([\s\S]*?)\r?\n--/) || [])[1] } : {}),
     };
   }
   log.push(entry);
