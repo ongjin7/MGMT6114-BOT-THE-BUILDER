@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tagTrace, timed } from "@/lib/server/trace";
 import { siteRefs } from "@/lib/site-refs";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
@@ -34,6 +35,7 @@ export const POST = handle(async (req: Request) => {
   }
   if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec, session), cached: true });
   const mode = rec.data.v2?.mode ?? aiModeFor(session); // legacy builds follow the session mode
+  tagTrace({ projectId: rec.id, mode });
   if (mode === "live" && aiModeFor(session) !== "live") {
     throw new HttpError(403, "This build uses Live AI. Unlock Live AI Mode (owner) to generate images for it.", "live_locked");
   }
@@ -46,6 +48,8 @@ export const POST = handle(async (req: Request) => {
   // Claim the slot (duplicate protection) before spending on generation.
   let claimed = false;
   await mutateWithRetry(session, rec.id, (d) => {
+    // Decided afresh on every attempt: a retry after a lost race must see the winner's lock.
+    claimed = false;
     if (d.images[body.kind] || isLocked(d.pendingImages[body.kind])) return null;
     claimed = true;
     return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: new Date().toISOString() } };
@@ -99,7 +103,7 @@ export const POST = handle(async (req: Request) => {
       proposition: concept.v2?.proposition,
       scale: concept.v2?.scale,
     });
-    const asset = await putAsset(rec.id, body.kind, out.bytes, out.contentType);
+    const asset = await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
 
     const next = await mutateWithRetry(session, rec.id, (d) => {
       const p = { ...d.pendingImages };

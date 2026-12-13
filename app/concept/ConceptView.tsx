@@ -75,10 +75,14 @@ export function ConceptView() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const flow = useRef(false);
+  const liveRef = useRef(false);
   // Final reveal stage: real milestones — the concept sheet request, then the image download.
   const [phase, setPhase] = useState<"drawing" | "loading" | "opening" | "error" | null>(null);
 
-  const accept = useCallback((p: ClientProject) => setProject((cur) => newest(cur, p)), []);
+  const accept = useCallback((p: ClientProject) => {
+    liveRef.current = p.projectMode === "live";
+    setProject((cur) => newest(cur, p));
+  }, []);
 
   const load = useCallback(async () => {
     if (!id) return null;
@@ -97,16 +101,18 @@ export function ConceptView() {
     async (kind: ImageKind, conceptVersion: number) => {
       setImgs((s) => ({ ...s, [kind]: { status: "running", startedAt: Date.now() } }));
       try {
-        const { project } = await api.image(id!, kind, conceptVersion);
+        const { project } = await api.image(id!, kind, conceptVersion, liveRef.current);
         accept(project);
         setImgs((s) => ({ ...s, [kind]: { status: "idle" } }));
         return project;
       } catch (e) {
-        setImgs((s) => ({ ...s, [kind]: { status: "error", error: e instanceof ApiError ? e.message : "Image generation failed." } }));
+        setImgs((s) => ({ ...s, [kind]: { status: "error", error: e instanceof ApiError ? `${e.message}${e.ref ? ` (reference ${e.ref})` : ""}` : "Image generation failed." } }));
+        // The server may have finished (or still be finishing) after this page stopped waiting.
+        await load();
         return null;
       }
     },
-    [id, accept],
+    [id, accept, load],
   );
 
   // Reveal: after "Bring it to life", generate ONLY the concept sheet. Day/night/rain wait for an explicit request.
@@ -123,12 +129,18 @@ export function ConceptView() {
         if (!np || (!url && !np.data.pendingImages.concept_sheet)) return setPhase("error");
         if (!url) return (setPhase(null), done());
         setPhase("loading");
-        const img = new Image();
-        img.onload = img.onerror = () => {
+        // Preload so the gallery opens on a finished image — but never wait more than 15 s for it.
+        let settled = false;
+        const open = () => {
+          if (settled) return;
+          settled = true;
           setPhase("opening");
           done();
           requestAnimationFrame(() => setPhase(null));
         };
+        const img = new Image();
+        img.onload = img.onerror = open;
+        setTimeout(open, 15_000);
         img.src = url;
       });
     },

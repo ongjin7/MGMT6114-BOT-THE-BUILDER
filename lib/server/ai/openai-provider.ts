@@ -1,4 +1,5 @@
 import "server-only";
+import { timed } from "../trace";
 import OpenAI, { toFile } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { ZodType } from "zod";
@@ -31,7 +32,9 @@ function openai() {
     throw new HttpError(503, "The AI service is not configured on this deployment.", "ai_not_configured");
   }
   // Key is read server-side only and never logged or returned.
-  client ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 170_000, maxRetries: 1 });
+  // No automatic retries (a retry is a second paid call); fail at 240 s so the route can still
+  // release its lock and answer before Vercel's 300 s function limit.
+  client ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 240_000, maxRetries: 0 });
   return client;
 }
 
@@ -84,7 +87,7 @@ async function run<T>(
       { type: "input_text" as const, text: asUserContent(m) },
       ...(opts.images ?? []).map((img) => ({ type: "input_image" as const, image_url: dataUrl(img), detail: "high" as const })),
     ];
-    const res = await openai().responses.parse({
+    const res = await timed("ai.text", { kind: name, model: weight === "light" ? config.lightTextModel : config.textModel, images: opts.images?.length ?? 0, webSearch: !!opts.webSearch }, () => openai().responses.parse({
       model: weight === "light" ? config.lightTextModel : config.textModel,
       reasoning: { effort: weight === "light" ? config.reasoningLight : config.reasoningMain },
       // Static prefix first (ARCHITECT prompt + contract) so OpenAI prompt caching applies across calls.
@@ -96,7 +99,7 @@ async function run<T>(
       text: { format: zodTextFormat(schema, name) },
       ...(opts.webSearch ? { tools: [{ type: "web_search" as const }], include: ["web_search_call.action.sources" as const] } : {}),
       store: false,
-    });
+    }));
     if (!res.output_parsed) throw new HttpError(502, "The AI reply was incomplete. Please retry.", "ai_malformed");
     const retrieved: { url: string; title?: string | null }[] = [];
     let searched = false;
@@ -150,10 +153,10 @@ export const openAIProvider: StudioProvider = {
         const files = await Promise.all(
           req.references.map((r, i) => toFile(Buffer.from(r.bytes), `${r.label.replace(/\W+/g, "_") || "ref"}_${i}.${r.contentType.split("/")[1] ?? "png"}`, { type: r.contentType })),
         );
-        const res = await openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" });
+        const res = await timed("ai.image", { kind: `sketch-${req.purpose}`, quality: req.quality, refs: files.length }, () => openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" }));
         b64 = res.data?.[0]?.b64_json;
       } else {
-        const res = await openai().images.generate({ model: config.imageModel, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" });
+        const res = await timed("ai.image", { kind: `sketch-${req.purpose}`, quality: req.quality, refs: 0 }, () => openai().images.generate({ model: config.imageModel, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" }));
         b64 = res.data?.[0]?.b64_json;
       }
       if (!b64) throw new HttpError(502, "The image service returned no sketch. Please retry.", "ai_malformed");
@@ -176,10 +179,10 @@ export const openAIProvider: StudioProvider = {
             }),
           ),
         );
-        const res = await openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format });
+        const res = await timed("ai.image", { kind: req.kind, refs: files.length }, () => openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format }));
         b64 = res.data?.[0]?.b64_json;
       } else {
-        const res = await openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format });
+        const res = await timed("ai.image", { kind: req.kind, refs: 0 }, () => openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format }));
         b64 = res.data?.[0]?.b64_json;
       }
       if (!b64) throw new HttpError(502, "The image service returned no image. Please retry.", "ai_malformed");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tagTrace, timed } from "@/lib/server/trace";
 import sharp from "sharp";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
@@ -37,6 +38,7 @@ export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = bodySchema.parse(await readJson(req, 2_000));
   const rec = await loadOwned(session, body.projectId);
+  tagTrace({ projectId: rec.id, mode: rec.data.v2?.mode });
   const v2 = rec.data.v2;
   if (!v2) throw new HttpError(400, "This build has no creative studio state.");
   if (v2.mode === "live" && aiModeFor(session) !== "live") {
@@ -54,12 +56,17 @@ export const POST = handle(async (req: Request) => {
 
   // Claim every target first (duplicate protection) before any spending.
   let claimed = false;
+  let alreadyDone = false;
   await mutateWithRetry(session, rec.id, (d) => {
+    // Decided afresh on every attempt: a retry after a lost race must see the winner's lock — or its result.
+    claimed = false;
     const v = d.v2!;
-    if (targets.some((t) => isLocked(v.sketchPending?.[t]))) return null;
+    alreadyDone = !body.redraw && targets.every((t) => v.sketches?.[t]?.status === "ready");
+    if (alreadyDone || targets.some((t) => isLocked(v.sketchPending?.[t]))) return null;
     claimed = true;
     return { ...d, v2: { ...v, sketchPending: { ...(v.sketchPending ?? {}), ...Object.fromEntries(targets.map((t) => [t, now()])) } } };
   });
+  if (alreadyDone) return NextResponse.json({ project: toClient(await loadOwned(session, rec.id), session), cached: true });
   if (!claimed) throw new HttpError(409, "BOT is already sketching this.", "busy");
 
   const results: Record<string, SketchRecord> = {};
@@ -124,7 +131,7 @@ async function liveSketches(
 ) {
   const q = config.sketchQuality;
   const store = async (id: string, bytes: Uint8Array, source: SketchRecord["source"], w: number, h: number) => {
-    const asset = await putAsset(projectId, `sketch-${id}`, bytes, "image/png");
+    const asset = await timed("storage.put", { kind: "sketch", bytes: bytes.length }, () => putAsset(projectId, `sketch-${id}`, bytes, "image/png"));
     out[id] = { status: "ready", source, asset: { ...asset, width: w, height: h }, mock: false, at: now() };
   };
 

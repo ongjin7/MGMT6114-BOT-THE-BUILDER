@@ -138,6 +138,10 @@ export function toClient(rec: ProjectRecord, session?: Session | null): ClientPr
     ...rest,
     data: {
       ...data,
+      // A request killed by the platform can leave its lock behind; once expired it is NOT "in progress".
+      pendingRequest: isLocked(data.pendingRequest) ? data.pendingRequest : null,
+      pendingImages: Object.fromEntries(Object.entries(data.pendingImages).filter(([, at]) => isLocked(at))) as typeof data.pendingImages,
+      ...(data.v2 ? { v2: { ...data.v2, sketchPending: Object.fromEntries(Object.entries(data.v2.sketchPending ?? {}).filter(([, at]) => isLocked(at))) } } : {}),
       uploads: withUrls(data.uploads),
       images: withUrls(data.images) as ClientProject["data"]["images"],
       archive: data.archive.map((a) => ({ ...a, images: withUrls(a.images) as ClientProject["data"]["images"] })),
@@ -211,7 +215,8 @@ export async function mutateWithRetry(
   throw new HttpError(409, "The project is busy. Please retry.", "stale");
 }
 
-const LOCK_MS = 4 * 60 * 1000;
+/** Longer than the 300 s function limit, so a lock is never taken over while its request can still be running. */
+const LOCK_MS = 6 * 60 * 1000;
 export const isLocked = (iso: string | null | undefined) => !!iso && Date.now() - Date.parse(iso) < LOCK_MS;
 
 /** Marks a long AI request as running; a duplicate submission gets 409 before any paid call. */

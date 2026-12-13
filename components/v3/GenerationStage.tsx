@@ -4,7 +4,7 @@
  * Steps map to REAL request boundaries (text call → sketch → image → download);
  * no percentages or invented progress. Local SVG/CSS only.
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export type StageStep = { label: string; state: "done" | "active" | "pending" };
 
@@ -130,6 +130,15 @@ export function GenerationStage({
   error?: string | null;
   actions?: ReactNode;
 }) {
+  // An honest "still working" note when a step runs long — no fake progress.
+  const active = steps.find((st) => st.state === "active")?.label ?? "";
+  const [slow, setSlow] = useState<string | null>(null);
+  useEffect(() => {
+    if (error) return;
+    const t = setTimeout(() => setSlow(active), 60_000);
+    return () => clearTimeout(t);
+  }, [active, error]);
+  const isSlow = !error && slow === active && !!active;
   return (
     <section className="mx-auto mt-4 grid min-h-[62vh] max-w-6xl items-center gap-8 md:grid-cols-[1.35fr_1fr]" role="status" aria-live="polite">
       <BotAtWork className="mx-auto w-full max-w-[680px]" />
@@ -151,7 +160,13 @@ export function GenerationStage({
             </li>
           ))}
         </ol>
-        {error ? <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">{error}</p> : note ? <p className="mt-5 text-sm text-ink-2">{note}</p> : null}
+        {error ? (
+          <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">{error}</p>
+        ) : isSlow ? (
+          <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">This step is taking longer than usual. BOT is still working — high-quality drawings can take a few minutes. If it can&apos;t finish, you&apos;ll see an error with a retry, and your earlier work stays safe.</p>
+        ) : note ? (
+          <p className="mt-5 text-sm text-ink-2">{note}</p>
+        ) : null}
         {actions && <div className="mt-6 flex flex-wrap gap-3">{actions}</div>}
       </div>
     </section>

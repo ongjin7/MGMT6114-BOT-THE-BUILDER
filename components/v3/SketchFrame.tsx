@@ -40,13 +40,29 @@ export function SketchFrame({
       </div>
     );
   }
-  if (pending || !record) {
+  if (pending) {
     return (
       <div className={`relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-[16px] bg-[#fbfaf6] ${className}`} role="status" aria-live="polite">
         <div aria-hidden className="absolute inset-0 opacity-60" style={{ backgroundImage: "linear-gradient(#ebe6d9 1px, transparent 1px), linear-gradient(90deg, #ebe6d9 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
         <span aria-hidden className="absolute inset-0 animate-[scan_2.4s_linear_infinite] bg-gradient-to-r from-transparent via-white/70 to-transparent" />
         <BotMascot className="relative h-12 w-10 animate-[bob_1s_ease-in-out_infinite]" mood="thinking" />
         <span className="relative font-mono text-[0.62rem] uppercase tracking-[0.16em] text-ink-3">BOT is sketching…</span>
+      </div>
+    );
+  }
+  // Nothing drawn and nothing running (e.g. a request that timed out): say so — never "sketching…" forever.
+  if (!record) {
+    return (
+      <div className={`relative overflow-hidden rounded-[16px] ${className}`}>
+        {fallback ?? <div className="h-full w-full bg-[#fbfaf6]" />}
+        <span className="absolute bottom-2 left-2 z-30 flex items-center gap-2 rounded-full bg-white/90 px-2 py-0.5 font-mono text-[0.55rem] uppercase tracking-wider text-ink-2">
+          Sketch not drawn yet
+          {onRetry && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onRetry(); }} className="rounded-full bg-ink px-2 py-0.5 text-paper">
+              Draw
+            </button>
+          )}
+        </span>
       </div>
     );
   }

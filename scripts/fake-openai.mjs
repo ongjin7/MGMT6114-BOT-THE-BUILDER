@@ -14,7 +14,8 @@ const log = [];
 // FAKE_MIRROR=1: build every reply ONLY from what the app sent (brief, blender, concept…), and record
 // full request text, so tests can follow two different briefs end to end. Still a fixture: no model quality.
 const MIRROR = process.env.FAKE_MIRROR === "1";
-let fail = "none";
+let fail = "none"; // responses | images | invalid | none
+let delayMs = 0;
 
 const read = (req) =>
   new Promise((resolve) => {
@@ -105,7 +106,11 @@ async function responses(req, res, raw) {
     messages: input.length,
     authorized: req.headers.authorization === "Bearer sk-fake-local-test",
   });
+  if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
   if (fail === "responses") return send(res, 500, { error: { message: "fake upstream failure", type: "server_error" } });
+  if (fail === "invalid") {
+    return send(res, 200, { id: "resp_fake", object: "response", created_at: Math.floor(Date.now() / 1000), status: "completed", model: body.model, output: [{ type: "message", id: "msg_1", status: "completed", role: "assistant", content: [{ type: "output_text", text: "{not valid json", annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
+  }
   if (MIRROR) {
     log.at(-1).task = input.map((m) => (typeof m.content === "string" ? m.content : (m.content || []).map((c) => c.text || "").join(" "))).join("\n");
     log.at(-1).instructions = body.instructions || "";
@@ -229,6 +234,7 @@ async function images(req, res, raw, kind) {
     };
   }
   log.push(entry);
+  if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
   if (fail === "images") return send(res, 500, { error: { message: "fake image failure", type: "server_error" } });
   send(res, 200, { created: Math.floor(Date.now() / 1000), data: [{ b64_json: entry.size ? await fakePng(entry.size) : PNG }] });
 }
@@ -240,6 +246,10 @@ http
     if (req.method === "GET" && url.pathname === "/__reset") {
       log.length = 0;
       return send(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && url.pathname === "/__delay") {
+      delayMs = Number(url.searchParams.get("ms") || 0);
+      return send(res, 200, { delayMs });
     }
     if (req.method === "GET" && url.pathname === "/__fail") {
       fail = url.searchParams.get("target") || "none";

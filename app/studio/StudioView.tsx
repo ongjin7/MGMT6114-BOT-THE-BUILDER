@@ -41,7 +41,8 @@ export function StudioView() {
   const [project, setProject] = useState<ClientProject | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
-  const [error, setError] = useState<{ message: string; retry?: Pending } | null>(null);
+  const [error, setError] = useState<{ message: string; retry?: Pending; ref?: string } | null>(null);
+  const liveRef = useRef(false);
   const [view, setView] = useState<RoundKey | null>(null);
   const [moment, setMoment] = useState<{ m: BotMoment; seed: number; text?: string }>({ m: "welcome", seed: 0 });
   const started = useRef(false);
@@ -60,20 +61,35 @@ export function StudioView() {
     }
   }, [id]);
 
+  useEffect(() => {
+    liveRef.current = project?.projectMode === "live";
+  }, [project?.projectMode]);
+  // The server is still finishing a request this page stopped waiting for (time-out, refresh, second tab):
+  // check back until it settles, instead of leaving the screen idle or stuck.
+  const serverBusy = !!project?.data.pendingRequest && !pending;
+  useEffect(() => {
+    if (!serverBusy) return;
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [serverBusy, load]);
   const act = useCallback(
     async (label: string, m: BotMoment, body: Record<string, unknown>, after?: (p: ClientProject, cached: boolean) => void) => {
       setPending({ label, moment: m, body });
       setError(null);
       say(m);
       try {
-        const r = await api.studio(body);
+        const r = await api.studio(body, liveRef.current);
         setProject(r.project);
         setView(null);
         after?.(r.project, !!r.cached);
       } catch (e) {
         await load(); // the server may have advanced the revision (request lock)
         say("error");
-        setError({ message: e instanceof ApiError ? e.message : "Something went wrong.", retry: e instanceof ApiError && e.status === 409 ? undefined : { label, moment: m, body } });
+        setError({
+          message: e instanceof ApiError ? e.message : "Something went wrong.",
+          retry: e instanceof ApiError && e.status === 409 ? undefined : { label, moment: m, body },
+          ref: e instanceof ApiError ? e.ref : undefined,
+        });
       } finally {
         setPending(null);
       }
@@ -128,7 +144,7 @@ export function StudioView() {
         setProject((p) => newest(p, r.project));
       } catch (e) {
         await load();
-        if (redraw) setError({ message: e instanceof ApiError ? e.message : "The sketch could not be drawn." });
+        if (redraw) setError({ message: e instanceof ApiError ? e.message : "The sketch could not be drawn.", ref: e instanceof ApiError ? e.ref : undefined });
       } finally {
         sketchBusy.current.delete(k);
         setSketchPend((p) => {
@@ -221,9 +237,14 @@ export function StudioView() {
           {error && (
             <ErrorNote
               className="mt-6 rounded-xl"
-              message={error.message}
+              message={`${error.message}${error.ref ? ` (reference ${error.ref})` : ""}`}
               onRetry={error.retry ? () => act(error.retry!.label, error.retry!.moment, { ...error.retry!.body, revision: project?.revision }) : load}
             />
+          )}
+          {serverBusy && !stage && (
+            <p role="status" className="mt-6 rounded-xl bg-cobalt-50 px-4 py-3 text-[0.95rem] text-ink">
+              BOT is still finishing your last request on the server. This page updates by itself when it&apos;s done — your earlier work is safe.
+            </p>
           )}
           {stage && <GenerationStage title={stage.title} steps={stage.steps} note={stage.note} />}
 

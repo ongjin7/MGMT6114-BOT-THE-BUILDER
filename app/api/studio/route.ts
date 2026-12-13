@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tagTrace } from "@/lib/server/trace";
 import { siteRefs } from "@/lib/site-refs";
 import { boardOf } from "@/lib/v2/board";
 import { requireSession, type Session } from "@/lib/server/auth";
@@ -57,6 +58,7 @@ export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = studioRequestSchema.parse(await readJson(req, 24_000));
   const rec = await loadOwned(session, body.projectId);
+  tagTrace({ projectId: rec.id, mode: rec.data.v2?.mode });
   assertRevision(rec, body.revision);
   const v2 = rec.data.v2;
   if (!v2) throw new HttpError(409, "This build was made with the previous six-stage studio. Start a new build from its brief to use Spark → Remix → Build.", "legacy");
