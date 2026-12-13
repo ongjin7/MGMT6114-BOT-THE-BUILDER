@@ -7,6 +7,7 @@ import { StudioHero } from "@/components/v3/StudioHero";
 import { ErrorNote, fmtDate } from "@/components/ui";
 import { api, ApiError, type DemoJourney } from "@/lib/client/api";
 import { EXAMPLE_BRIEF } from "@/lib/example-brief";
+import { UnlockLiveModal } from "@/components/UnlockLiveModal";
 import type { ProjectSummary } from "@/lib/project-types";
 import { briefSchema } from "@/lib/schemas";
 
@@ -19,8 +20,18 @@ export function Dashboard() {
   const [starting, setStarting] = useState(false);
   const [name, setName] = useState("Jin");
   const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  const [unlockable, setUnlockable] = useState(false);
+  const [choose, setChoose] = useState(false);
+  const [unlock, setUnlock] = useState(false);
+  const startLive = () => (mode === "live" ? router.push("/setup?mode=live") : setUnlock(true));
   useEffect(() => {
-    api.status().then((s) => setMode(s.aiMode)).catch(() => setMode("demo"));
+    api
+      .status()
+      .then((s) => {
+        setMode(s.aiMode);
+        setUnlockable(s.liveUnlockable);
+      })
+      .catch(() => setMode("demo"));
   }, []);
 
   useEffect(() => {
@@ -78,7 +89,10 @@ export function Dashboard() {
       setStarting(false);
     }
   };
-  const tryDemo = () => (journeys && journeys.length ? setPicker((x) => !x) : startDemo());
+  const tryDemo = () => {
+    setChoose(false);
+    return journeys && journeys.length ? setPicker((x) => !x) : startDemo();
+  };
   const MOVE: Record<string, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
   const removeJourney = async (slot: "A" | "B" | "C") => {
     if (!window.confirm(`Unpublish demo journey ${slot}? Visitors will no longer see it. Your original Live project is not affected.`)) return;
@@ -105,10 +119,17 @@ export function Dashboard() {
             </p>
             <p className="editorial mt-2 text-[clamp(1.2rem,1.7vw,1.45rem)] leading-snug text-ink-2">Where architectural creativity meets play.</p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link href="/setup" className="group inline-flex items-center gap-3 rounded-full bg-ink py-4 pl-7 pr-4 font-mono text-sm uppercase tracking-[0.14em] text-paper shadow-[0_18px_40px_-22px_rgba(28,29,36,.8)] transition hover:bg-cobalt">
+              <button
+                onClick={() => {
+                  setChoose((c) => !c);
+                  setPicker(false);
+                }}
+                aria-expanded={choose}
+                className="group inline-flex items-center gap-3 rounded-full bg-ink py-4 pl-7 pr-4 font-mono text-sm uppercase tracking-[0.14em] text-paper shadow-[0_18px_40px_-22px_rgba(28,29,36,.8)] transition hover:bg-cobalt"
+              >
                 Start creating
                 <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-signal text-ink transition group-hover:translate-x-1">→</span>
-              </Link>
+              </button>
               <button
                 onClick={tryDemo}
                 disabled={starting}
@@ -118,6 +139,28 @@ export function Dashboard() {
                 {starting ? "Opening…" : "Try a demo"}
               </button>
             </div>
+            {choose && (
+              <div className="mt-6 grid max-w-2xl animate-rise gap-3 sm:grid-cols-2" role="dialog" aria-label="Choose how to build">
+                <button onClick={() => router.push("/setup?mode=demo")} className="rounded-2xl bg-white p-5 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:ring-cobalt">
+                  <span className="font-display text-xl font-bold uppercase">Demo Mode</span>
+                  <span className="mt-1 block text-[0.95rem] text-ink-2">Explore with pre-generated content. No password, no AI costs.</span>
+                </button>
+                <button
+                  onClick={startLive}
+                  disabled={!unlockable && mode !== "live"}
+                  className="rounded-2xl bg-ink p-5 text-left text-paper transition hover:-translate-y-0.5 hover:bg-cobalt disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-ink"
+                >
+                  <span className="flex items-center gap-2 font-display text-xl font-bold uppercase">
+                    Live AI Mode
+                    <span className="rounded-full bg-signal px-2 py-0.5 font-sans text-xs font-semibold normal-case text-ink">{mode === "live" ? "Unlocked" : "Access code"}</span>
+                  </span>
+                  <span className="mt-1 block text-[0.95rem] text-paper/75">
+                    {unlockable || mode === "live" ? "BOT's AI-powered studio: bespoke inspirations, concepts and sketches." : "Not available on this server yet."}
+                  </span>
+                </button>
+              </div>
+            )}
+            <UnlockLiveModal open={unlock} onClose={() => setUnlock(false)} onUnlocked={() => router.push("/setup?mode=live")} />
             {picker && journeys && journeys.length > 0 && (
               <div className="mt-6 animate-rise" role="dialog" aria-label="Choose a demo journey">
                 <p className="text-[0.95rem] font-semibold text-ink">Choose a demo journey — free, pre-generated from real AI builds</p>

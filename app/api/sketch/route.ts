@@ -11,7 +11,7 @@ import { usedIngredients } from "@/lib/v2/logic";
 import { editPrompt, sheetPrompt, singlePrompt, type SketchSubject } from "@/lib/server/ai/sketch-prompts";
 import { journeySketch, loadJourneys } from "@/lib/server/demo-journeys";
 import { stores } from "@/lib/server/projects/store";
-import { consumeQuota, isLocked, loadOwned, mutateWithRetry, newAssetKey, putAsset, toClient } from "@/lib/server/projects/service";
+import { isLocked, loadOwned, mutateWithRetry, newAssetKey, putAsset, toClient } from "@/lib/server/projects/service";
 import type { SketchRecord, V2State } from "@/lib/v2/types";
 
 export const maxDuration = 300;
@@ -42,7 +42,7 @@ export const POST = handle(async (req: Request) => {
   const v2 = rec.data.v2;
   if (!v2) throw new HttpError(400, "This build has no creative studio state.");
   if (v2.mode === "live" && aiModeFor(session) !== "live") {
-    throw new HttpError(403, "This build uses Live AI. Unlock Live AI Mode (owner) to draw sketches for it.", "live_locked");
+    throw new HttpError(403, "This build uses Live AI — enter the Live AI access code (Demo Mode badge, top right) to draw sketches for it. Your project is safe.", "live_locked");
   }
 
   const set = body.target === "set" ? v2.conceptSets.find((s) => s.id === body.id) : null;
@@ -140,7 +140,6 @@ async function liveSketches(
     if (concepts.some((c) => !c)) throw new HttpError(400, "These concepts predate sketches; develop one to draw it.");
     if (t.targets.length === t.set.concepts.length) {
       // One sheet, three equal panels → three stored crops.
-      await consumeQuota(session, "sketches");
       const img = await openAIProvider.sketch({ prompt: sheetPrompt(brief, concepts as SketchSubject[], reading), references: [], size: "1536x1024", quality: q, purpose: "sheet" });
       const meta = await sharp(Buffer.from(img.bytes)).metadata();
       const W = meta.width ?? 1536;
@@ -156,7 +155,6 @@ async function liveSketches(
     // Only some panels missing (e.g. one failed): draw those one by one.
     for (const id of t.targets) {
       const c = t.set.concepts.find((x) => x.id === id)!;
-      await consumeQuota(session, "sketches");
       const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, subj(c)!, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
       await store(id, img.bytes, "single", 1024, 1024);
     }
@@ -166,7 +164,6 @@ async function liveSketches(
   if (t.concept) {
     const s = subj(t.concept);
     if (!s) throw new HttpError(400, "This concept predates sketches.");
-    await consumeQuota(session, "sketches");
     const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, s, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
     await store(t.concept.id, img.bytes, "single", 1024, 1024);
     return;
@@ -193,7 +190,6 @@ async function liveSketches(
       if (r) refs.push(r);
     }
   }
-  await consumeQuota(session, "sketches");
   const img = await openAIProvider.sketch({
     prompt: refs.length ? editPrompt(brief, s, d.transformation ?? { retained: [], transformed: [d.change], introduced: [], visibleDifferences: [d.change] }, refs.map((r) => r.label), reading) : singlePrompt(brief, s, reading),
     references: refs,

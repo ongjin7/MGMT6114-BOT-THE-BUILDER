@@ -13,7 +13,6 @@ import {
   acquireRequestLock,
   assertRevision,
   commit,
-  consumeQuota,
   loadOwned,
   releaseRequestLock,
   toClient,
@@ -78,9 +77,8 @@ export const POST = handle(async (req: Request) => {
   }
 
   if (v2.mode === "live" && aiModeFor(session) !== "live") {
-    throw new HttpError(403, "This build uses Live AI. Unlock Live AI Mode (owner) to continue it, or start a Demo build.", "live_locked");
+    throw new HttpError(403, "This build uses Live AI — your unlock has expired or is missing. Enter the Live AI access code (Demo Mode badge, top right) to continue; your project is safe.", "live_locked");
   }
-  if (v2.mode === "live") await consumeQuota(session, "ideate");
 
   const locked = await acquireRequestLock(rec, body.revision);
   try {

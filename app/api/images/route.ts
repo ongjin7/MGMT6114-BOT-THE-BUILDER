@@ -10,7 +10,7 @@ import { composeImagePrompt } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
-import { consumeQuota, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+import { isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 
 export const maxDuration = 300;
 
@@ -37,7 +37,7 @@ export const POST = handle(async (req: Request) => {
   const mode = rec.data.v2?.mode ?? aiModeFor(session); // legacy builds follow the session mode
   tagTrace({ projectId: rec.id, mode });
   if (mode === "live" && aiModeFor(session) !== "live") {
-    throw new HttpError(403, "This build uses Live AI. Unlock Live AI Mode (owner) to generate images for it.", "live_locked");
+    throw new HttpError(403, "This build uses Live AI — enter the Live AI access code (Demo Mode badge, top right) to generate images for it. Your project is safe.", "live_locked");
   }
 
   const day = rec.data.images.day;
@@ -68,7 +68,6 @@ export const POST = handle(async (req: Request) => {
     }).catch(() => {});
 
   try {
-    if (mode === "live") await consumeQuota(session, "images");
     const references: ReferenceImage[] = [];
     if (body.kind === "night" || body.kind === "rain") {
       const bytes = await stores().assets.getBytes(day!.key);

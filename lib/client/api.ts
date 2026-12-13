@@ -73,8 +73,8 @@ export const api = {
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
   deleteProject: (id: string) => request<{ deleted: string; images: number }>(`/api/projects/${id}`, { method: "DELETE" }),
-  createProject: (brief: unknown, opts: { demo?: boolean; journey?: "A" | "B" | "C" } = {}) =>
-    request<P>("/api/projects", json("POST", { brief, ...(opts.demo ? { demo: true } : {}), ...(opts.journey ? { journey: opts.journey } : {}) })),
+  createProject: (brief: unknown, opts: { demo?: boolean; journey?: "A" | "B" | "C"; mode?: "demo" | "live" } = {}) =>
+    request<P>("/api/projects", json("POST", { brief, ...(opts.demo ? { demo: true } : {}), ...(opts.journey ? { journey: opts.journey } : {}), ...(opts.mode ? { mode: opts.mode } : {}) })),
   getProject: (id: string) => request<P>(`/api/projects/${id}`),
   saveProject: (id: string, revision: number, name: string) =>
     request<P>(`/api/projects/${id}`, json("PATCH", { action: "save", revision, name })),

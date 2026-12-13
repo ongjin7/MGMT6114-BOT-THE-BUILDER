@@ -3,7 +3,7 @@
  * and Node route handlers. Format: v1.<owner>.<expiresAtMs>.<base64url sig>
  */
 export const SESSION_COOKIE = "bot_session";
-/** Owner-issued Live AI unlock (signed like the session; owner field "live"). */
+/** Live AI unlock after the shared access code (BOT_OWNER_CODE); signed like the session, owner field "live". */
 export const LIVE_COOKIE = "bot_live";
 
 type Env = Record<string, string | undefined>;
@@ -83,8 +83,11 @@ function safeEqual(a: string, b: string) {
   return r === 0;
 }
 
-export async function signSession(owner: string, secret: string, now = Date.now()) {
-  const payload = `v1.${owner}.${now + SESSION_TTL_MS}`;
+/** The Live AI unlock lasts a day; then the access code is asked for again. */
+export const LIVE_TTL_MS = 1000 * 60 * 60 * 24;
+
+export async function signSession(owner: string, secret: string, now = Date.now(), ttlMs = SESSION_TTL_MS) {
+  const payload = `v1.${owner}.${now + ttlMs}`;
   return `${payload}.${await hmac(secret, payload)}`;
 }
 

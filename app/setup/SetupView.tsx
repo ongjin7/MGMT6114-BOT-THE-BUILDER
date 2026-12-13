@@ -1,10 +1,11 @@
 "use client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 import { SectionHead } from "@/components/v3/kit";
 import { SiteReferences, type SiteRef } from "@/components/SiteReferences";
+import { UnlockLiveModal } from "@/components/UnlockLiveModal";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
 import { briefSchema } from "@/lib/schemas";
@@ -44,7 +45,12 @@ export function SetupView() {
   const [params, setParams] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState("");
+  // `mode` = this browser has Live AI unlocked ("live") or not; `buildMode` = what THIS build will be.
   const [mode, setMode] = useState<"demo" | "live" | null>(null);
+  const asked = useSearchParams().get("mode");
+  const [buildMode, setBuildMode] = useState<"demo" | "live" | null>(asked === "live" || asked === "demo" ? asked : null);
+  const [unlockable, setUnlockable] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const [sample, setSample] = useState<SampleBrief["id"] | null>(null);
   const [refs, setRefs] = useState<SiteRef[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,8 +62,11 @@ export function SetupView() {
       .status()
       .then((s) => {
         setMode(s.aiMode);
-        // Demo Mode: preload the demonstration brief so a demo starts in one click.
-        if (s.aiMode === "demo") {
+        setUnlockable(s.liveUnlockable);
+        const chosen = asked === "live" || asked === "demo" ? asked : s.aiMode;
+        setBuildMode(chosen);
+        // A Demo build: preload the demonstration brief so a demo starts in one click.
+        if (chosen === "demo") {
           setForm((f) => {
             if (JSON.stringify(f) !== JSON.stringify(EMPTY)) return f;
             setSample("lkcsb");
@@ -66,8 +75,8 @@ export function SetupView() {
           setParams(true);
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => setBuildMode((b) => b ?? "demo"));
+  }, [asked]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(EMPTY) || refs.length > 0, [form, refs]);
   useEffect(() => {
@@ -94,9 +103,14 @@ export function SetupView() {
       setTimeout(() => document.getElementById(`f-${Object.keys(errs)[0]}`)?.focus(), 0);
       return;
     }
+    // Live needs the shared access code on this browser first — no project is created until it's accepted.
+    if (buildMode === "live" && mode !== "live") {
+      setUnlockOpen(true);
+      return;
+    }
     try {
       setPhase("creating");
-      const { project } = await api.createProject(parsed.data);
+      const { project } = await api.createProject(parsed.data, { mode: buildMode ?? "demo" });
       setPhase("uploading");
       for (const [i, r] of refs.entries()) {
         await api.upload(project.id, `ref_${i + 1}`, r.blob, r.width, r.height, r.refType || undefined);
@@ -244,7 +258,7 @@ export function SetupView() {
             Fields marked <span className="font-semibold text-cobalt">*</span> are needed to start. Everything else is optional — leave
             it open and BOT will explore it with you.
           </p>
-          {mode === "demo" && (
+          {buildMode === "demo" && (
             <p className="mt-2 max-w-2xl text-sm text-ink-2">
               <span className="font-semibold text-route">Demo Mode</span> · builds started here use pre-generated demonstration content,
               whatever the brief says. Live AI reads your own brief.
@@ -472,14 +486,18 @@ export function SetupView() {
               {Object.values(errors).some(Boolean) ? (
                 <span className="font-medium text-route">Please complete the highlighted fields.</span>
               ) : (
-                <>
-                  {mode === "live" ? (
-                    <span className="mr-2 rounded-full bg-cobalt-50 px-2.5 py-0.5 text-sm font-semibold text-cobalt">Starts a Live AI build · uses API credit</span>
-                  ) : mode === "demo" ? (
-                    <span className="mr-2 rounded-full bg-[#fde7e2] px-2.5 py-0.5 text-sm font-semibold text-route">Starts a Demo build · pre-generated, no AI calls</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {buildMode === "live" ? (
+                    <span className="rounded-full bg-cobalt-50 px-2.5 py-0.5 text-sm font-semibold text-cobalt">Live AI build{mode === "live" ? "" : " · access code needed"}</span>
+                  ) : buildMode === "demo" ? (
+                    <span className="rounded-full bg-[#fde7e2] px-2.5 py-0.5 text-sm font-semibold text-route">Demo build · pre-generated, no AI calls</span>
                   ) : null}
-                  Your brief guides BOT&apos;s inspirations and concepts.
-                </>
+                  {(unlockable || mode === "live") && buildMode && (
+                    <button type="button" onClick={() => setBuildMode(buildMode === "live" ? "demo" : "live")} className="text-sm font-semibold text-cobalt hover:underline">
+                      Switch to {buildMode === "live" ? "Demo" : "Live AI"}
+                    </button>
+                  )}
+                </span>
               )}
             </span>
             <Button type="submit" loading={!!phase} className="ml-auto !rounded-full !bg-ink !px-8 !py-4 !text-sm !shadow-none hover:!bg-cobalt">
@@ -488,6 +506,16 @@ export function SetupView() {
           </div>
         </div>
       </form>
+      <UnlockLiveModal
+        open={unlockOpen}
+        onClose={() => setUnlockOpen(false)}
+        onUnlocked={() => {
+          setUnlockOpen(false);
+          setMode("live");
+          // Continue straight into the build the user asked for.
+          setTimeout(() => (document.querySelector("form button[type=submit]") as HTMLButtonElement | null)?.click(), 0);
+        }}
+      />
     </AppShell>
   );
 }

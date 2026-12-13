@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiModeFor } from "@/lib/server/env";
 import { requireSession } from "@/lib/server/auth";
 import { handle, readJson } from "@/lib/server/http";
 import { briefSchema } from "@/lib/schemas";
@@ -17,7 +18,7 @@ export const GET = handle(async () => {
 /** Creates a draft project from a validated brief. */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
-  const body = (await readJson(req, 32_000)) as { brief?: unknown; demo?: unknown; journey?: unknown };
+  const body = (await readJson(req, 32_000)) as { brief?: unknown; demo?: unknown; journey?: unknown; mode?: unknown };
   // A demo journey: a Demo build with that journey's own brief and site files (never Live, no AI cost).
   if (typeof body.journey === "string" && (SLOTS as readonly string[]).includes(body.journey)) {
     const slot = body.journey as Slot;
@@ -35,7 +36,10 @@ export const POST = handle(async (req: Request) => {
     return NextResponse.json({ project: toClient(rec, session) }, { status: 201 });
   }
   const brief = briefSchema.parse(body.brief);
-  // "Try a Demo" can only force Demo Mode (zero cost); it can never force Live.
-  const rec = await createProject(session, brief, undefined, body.demo === true ? "demo" : undefined);
+  // Demo needs nothing. Live needs this browser to have unlocked Live AI with the shared access code.
+  if (body.mode === "live" && aiModeFor(session) !== "live") {
+    throw new HttpError(403, "Enter the Live AI access code to start a Live build.", "live_locked");
+  }
+  const rec = await createProject(session, brief, undefined, body.demo === true || body.mode === "demo" ? "demo" : undefined);
   return NextResponse.json({ project: toClient(rec, session) }, { status: 201 });
 });

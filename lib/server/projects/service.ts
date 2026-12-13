@@ -12,7 +12,7 @@ import type {
 } from "@/lib/project-types";
 import type { Session } from "../auth";
 import { HttpError } from "../http";
-import { aiModeFor, config } from "../env";
+import { aiModeFor } from "../env";
 import { emptyV2 } from "@/lib/v2/logic";
 import { stores } from "./store";
 
@@ -87,13 +87,6 @@ export async function commit(
 export function assertRevision(rec: ProjectRecord, revision: number) {
   if (rec.revision !== revision) {
     throw new HttpError(409, "This view is out of date — another request already updated the project.", "stale");
-  }
-}
-
-export async function consumeQuota(session: Session, kind: keyof typeof config.quotas) {
-  const ok = await stores().projects.consumeQuota(session.owner, kind, config.quotas[kind]);
-  if (!ok) {
-    throw new HttpError(429, `Daily ${kind} limit reached for this demo account. Try again tomorrow.`, "quota");
   }
 }
 

@@ -20,8 +20,6 @@ export interface ProjectStore {
   listSaved(owner: string): Promise<ProjectRecord[]>;
   /** Permanently removes one project owned by `owner`; returns false if none matched. */
   remove(id: string, owner: string): Promise<boolean>;
-  /** Increments a daily counter; returns false if the limit would be exceeded. */
-  consumeQuota(owner: string, kind: string, limit: number): Promise<boolean>;
 }
 
 export interface AssetStore {
@@ -33,7 +31,6 @@ export interface AssetStore {
   removeProject(id: string): Promise<number>;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 /* ------------------------------ Postgres ------------------------------ */
 
@@ -131,17 +128,6 @@ const postgresStore: ProjectStore = {
     const { sql, ready } = pg();
     await ready;
     const rows = (await sql.query(`DELETE FROM bot_projects WHERE id = $1 AND owner = $2 RETURNING id`, [id, owner])) as { id: string }[];
-    return rows.length === 1;
-  },
-  async consumeQuota(owner, kind, limit) {
-    const { sql, ready } = pg();
-    await ready;
-    const rows = (await sql.query(
-      `INSERT INTO bot_usage (owner, day, kind, count) VALUES ($1, $2, $3, 1)
-       ON CONFLICT (owner, day, kind) DO UPDATE SET count = bot_usage.count + 1
-       WHERE bot_usage.count < $4 RETURNING count`,
-      [owner, today(), kind, limit],
-    )) as { count: number }[];
     return rows.length === 1;
   },
 };
@@ -265,22 +251,7 @@ const localStore: ProjectStore = {
       return true;
     });
   },
-  async consumeQuota(owner, kind, limit) {
-    return withLock("usage", () => localQuota(owner, kind, limit));
-  },
 };
-
-async function localQuota(owner: string, kind: string, limit: number) {
-  {
-    const file = path.join(DATA_DIR, "usage.json");
-    const usage = (await readJsonFile<Record<string, number>>(file)) ?? {};
-    const k = `${owner}:${today()}:${kind}`;
-    if ((usage[k] ?? 0) >= limit) return false;
-    usage[k] = (usage[k] ?? 0) + 1;
-    await writeAtomic(file, JSON.stringify(usage));
-    return true;
-  }
-}
 
 const localAssets: AssetStore = {
   async put(key, bytes) {

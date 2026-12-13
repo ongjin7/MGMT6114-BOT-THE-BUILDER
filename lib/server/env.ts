@@ -9,11 +9,6 @@ import { findBlobCredentials, findDatabaseUrl, resolveSessionSecret } from "@/li
 const isVercel = Boolean(process.env.VERCEL);
 const isProd = process.env.NODE_ENV === "production";
 
-function int(name: string, fallback: number) {
-  const v = Number(process.env[name]);
-  return Number.isFinite(v) && v > 0 ? Math.floor(v) : fallback;
-}
-
 export const config = {
   isVercel,
   isProd,
@@ -36,12 +31,6 @@ export const config = {
   sheetQuality: (process.env.OPENAI_SHEET_QUALITY || "high") as "low" | "medium" | "high" | "auto",
   /** Set OPENAI_WEB_SEARCH=off to disable Stage 5 retrieval. */
   webSearch: process.env.OPENAI_WEB_SEARCH !== "off",
-  quotas: {
-    ideate: int("QUOTA_IDEATE_PER_DAY", 120),
-    concept: int("QUOTA_CONCEPT_PER_DAY", 30),
-    images: int("QUOTA_IMAGES_PER_DAY", 40),
-    sketches: int("QUOTA_SKETCHES_PER_DAY", 60),
-  },
 };
 
 export function hasOpenAIKey() {
@@ -55,7 +44,7 @@ export function liveAvailable() {
   return hasOpenAIKey() && process.env.BOT_MOCK_MODE !== "1";
 }
 
-/** Owner code that unlocks Live AI Mode for a session (optional). */
+/** Shared Live AI access code (BOT_OWNER_CODE): anyone who enters it unlocks Live AI for 24 hours. */
 export function ownerCode(): string | null {
   const c = process.env.BOT_OWNER_CODE;
   return c && c.length >= 6 ? c : null;
@@ -130,8 +119,8 @@ export async function sessionSecret(): Promise<string> {
 
 /**
  * Optional access code. When BOT_ACCESS_CODE is set (6+ chars), sign-in needs it.
- * When it is not set, JO enters with one click ("Welcome back, JO"); daily quotas
- * still cap AI usage. Set a code before sharing a Live AI Mode link widely.
+ * When it is not set, sign-in is one click. Live AI separately needs the shared
+ * access code (BOT_OWNER_CODE); there are no usage quotas.
  */
 export function accessCode(): string | null {
   const c = process.env.BOT_ACCESS_CODE;

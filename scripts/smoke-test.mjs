@@ -47,10 +47,21 @@ ok(!!cookies.bot_session, "signed in (HttpOnly session)");
 let session = (await call("/api/session")).json;
 ok(session.aiMode === "demo", "Demo Mode is the default for every new session");
 if (EXPECT === "live") {
-  ok((await call("/api/auth/live", { method: "POST", body: { code: "wrong-owner-code" } })).status === 401, "wrong owner code cannot unlock Live AI");
-  ok((await call("/api/auth/live", { method: "POST", body: { code: OWNER } })).status === 200, "owner code unlocks Live AI for this browser");
+  const tinyBrief = { buildingType: "Community library", userRequirements: "Students", components: "Reading rooms" };
+  const before = (await call("/api/projects")).json.projects.length;
+  const blocked = await call("/api/projects", { method: "POST", body: { brief: tinyBrief, mode: "live" } });
+  ok(blocked.status === 403 && blocked.json.code === "live_locked", "choosing Live without the access code is refused — no project created");
+  ok((await call("/api/projects")).json.projects.length === before, "…and nothing was added");
+  const wrong = await call("/api/auth/live", { method: "POST", body: { code: "wrong-owner-code" } });
+  ok(wrong.status === 401 && /isn't right/.test(wrong.json.error), "a wrong access code gets a friendly error and does not unlock");
+  ok(!cookies.bot_live, "…and sets no unlock cookie");
+  const unlock = await call("/api/auth/live", { method: "POST", body: { code: OWNER } });
+  const setCookie = unlock.res.headers.getSetCookie?.().find((c) => c.startsWith("bot_live=")) ?? "";
+  ok(unlock.status === 200 && /HttpOnly/i.test(setCookie) && /Max-Age=86400/i.test(setCookie), "the shared access code unlocks Live AI with a signed HttpOnly cookie for 24 hours");
   session = (await call("/api/session")).json;
   ok(session.aiMode === "live", "session now reports Live AI Mode");
+  const demoWhileLive = await call("/api/projects", { method: "POST", body: { brief: tinyBrief, mode: "demo" } });
+  ok(demoWhileLive.status === 201 && demoWhileLive.json.project.projectMode === "demo", "Demo can still be chosen while Live is unlocked (mode is per build)");
 }
 
 console.log("Project setup");
@@ -60,7 +71,7 @@ const brief = {
   components: "Residences, clubhouse, sky gardens", designPriorities: "Identity, community, greenery", functionalLevel: 4, aestheticLevel: 5,
   mandatoryConstraints: "Fire egress and accessibility",
 };
-let p = (await call("/api/projects", { method: "POST", body: { brief } })).json.project;
+let p = (await call("/api/projects", { method: "POST", body: { brief, mode: EXPECT } })).json.project;
 ok(p.projectMode === EXPECT, `new build is fixed to ${EXPECT === "live" ? "Live AI" : "Demo"} mode`);
 const fd = new FormData();
 fd.set("kind", "site_plan");

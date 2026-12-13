@@ -4,9 +4,8 @@ import { api, ApiError } from "@/lib/client/api";
 import { ModeBadge } from "./ui";
 
 /**
- * The mode badge doubles as the owner's switch. Demo Mode is the default for
- * shared demonstrations; Live AI needs the server key AND the owner code
- * (BOT_OWNER_CODE), so visitors can't incur API costs by accident.
+ * The mode badge doubles as the Live AI unlock. Demo Mode needs nothing; Live AI needs
+ * the shared access code (checked on the server; a signed 24-hour cookie remembers it).
  */
 export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null; unlockable: boolean }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +29,7 @@ export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null;
           {mode === "demo" ? (
             <>
               <div className="display text-2xl">Demo Mode</div>
-              <p className="mt-1 text-sm text-ink-2">Pre-generated demonstration content for the LKCSB residential transformation brief. No paid API calls.</p>
+              <p className="mt-1 text-sm text-ink-2">Pre-generated demonstration content. No AI calls.</p>
               {unlockable ? (
                 <form
                   className="mt-3"
@@ -47,16 +46,16 @@ export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null;
                     }
                   }}
                 >
-                  <label htmlFor="owner" className="eyebrow text-ink-2">Owner code for Live AI</label>
+                  <label htmlFor="owner" className="eyebrow text-ink-2">Live AI access code</label>
                   <input id="owner" type="password" value={code} onChange={(e) => setCode(e.target.value)} className="mt-1 w-full border-b-2 border-ink bg-transparent py-1.5 font-mono outline-none focus:border-cobalt" />
                   {err && <p className="mt-1 text-xs text-route">{err}</p>}
                   <button disabled={busy || !code} className="mt-3 w-full bg-ok py-2 font-mono text-xs uppercase tracking-wider text-white disabled:opacity-50">
-                    Switch to Live AI — uses API credit
+                    Unlock Live AI
                   </button>
                   <p className="mt-2 text-[0.7rem] text-ink-3">Existing builds keep the mode they were made in. New builds use the new mode.</p>
                 </form>
               ) : (
-                <p className="mt-3 text-xs text-ink-3">Live AI is not enabled for visitors on this deployment.</p>
+                <p className="mt-3 text-xs text-ink-3">Live AI isn&apos;t set up on this server yet.</p>
               )}
             </>
           ) : (
