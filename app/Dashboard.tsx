@@ -320,6 +320,13 @@ export function Dashboard() {
                         <p className="mt-1 truncate font-display text-lg font-bold uppercase">{j.name ?? j.concept ?? "Untitled"}</p>
                         <p className="truncate text-sm text-ink-2">{j.ingredients.join(" + ")}</p>
                         <p className="mt-1 text-sm text-ink-2">Views: {j.views.map((v) => v.replace("_", " ")).join(", ") || "none"}</p>
+                        {(j.operator || j.corrections > 0) && (
+                          <p className="mt-1 text-sm text-ink-2">
+                            {j.operator && "Selections by test operator"}
+                            {j.operator && j.corrections > 0 && " · "}
+                            {j.corrections > 0 && `${j.corrections} reviewed corrections`}
+                          </p>
+                        )}
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button onClick={() => startDemo(slot)} className="rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-paper hover:bg-cobalt">Preview</button>
                           <button onClick={() => manage(slot, { publish: !j.published })} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 hover:ring-cobalt">

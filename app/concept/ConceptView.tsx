@@ -328,6 +328,17 @@ export function ConceptView() {
               </div>
             </div>
             <p className="mt-3 text-sm text-ink-2">Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.</p>
+            {c.v2?.siteNote && (
+              <p className="mt-3 max-w-4xl rounded-xl bg-signal-50 px-4 py-3 text-[0.95rem] leading-relaxed text-ink ring-1 ring-signal/40">
+                <strong className="font-semibold">Site fidelity · </strong>
+                {c.v2.siteNote.replace(/^Site note:\s*/, "")}
+              </p>
+            )}
+            {c.v2?.operator && (
+              <p className="mt-3 max-w-4xl text-sm text-ink-2">
+                <strong className="font-semibold text-ink">Test build.</strong> {c.v2.operator.note}
+              </p>
+            )}
           </section>
 
           {/* Editorial content */}
@@ -784,7 +795,11 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
         <SectionHead
           n="02"
           title="How the concept evolved"
-          lead="From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step."
+          lead={
+            x.operator
+              ? `From the inspirations chosen by ${x.operator.by}, through the concepts and creative moves, to the design kept for this test — developed with BOT from the architect's brief and site map.`
+              : "From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step."
+          }
         />
         <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} transformations={x.transformations} sheetUrl={sheetUrl} />
       </section>
@@ -829,19 +844,35 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
             </div>
             <p className="mt-4 text-sm text-ink-2">One creative principle carried through each scale. Edits you made to a scale are recorded under Human–AI contributions.</p>
           </Disclosure>
-          <Disclosure title="Human–AI contributions" meta={`${k.humanIdeas.length} original ideas · ${k.decisions.length} human decisions · ${k.joint.length} developed together`}>
-            <div className="grid gap-8 text-[0.95rem] md:grid-cols-3">
+          <Disclosure
+            title="Human–AI contributions"
+            meta={`${briefInputs(project).length} brief inputs · ${k.humanIdeas.length} original ideas · ${x.operator ? `${k.operatorDecisions?.length ?? 0} test-operator selections` : `${k.decisions.length} human decisions`} · ${k.joint.length} developed together`}
+          >
+            <div className={`grid gap-8 text-[0.95rem] ${x.operator ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
               <div>
-                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.human}`} /><h4 className="font-display text-lg font-bold uppercase">Human contributions</h4></div>
-                <h5 className="mt-3 text-sm font-semibold text-ink-2">Original ideas</h5>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.human}`} /><h4 className="font-display text-lg font-bold uppercase">Architect</h4></div>
+                <h5 className="mt-3 text-sm font-semibold text-ink-2">Brief, requirements and site</h5>
+                <ul className="mt-1 space-y-1.5">{briefInputs(project).map((it, i) => <li key={i}>{it}</li>)}</ul>
+                <h5 className="mt-4 text-sm font-semibold text-ink-2">Original ideas</h5>
                 {k.humanIdeas.length ? (
                   <ul className="mt-1 space-y-1.5">{k.humanIdeas.map((it, i) => <li key={i}><span className="hand text-xl">“{it.text}”</span><span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
                 ) : (
-                  <p className="mt-1 text-ink-2">No free-text ideas were entered — the decisions below are the architect&apos;s contributions.</p>
+                  <p className="mt-1 text-ink-2">No free-text ideas were entered during the creative rounds.</p>
                 )}
-                <h5 className="mt-4 text-sm font-semibold text-ink-2">Selections, decisions and approval</h5>
-                <ul className="mt-1 space-y-1.5">{k.decisions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
+                {!x.operator && (
+                  <>
+                    <h5 className="mt-4 text-sm font-semibold text-ink-2">Selections, decisions and approval</h5>
+                    <ul className="mt-1 space-y-1.5">{k.decisions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
+                  </>
+                )}
               </div>
+              {x.operator && (
+                <div>
+                  <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /><h4 className="font-display text-lg font-bold uppercase">Test operator</h4></div>
+                  <p className="mt-3 text-ink-2">{x.operator.by} — automated test run, not the architect.</p>
+                  <ul className="mt-2 space-y-1.5">{(k.operatorDecisions ?? []).map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
+                </div>
+              )}
               <div>
                 <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.ai}`} /><h4 className="font-display text-lg font-bold uppercase">AI contributions</h4></div>
                 <ul className="mt-3 space-y-1.5">{k.aiSuggestions.length ? k.aiSuggestions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>) : <li className="text-ink-2">None recorded.</li>}</ul>
@@ -851,8 +882,25 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
                 <ul className="mt-3 space-y-1.5">{k.joint.length ? k.joint.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>) : <li className="text-ink-2">None recorded.</li>}</ul>
               </div>
             </div>
-            <p className="mt-4 text-sm text-ink-2">Choosing one of BOT&apos;s options is recorded as a human decision, not an original idea.</p>
+            <p className="mt-4 text-sm text-ink-2">
+              {x.operator
+                ? "In this test build the selections were made by the test operator; the architect supplied the brief, priorities, preferences and site references."
+                : "Choosing one of BOT's options is recorded as a human decision, not an original idea."}
+            </p>
           </Disclosure>
+          {!!project.data.corrections?.length && (
+            <Disclosure title="Corrections after review" meta={`${project.data.corrections.length} factual corrections · originals kept`}>
+              <ul className="space-y-4 text-[0.95rem]">
+                {project.data.corrections.map((cr, i) => (
+                  <li key={i}>
+                    <span className="block text-ink">{cr.corrected}</span>
+                    <span className="block text-ink-3 line-through decoration-ink-3/60">{cr.original}</span>
+                    <span className="block text-xs text-ink-2">{cr.reason} · {cr.by}</span>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          )}
           <Disclosure title="Detailed novelty & fit" meta={`novelty ${ev.novelty.score}/5 · ${verified ? `${verified} precedent${verified > 1 ? "s" : ""} checked against sources` : "indicative, not verified"}`}>
             <div className="grid gap-x-12 gap-y-8 text-[0.95rem] leading-relaxed lg:grid-cols-3">
               <div className="lg:col-span-3">
@@ -1089,4 +1137,21 @@ function CaptureJourney({ projectId }: { projectId: string }) {
       </div>
     </div>
   );
+}
+
+/** What the architect supplied before the creative rounds — always a contribution, even with no free-text ideas. */
+function briefInputs(project: ClientProject): string[] {
+  const b = project.data.brief;
+  const refs = Object.values(project.data.uploads ?? {}).filter(Boolean).length;
+  const f = levelOf(b.functionalLevel);
+  const a = levelOf(b.aestheticLevel);
+  return [
+    `Project brief: ${b.buildingType}${b.location ? ` — ${b.location}` : ""}`,
+    "Target users, functional requirements and key spaces",
+    b.designPriorities ? `Design priorities: ${b.designPriorities}` : "",
+    `Preferences: Function ${f}/5 (${FUNCTION_LEVELS[f].label}) · Aesthetic Ambition ${a}/5 (${AESTHETIC_LEVELS[a].label})`,
+    b.style ? "Architectural preferences" : "",
+    b.mandatoryConstraints ? "Non-negotiable requirements and constraints" : "",
+    refs ? `Site references: ${refs} uploaded` : "",
+  ].filter(Boolean);
 }

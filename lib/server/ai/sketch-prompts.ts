@@ -22,6 +22,8 @@ const FORMAT: Record<VisualBrief["format"], string> = {
   "relationship-diagram": "an architectural relationship drawing in axonometric showing how the parts connect to the central system",
 };
 
+
+const SITE_FIRST = "SITE FIRST: the actual site geography takes precedence over aspirational wishes in the brief. Never move the building to a shoreline, waterfront, hilltop or open setting the site references do not show; never invent direct water access, coastal edges or unobstructed views. Where a wish such as sea views depends on the site, show it only as far as the site allows.";
 export type SketchSubject = { name: string; principle: string; idea: string; visual: VisualBrief; inspirations?: string[] };
 
 /** The project as the drawing needs it: what it is, for whom, what it holds, where, and the two preferences. */
@@ -34,10 +36,10 @@ function site(brief: Brief, reading?: SiteAnalysis | null) {
     `Project: ${brief.buildingType}, ${scale}${brief.location ? `, ${brief.location}` : ""}.`,
     `For: ${brief.userRequirements} Must contain: ${brief.components}`,
     brief.style ? `Architectural preferences: ${brief.style}.` : "",
-    `Function: ${f}. Aesthetic ambition: ${a}.`,
+    `Function: ${f} — ${FUNCTION_LEVELS[levelOf(brief.functionalLevel)].ai} Aesthetic ambition: ${a} — ${AESTHETIC_LEVELS[levelOf(brief.aestheticLevel)].ai}`,
     context ? `Site context (indicative): ${context}` : "Site not specified: use a simple, neutral, indicative setting.",
     reading
-      ? `Site as read from the architect's site references (respect the footprint, orientation, roads and neighbours; approximate unless marked measured): ${[...reading.observed, ...reading.inferred].join("; ")}. ${reading.imageContextSummary}`
+      ? `Site as read from the architect's site references (respect the footprint, orientation, roads and neighbours; approximate unless marked measured): ${[...reading.observed, ...reading.inferred].join("; ")}. ${reading.imageContextSummary} ${SITE_FIRST}`
       : "",
   ]
     .filter(Boolean)

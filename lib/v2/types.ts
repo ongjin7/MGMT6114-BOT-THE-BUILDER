@@ -259,6 +259,8 @@ export type Development = DevelopmentOut & {
   inputs: DevelopInputs;
   scaleEdits: { micro?: string; meso?: string; macro?: string }; // human edits, no API call
   refinedFrom: { developmentId: string; refinement: string; origin: "ai" | "human" } | null;
+  /** Reviewer's note where the visuals depart from the real site (added after review, no AI call). */
+  siteNote?: string;
   mock: boolean;
   at: string;
 };
@@ -289,7 +291,8 @@ export type JourneyEvent = {
   at: string;
   kind: "spark" | "blend" | "concepts" | "develop" | "scale_edit" | "evaluate" | "refine" | "keep" | "restore" | "confirm";
   label: string;
-  actor: "human" | "ai" | "joint";
+  /** operator = a test operator (e.g. Claude in an automated test run), never the architect. */
+  actor: "human" | "ai" | "joint" | "operator";
   mechanisms?: string[];
   aiCall?: boolean;
 };
@@ -323,6 +326,8 @@ export type V2State = {
   readyToConfirmId: string | null; // development the architect chose to keep
   journey: JourneyEvent[];
   aiCalls: { kind: string; at: string; mock: boolean }[];
+  /** Set when the selections in this build were made by a test operator, not the architect. */
+  operator?: { by: string; note: string };
 };
 
 /* ------------------------------ Request shapes ------------------------------- */

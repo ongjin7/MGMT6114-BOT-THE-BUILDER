@@ -122,6 +122,8 @@ export type DemoJourney = {
   capturedAt: string;
   name: string | null;
   published: boolean;
+  operator: string | null;
+  corrections: number;
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */

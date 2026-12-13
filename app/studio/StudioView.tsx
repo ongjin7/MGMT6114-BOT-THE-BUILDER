@@ -7,7 +7,8 @@ import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import type { BoardSubject } from "@/components/v3/Moodboard";
-import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
+import { createPortal } from "react-dom";
+import { ConceptPoster, ContactSheet, SketchFrame } from "@/components/v3/SketchFrame";
 import { GenerationStage, type StageStep } from "@/components/v3/GenerationStage";
 import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
@@ -759,6 +760,8 @@ function Workbench({
   // First pick: bring the workspace into view so tools and actions are visible without hunting.
   const yoursRef = useRef<HTMLElement>(null);
   const wasSelected = useRef(false);
+  const [contactSheet, setContactSheet] = useState(false);
+  const sketchesReady = set.concepts.filter((c) => sk.rec(c.id)?.status === "ready").length;
   useEffect(() => {
     if (selectedAny && !wasSelected.current) yoursRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     wasSelected.current = selectedAny;
@@ -774,6 +777,13 @@ function Workbench({
           <h2 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">{base ? "Remix your design" : "Explore the possibilities"}</h2>
           <p className="mt-1.5 text-[0.98rem] text-ink-2">{base ? "Pick your tools — or add another concept to fuse." : "Select one concept or combine two."}</p>
         </div>
+        {!base && sketchesReady > 0 && (
+          <button type="button" onClick={() => setContactSheet(true)} className="rounded-full px-4 py-2 text-[0.92rem] font-semibold text-ink ring-1 ring-ink/25 transition hover:ring-cobalt">
+            View sketches full size
+          </button>
+        )}
+        {contactSheet &&
+          createPortal(<ContactSheet items={set.concepts.map((c) => ({ name: c.name, record: sk.rec(c.id) }))} onClose={() => setContactSheet(false)} />, document.body)}
         {objects.length > 0 && (
           <span role="status" aria-live="polite" className={`ml-auto flex animate-pop items-center gap-2 rounded-full px-3.5 py-1.5 text-[0.92rem] font-semibold ${objects.length > 1 ? "bg-signal-50 text-ink ring-1 ring-signal" : "bg-cobalt-50 text-cobalt"}`}>
             {objects.length > 1 ? (
@@ -812,6 +822,7 @@ function Workbench({
                   alt={`Concept sketch: ${c.name}`}
                   className={`${compact ? "aspect-[16/10]" : "aspect-square"} rounded-none transition-all duration-500`}
                   fit="contain"
+                  natural={!compact}
                   fallback={poster}
                 />
                 <div className={compact ? "flex items-center gap-2 px-3 py-2.5" : "px-4 pb-4 pt-3.5"}>
@@ -899,8 +910,9 @@ function Workbench({
                         record={sk.rec(o.sketchId)}
                         pending={sk.pending(o.sketchId)}
                         alt={o.name}
-                        className={objects.length > 1 ? "aspect-[3/4] rounded-none" : "aspect-[4/3] rounded-none"}
-                        fit={objects.length > 1 ? "cover" : "contain"}
+                        className={objects.length > 1 ? "aspect-[3/4] rounded-none" : "aspect-[4/3] max-h-[72vh] rounded-none"}
+                        fit="contain"
+                        natural
                         fallback={<ConceptPoster name={o.name} principle={o.principle} icons={posterIcons(o.tags, set.ingredients)} />}
                       />
                     ) : (
@@ -1083,6 +1095,7 @@ function Reveal({
                     alt={`Before: ${s.name}`}
                     className={`${sources.length > 1 ? "aspect-[4/5]" : "aspect-square"} rounded-none`}
                     fit="contain"
+                    natural
                     fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />}
                   />
                 </div>

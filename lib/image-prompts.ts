@@ -5,6 +5,8 @@ import type { ConceptPackage, ImageKind, SiteAnalysis } from "./schemas";
  * prompts, its single design specification and the site analysis, so every
  * view shares one description of the building and its context.
  */
+
+const SITE_FIRST = "SITE FIRST: the actual site geography takes precedence over aspirational wishes in the brief. Never move the building to a shoreline, waterfront, hilltop or open setting the site references do not show; never invent direct water access, coastal edges or unobstructed views. Where a wish such as sea views depends on the site, show it only as far as the site allows.";
 export function composeImagePrompt(
   kind: ImageKind,
   pkg: ConceptPackage,
@@ -22,6 +24,7 @@ export function composeImagePrompt(
         `- Orientation: ${site.orientation}. Boundary: ${site.boundary}. Roads: ${site.roads}.`,
         `- Neighbouring massing: ${site.neighbouringMassing}. Open space/landscape: ${site.openSpaceAndLandscape}.`,
         `- Summary: ${site.imageContextSummary}`,
+        `- ${SITE_FIRST}`,
       ].join("\n")
     : "SITE CONTEXT: no site reference images were supplied; depict plausible, indicative surroundings consistent with the brief rather than a generic skyline.";
 

@@ -113,6 +113,8 @@ export type ProjectData = {
   pendingRequest: string | null;
   /** Every AI call made for this project: provider-reported usage + an estimated cost (monitoring only). */
   aiUsage?: AiUsage[];
+  /** Factual corrections made after review — no AI call; the original text is kept here. */
+  corrections?: DataCorrection[];
   /** Revision number at the last explicit Save, or null if never saved. */
   savedRevision: number | null;
   /** V2 three-round studio state. Absent on builds made with the original six-stage studio. */
@@ -177,4 +179,14 @@ export type AiUsage = {
   /** Estimate from list prices (lib/server/pricing.ts); not an invoice. */
   estUsd: number | null;
   ms: number;
+};
+
+export type DataCorrection = {
+  at: string;
+  by: string;
+  reason: string;
+  original: string;
+  corrected: string;
+  /** How many places in the stored project held the original text. */
+  occurrences: number;
 };

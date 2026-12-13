@@ -150,6 +150,8 @@ export type Contributions = {
   aiSuggestions: { text: string; where: string }[];
   joint: { text: string; where: string }[];
   decisions: { text: string; where: string }[]; // human selections & decisions (not "original ideas")
+  /** Selections made by a test operator (automated test run) — never the architect's. */
+  operatorDecisions?: { text: string; where: string }[];
 };
 
 /**
@@ -188,6 +190,13 @@ export function contributions(s: V2State, devId: string | null = s.activeDevelop
     for (const [k, v] of Object.entries(d.scaleEdits)) if (v) c.humanIdeas.push({ text: `${k.toUpperCase()}: ${v}`, where: "Scale-up edit" });
   }
   if (last && s.readyToConfirmId === last.id) c.decisions.push({ text: `Kept “${last.name}” for confirmation`, where: "Build" });
+  // In a test-operated build the selections were the operator's, not the architect's.
+  if (s.operator) {
+    // Anything typed during the rounds was typed by the operator too.
+    c.operatorDecisions = [...c.humanIdeas.map((h) => ({ text: `Typed “${h.text}”`, where: h.where })), ...c.decisions];
+    c.humanIdeas = [];
+    c.decisions = [];
+  }
   return c;
 }
 
@@ -234,7 +243,9 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
       mechanisms: mech.map((m) => `${m.mechanism}: ${m.how.join(" ")}`).join(" · "),
       sourcePrinciples: (set?.ingredients ?? []).map((i) => `${i.name} — ${i.principle}`).join("; "),
       transformation: lineage(s, devId).flatMap((d) => d.transformations).join("; "),
-      architectSelections: c.decisions.map((d) => d.text).join("; ") || "None recorded",
+      architectSelections: s.operator
+        ? `None — in this test build the selections were made by ${s.operator.by}: ${(c.operatorDecisions ?? []).map((d) => d.text).join("; ")}`
+        : c.decisions.map((d) => d.text).join("; ") || "None recorded",
       architectContributions: c.humanIdeas.map((h) => h.text).join("; ") || "None recorded",
       botContributions: c.aiSuggestions.map((a) => a.text).join("; "),
       wholeBuilding: scale.macro,
@@ -263,6 +274,8 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
       emergentValue: dev.emergentValue,
       ingredients: set?.ingredients ?? [],
       contributions: c,
+      ...(dev.siteNote ? { siteNote: dev.siteNote } : {}),
+      ...(s.operator ? { operator: s.operator } : {}),
       journey: journeyChain(s, devId),
       story: story(s, devId),
       evaluation: ev,
@@ -309,6 +322,9 @@ export type V2ConfirmedExtras = {
   emergentValue: string;
   ingredients: Ingredient[];
   contributions: Contributions;
+  /** Where the visuals depart from the actual site (reviewer note). */
+  siteNote?: string;
+  operator?: { by: string; note: string };
   journey: string[];
   evaluation: Evaluation2;
 };

@@ -1,7 +1,8 @@
 import "server-only";
 import type { Session } from "@/lib/server/auth";
 import type { ProjectData, ProjectRecord } from "@/lib/project-types";
-import { referencedKeys } from "@/lib/server/projects/service";
+import { loadOwned, mutateWithRetry, referencedKeys } from "@/lib/server/projects/service";
+import { applyCorrectionSet, correctionSetFor } from "@/lib/server/demo-corrections";
 import { stores } from "@/lib/server/projects/store";
 import { HttpError } from "@/lib/server/http";
 import { WILDCARDS } from "@/lib/v2/wildcards";
@@ -260,6 +261,39 @@ export async function updateJourney(slot: Slot, change: { publish?: boolean; nam
   cache = null;
 }
 
+/**
+ * Apply the reviewed correction set for a slot to the draft journey AND its source Live project.
+ * Data only: no AI call, no image change, status unchanged (a draft stays a draft).
+ */
+export async function correctJourney(session: Session, slot: Slot) {
+  const set = correctionSetFor(slot);
+  if (!set) throw new HttpError(404, "There are no reviewed corrections for that journey.");
+  const { projects } = stores();
+  const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
+  if (!rec) throw new HttpError(404, "That demo journey doesn't exist.");
+  const j = applyCorrectionSet(rec.data, set);
+  if (!(await projects.update({ ...rec, data: j.data, revision: rec.revision + 1, updatedAt: new Date().toISOString() }, rec.revision))) {
+    throw new HttpError(409, "The journey changed meanwhile — refresh and try again.");
+  }
+  cache = null;
+  const sources: { id: string; applied: number; notFound: string[] }[] = [];
+  for (const id of set.projectIds) {
+    try {
+      await loadOwned(session, id);
+    } catch {
+      continue; // not this account's project
+    }
+    let out: ReturnType<typeof applyCorrectionSet> | null = null;
+    await mutateWithRetry(session, id, (d) => {
+      out = applyCorrectionSet(d, set);
+      return out.data;
+    });
+    const r = out as ReturnType<typeof applyCorrectionSet> | null;
+    sources.push({ id, applied: r?.applied.length ?? 0, notFound: r?.notFound ?? [] });
+  }
+  return { slot, status: rec.status, journey: { applied: j.applied.length, notFound: j.notFound, operatorSet: j.operatorSet, siteNoteSet: j.siteNoteSet }, sources };
+}
+
 export async function listJourneys(includeDrafts = false) {
   return (await loadJourneys(includeDrafts)).map((j) => {
     const img = j.record.data.images.concept_sheet ?? j.record.data.images.day;
@@ -275,6 +309,8 @@ export async function listJourneys(includeDrafts = false) {
       capturedAt: j.record.createdAt,
       name: j.record.name,
       published: j.record.status === "saved",
+      operator: j.v2.operator?.by ?? null,
+      corrections: j.record.data.corrections?.length ?? 0,
     };
   });
 }
