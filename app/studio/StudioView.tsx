@@ -7,8 +7,9 @@ import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
-import { Diagram } from "@/components/v3/Diagram";
-import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, ScaleVignette, SlimProgress, Token } from "@/components/v3/kit";
+import { Sketch } from "@/components/v3/Sketch";
+import { shortNote } from "@/lib/sketch";
+import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import type { DiagramSpec } from "@/lib/diagrams";
@@ -543,7 +544,15 @@ function Workbench({
                     aria-label={`${c.name}: ${c.idea}`}
                     className={`group relative rounded-[28px] p-3 text-left transition ${on ? "bg-white shadow-[0_24px_50px_-28px_rgba(23,37,143,.6)] ring-2 ring-cobalt" : "hover:bg-white/70"}`}
                   >
-                    <Diagram spec={c.diagram} className="h-56 w-full transition duration-500 group-hover:scale-[1.03]" />
+                    <Sketch
+                      kind="morph"
+                      spec={c.diagram}
+                      text={{
+                        source: c.tags[0],
+                        principle: shortNote(set.ingredients.find((i) => i.name === c.tags[0])?.principle || c.idea, 26),
+                      }}
+                      className="h-60 w-full transition duration-500 group-hover:scale-[1.02]"
+                    />
                     {on && <span className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full bg-cobalt text-sm text-white">✓</span>}
                     <div className="px-2 pb-2">
                       <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
@@ -594,7 +603,7 @@ function Workbench({
               <div key={o.key} className={`relative transition-all duration-700 ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
                 {o.diagram ? (
                   <div className="relative">
-                    <Diagram spec={o.diagram} className={objects.length > 1 ? "h-60 w-80" : "h-72 w-[26rem]"} />
+                    <Sketch kind="elevation" spec={o.diagram} className={objects.length > 1 ? "h-60 w-64" : "h-72 w-72"} />
                     {i === 0 && powers.includes("break") && <span aria-hidden className="absolute inset-y-6 left-1/2 border-l-2 border-dashed border-route" />}
                   </div>
                 ) : (
@@ -724,7 +733,7 @@ function Reveal({
       <section className="mt-8 grid items-center gap-6 md:grid-cols-[1fr_auto_1.4fr]" aria-label="Transformation">
         <div className="text-center">
           <div className="flex justify-center gap-2">
-            {sources.map((s) => (s.diagram ? <Diagram key={s.name} spec={s.diagram} ghost className={sources.length > 1 ? "h-44 w-48" : "h-60 w-72"} /> : null))}
+            {sources.map((s) => (s.diagram ? <Sketch key={s.name} kind="elevation" spec={s.diagram} className={`opacity-45 ${sources.length > 1 ? "h-44 w-40" : "h-60 w-56"}`} /> : null))}
           </div>
           <p className="mt-1 font-mono text-xs uppercase tracking-wider text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
         </div>
@@ -741,7 +750,7 @@ function Reveal({
           <span aria-hidden className="text-3xl text-route md:rotate-0">→</span>
         </div>
         <div className="text-center">
-          <Diagram spec={dev.diagram} className="mx-auto h-72 w-full max-w-md animate-pop" />
+          <Sketch kind="street" spec={dev.diagram} text={{ feature: shortNote(dev.dna.at(-1), 26) }} palette="day" className="mx-auto aspect-[13/9] w-full max-w-xl animate-pop overflow-hidden rounded-3xl" />
           <h2 className="font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="mt-1 text-ink-2">{dev.proposition}</p>
         </div>
@@ -750,10 +759,13 @@ function Reveal({
       <p className="editorial mx-auto mt-8 max-w-3xl text-center text-2xl leading-snug">“{dev.change}”</p>
 
       {/* whole-building scale-up */}
-      <section className="mt-14 grid gap-8 md:grid-cols-3" aria-label="Whole-building scale-up">
-        <ScaleItem label="The Home" sub="Micro · individual experience" text={scale.micro} edited={!!dev.scaleEdits.micro} art={<ScaleVignette k="micro" />} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
-        <ScaleItem label="The Spaces" sub="Meso · shared spaces" text={scale.meso} edited={!!dev.scaleEdits.meso} art={<ScaleVignette k="meso" />} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
-        <ScaleItem label="The Building" sub="Macro · whole building & context" text={scale.macro} edited={!!dev.scaleEdits.macro} art={<Diagram spec={dev.diagram} className="h-20 w-24" />} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
+      <section className="mt-14 grid items-center gap-10 md:grid-cols-[1.15fr_1fr]" aria-label="Whole-building scale-up">
+        <Sketch kind="section" spec={dev.diagram} text={{ home: shortNote(scale.micro, 22), spaces: shortNote(scale.meso, 22), building: shortNote(scale.macro, 22) }} className="aspect-[22/15] w-full" />
+        <div className="space-y-7">
+          <ScaleItem label="The Home" sub="Micro · individual experience" text={scale.micro} edited={!!dev.scaleEdits.micro} art={null} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
+          <ScaleItem label="The Spaces" sub="Meso · shared spaces" text={scale.meso} edited={!!dev.scaleEdits.meso} art={null} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
+          <ScaleItem label="The Building" sub="Macro · whole building & context" text={scale.macro} edited={!!dev.scaleEdits.macro} art={null} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
+        </div>
       </section>
 
       <section className="mx-auto mt-14 max-w-2xl text-center">
@@ -787,7 +799,7 @@ function ScaleItem({ label, sub, text, art, edited, onEdit }: { label: string; s
   const [draft, setDraft] = useState(text);
   return (
     <article className="flex gap-4" title={sub}>
-      <div className="shrink-0">{art}</div>
+      {art && <div className="shrink-0">{art}</div>}
       <div className="min-w-0">
         <h4 className="font-display text-xl font-bold uppercase leading-none">{label}</h4>
         {editing ? (
@@ -840,7 +852,7 @@ function Build({
   if (!ev) {
     return (
       <div className="mt-12 text-center">
-        <Diagram spec={dev.diagram} className="mx-auto h-64 w-80" />
+        <Sketch kind="elevation" spec={dev.diagram} className="mx-auto h-64 w-64" />
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
         <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
@@ -854,7 +866,7 @@ function Build({
       <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
         {/* the drawing board */}
         <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
-          <Diagram spec={dev.diagram} context className="h-[380px] w-full" />
+          <Sketch kind="street" spec={dev.diagram} text={{ feature: shortNote(dev.dna.at(-1), 26) }} palette="day" className="aspect-[13/9] w-full overflow-hidden rounded-2xl" />
           <h2 className="mt-4 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="editorial mt-2 text-xl text-ink-2">{dev.proposition}</p>
           {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="eyebrow mr-2">What changed</span>{dev.change}</p>}

@@ -11,8 +11,9 @@ import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
 import { Scorecard } from "@/components/v2/parts";
 import { Icon } from "@/components/v2/Icon";
-import { Diagram } from "@/components/v3/Diagram";
-import { Disclosure, DnaStrip, PowerIcon, ScaleVignette } from "@/components/v3/kit";
+import { Sketch } from "@/components/v3/Sketch";
+import { shortNote } from "@/lib/sketch";
+import { Disclosure, DnaStrip, PowerIcon } from "@/components/v3/kit";
 import { POWER_UPS, type PowerUpKey } from "@/lib/v2/types";
 import type { ImageKind } from "@/lib/schemas";
 
@@ -667,7 +668,7 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
               )}
               {st.kind === "concept" && (
                 <span className="flex flex-col items-center">
-                  {st.diagram ? <Diagram spec={st.diagram} className="h-20 w-24" /> : <span className="hand text-xl">your direction</span>}
+                  {st.diagram ? <Sketch kind="elevation" spec={st.diagram} className="h-24 w-24" /> : <span className="hand text-xl">your direction</span>}
                   <span className="text-[0.72rem] text-ink-2">{st.label}</span>
                 </span>
               )}
@@ -680,7 +681,7 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
               {st.kind === "refine" && <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.66rem] uppercase tracking-wider text-cobalt">Refined · {st.label}</span>}
               {st.kind === "final" && (
                 <span className="flex flex-col items-center">
-                  <Diagram spec={st.diagram} className="h-28 w-36" />
+                  <Sketch kind="street" spec={st.diagram} palette="day" className="h-32 w-48 overflow-hidden rounded-xl" />
                   <span className="font-display text-lg font-bold uppercase">{st.label}</span>
                 </span>
               )}
@@ -717,9 +718,12 @@ function V2Story({ c }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras } }) {
         </Disclosure>
         <Disclosure title="Architectural scale-up" meta="home · spaces · building">
           <div className="grid gap-8 md:grid-cols-3">
-            <div className="flex gap-3"><ScaleVignette k="micro" className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Home</strong>{x.scale.micro}</p></div>
-            <div className="flex gap-3"><ScaleVignette k="meso" className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Spaces</strong>{x.scale.meso}</p></div>
-            <div className="flex gap-3"><Diagram spec={x.diagram} className="h-16 w-20 shrink-0" /><p><strong className="block font-display uppercase">The Building</strong>{x.scale.macro}</p></div>
+            <Sketch kind="section" spec={x.diagram} text={{ home: shortNote(x.scale.micro, 22), spaces: shortNote(x.scale.meso, 22), building: shortNote(x.scale.macro, 22) }} className="aspect-[22/15] w-full md:col-span-1" />
+            <div className="space-y-3 md:col-span-2">
+              <p><strong className="block font-display uppercase">The Home</strong>{x.scale.micro}</p>
+              <p><strong className="block font-display uppercase">The Spaces</strong>{x.scale.meso}</p>
+              <p><strong className="block font-display uppercase">The Building</strong>{x.scale.macro}</p>
+            </div>
           </div>
         </Disclosure>
         <Disclosure title="Human–AI contributions" meta={`${x.contributions.humanIdeas.length} original human ideas`}>
