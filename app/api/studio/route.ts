@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { boardOf } from "@/lib/v2/board";
 import { requireSession, type Session } from "@/lib/server/auth";
 import { aiModeFor, config } from "@/lib/server/env";
 import { handle, HttpError, readJson } from "@/lib/server/http";
@@ -238,6 +239,7 @@ function forModel(d: Development): ConceptForModel {
     name: d.name,
     proposition: d.proposition,
     diagram: d.diagram,
+    board: boardOf(d),
     dna: d.dna,
     ...s,
     humanScaleEdits: Object.entries(d.scaleEdits).map(([k, v]) => `${k}: ${v}`),

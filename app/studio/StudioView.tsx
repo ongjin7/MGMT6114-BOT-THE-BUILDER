@@ -7,16 +7,16 @@ import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
-import { Sketch } from "@/components/v3/Sketch";
+import { Moodboard, Specimen, type BoardSubject } from "@/components/v3/Moodboard";
+import { EnvironmentArt, ExperienceArt, MATERIAL_BASE, MaterialSwatch, PrincipleArt, ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
-import { shortNote } from "@/lib/sketch";
+import { boardDiff, boardOf } from "@/lib/v2/board";
 import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
-import type { DiagramSpec } from "@/lib/diagrams";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type Development, type Ingredient, type PowerUpKey, type RoundKey, type V2State } from "@/lib/v2/types";
+import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
@@ -517,6 +517,37 @@ function Remix({
   );
 }
 
+/** Ingredient names a development descends from (for its board's inspiration imagery). */
+function devTags(v2: V2State, dev: Development): string[] {
+  const set = v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId);
+  const own = set?.concepts.filter((c) => dev.inputs.conceptIds.includes(c.id)).flatMap((c) => c.tags) ?? [];
+  const parentId = dev.refinedFrom?.developmentId ?? dev.inputs.baseDevelopmentId;
+  const parent = parentId ? v2.developments.find((d) => d.id === parentId) : null;
+  return Array.from(new Set([...(parent && parent.id !== dev.id ? devTags(v2, parent) : []), ...own])).slice(0, 4);
+}
+const VARIANT = { conventional: "editorial", hybrid: "diptych", unconventional: "collage" } as const;
+const TOOL_HINT: Record<PowerUpKey, string> = {
+  fuse: "Melt two directions into one",
+  borrow: "Steal a principle from elsewhere",
+  wild: "Take a distant, unexpected leap",
+  break: "Crack the most predictable part",
+  twist: "Add your own move",
+};
+
+function IngredientDots({ tags, ingredients }: { tags: string[]; ingredients: Ingredient[] }) {
+  const used = tags.map((t) => ingredients.find((i) => i.name.toLowerCase() === t.toLowerCase())).filter((x): x is Ingredient => !!x);
+  if (!used.length) return null;
+  return (
+    <span className="flex -space-x-2" aria-label={`Uses ${used.map((u) => u.name).join(", ")}`}>
+      {used.map((u) => (
+        <span key={u.id} title={u.name} className="flex h-7 w-7 items-center justify-center rounded-full bg-white ring-2 ring-paper">
+          {u.origin === "human" ? <span className="hand text-sm">“”</span> : <Illustration icon={u.icon} className="h-5 w-5" />}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Workbench({
   v2,
   base,
@@ -542,12 +573,14 @@ function Workbench({
   const [why, setWhy] = useState<string | null>(null);
   const sayFor: Record<PowerUpKey, BotMoment> = { fuse: "powerFuse", borrow: "powerBorrow", wild: "powerWild", break: "powerBreak", twist: "powerTwist" };
 
-  const objects: { key: string; name: string; diagram?: DiagramSpec }[] = [
-    ...(base ? [{ key: base.id, name: base.name, diagram: base.diagram }] : []),
-    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, diagram: c.diagram })),
+  type Obj = { key: string; name: string; subject?: BoardSubject };
+  const objects: Obj[] = [
+    ...(base ? [{ key: base.id, name: base.name, subject: { name: base.name, diagram: base.diagram, board: base.board, tags: devTags(v2, base) } }] : []),
+    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, subject: c })),
     ...(ownDir.trim() ? [{ key: "own", name: "Your direction" }] : []),
   ];
   const canFuse = objects.length >= 2;
+  const fused = powers.includes("fuse") && canFuse;
   const effective = powers.filter((p) => (p === "fuse" ? canFuse : p === "twist" ? !!twist.trim() : true));
   const canGo = objects.length > 0 && !(powers.includes("twist") && !twist.trim());
   const toggleP = (k: PowerUpKey) => {
@@ -555,6 +588,7 @@ function Workbench({
     setPowers((x) => (on ? x.filter((p) => p !== k) : [...x, k]));
     if (!on) onSay(sayFor[k]);
   };
+  const anyPicked = picked.length > 0;
 
   return (
     <div className="mt-10">
@@ -565,38 +599,35 @@ function Workbench({
             <span className="text-sm text-ink-3">Pick one, combine two, or bring your own</span>
             <button onClick={onBackToSpark} className="ml-auto font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Change ingredients</button>
           </div>
-          <div className="mt-8 grid gap-10 md:grid-cols-3">
+          <div className="mt-8 grid gap-8 md:grid-cols-3">
             {set.concepts.map((c, i) => {
               const on = picked.includes(c.id);
               return (
-                <article key={c.id} style={{ animationDelay: `${i * 90}ms` }} className="flex animate-rise flex-col">
+                <article key={c.id} style={{ animationDelay: `${i * 110}ms` }} className={`flex animate-rise flex-col transition duration-300 ${anyPicked && !on ? "opacity-60 hover:opacity-100" : ""}`}>
                   <button
                     onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
                     aria-pressed={on}
                     aria-label={`${c.name}: ${c.idea}`}
-                    className={`group relative rounded-[28px] p-3 text-left transition ${on ? "bg-white shadow-[0_24px_50px_-28px_rgba(23,37,143,.6)] ring-2 ring-cobalt" : "hover:bg-white/70"}`}
+                    className={`group relative rounded-[22px] bg-white p-2.5 text-left outline-none transition duration-300 focus-visible:ring-4 focus-visible:ring-cobalt/30 ${
+                      on ? "-translate-y-1.5 shadow-[0_30px_60px_-30px_rgba(23,37,143,.75)] ring-2 ring-cobalt" : "shadow-[0_14px_40px_-30px_rgba(28,29,36,.6)] ring-1 ring-ink/[0.06] hover:-translate-y-1 hover:shadow-[0_26px_50px_-30px_rgba(23,37,143,.6)]"
+                    }`}
                   >
-                    <Sketch
-                      kind="morph"
-                      spec={c.diagram}
-                      text={{
-                        source: c.tags[0],
-                        principle: shortNote(set.ingredients.find((i) => i.name === c.tags[0])?.principle || c.idea, 26),
-                      }}
-                      className="h-60 w-full transition duration-500 group-hover:scale-[1.02]"
-                    />
-                    {on && <span className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full bg-cobalt text-sm text-white">✓</span>}
-                    <div className="px-2 pb-2">
-                      <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
-                      <h3 className="mt-1 font-display text-3xl font-bold uppercase leading-none tracking-tight">{c.name}</h3>
-                      <p className="mt-2 text-[1.02rem] leading-snug text-ink-2">{c.idea}</p>
+                    <Moodboard subject={c} ingredients={set.ingredients} variant={VARIANT[c.logic]} className="transition duration-500 group-hover:scale-[1.01]" />
+                    <div className="px-1.5 pb-1 pt-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
+                        <IngredientDots tags={c.tags} ingredients={set.ingredients} />
+                      </div>
+                      <h3 className="mt-1.5 font-display text-[1.75rem] font-bold uppercase leading-[0.95] tracking-tight">{c.name}</h3>
+                      <p className="mt-1.5 text-[0.98rem] leading-snug text-ink-2">{c.idea}</p>
                     </div>
+                    <span className={`absolute right-4 top-4 z-30 flex h-8 w-8 items-center justify-center rounded-full text-sm shadow-md transition ${on ? "scale-100 bg-cobalt text-white" : "scale-75 bg-white/90 text-ink-3 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}>{on ? "✓" : "+"}</span>
                   </button>
-                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-5 font-mono text-[0.68rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
+                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-3 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
                     {why === c.id ? "− Hide reasoning" : "+ How it works"}
                   </button>
                   {why === c.id && (
-                    <div className="animate-rise px-5 pt-2 text-sm text-ink-2">
+                    <div className="animate-rise px-3 pt-1 text-sm text-ink-2">
                       <p>{c.how}</p>
                       <p className="mt-2 text-xs text-ink-3">
                         {c.mechanism === "analogy" ? "Analogical Thinking" : c.mechanism === "blend" ? "Creative Blending" : "Analogical Thinking + Creative Blending"}
@@ -618,93 +649,128 @@ function Workbench({
         </>
       )}
 
-      {/* The workbench */}
+      {/* The Fusion Lab — the Blender's sibling for concepts */}
       {(objects.length > 0 || base) && (
-        <section className="drafting mt-12 animate-rise rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Workbench">
+        <section className="mt-14 animate-rise" aria-label="Fusion Lab">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <div>
-              <span className="eyebrow text-cobalt">The workbench</span>
-              <h3 className="font-display text-2xl font-bold uppercase tracking-tight">{base ? `Remix “${base.name}”` : "Plan your remix"}</h3>
-            </div>
+            <h3 className="font-display text-3xl font-bold uppercase tracking-tight">{base ? `Remix “${base.name}”` : "The Fusion Lab"}</h3>
             {onCancel && <button onClick={onCancel} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">Cancel</button>}
           </div>
-
-          {/* objects on the bench + planned-effect stickers (decorative previews, not results) */}
-          <div className="relative mt-6 flex min-h-[240px] flex-wrap items-center justify-center" style={{ gap: powers.includes("fuse") && canFuse ? "0rem" : "3rem" }}>
-            {objects.map((o, i) => (
-              <div key={o.key} className={`relative transition-all duration-700 ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
-                {o.diagram ? (
-                  <div className="relative">
-                    <Sketch kind="elevation" spec={o.diagram} className={objects.length > 1 ? "h-60 w-64" : "h-72 w-72"} />
-                    {i === 0 && powers.includes("break") && <span aria-hidden className="absolute inset-y-6 left-1/2 border-l-2 border-dashed border-route" />}
+          <div className="mt-6 grid items-center gap-10 overflow-x-clip lg:grid-cols-[minmax(0,400px)_1fr]">
+            {/* the lab table */}
+            <div className="relative mx-auto h-[360px] w-[360px] shrink-0 max-sm:-my-4 max-sm:scale-[.86]">
+              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_35%,#ffffff_0%,#f6f3ea_50%,#e4ded0_100%)] shadow-[inset_0_-18px_40px_rgba(28,29,36,.12),0_30px_60px_-34px_rgba(28,29,36,.55)] ring-1 ring-ink/10" />
+              <svg viewBox="0 0 360 360" className={`absolute inset-0 ${fused ? "animate-[orbit_10s_linear_infinite]" : ""}`} aria-hidden>
+                <circle cx="180" cy="180" r="160" fill="none" stroke="#1c1d24" strokeOpacity=".18" strokeDasharray="2 8" />
+                <circle cx="180" cy="180" r="118" fill="none" stroke="#293fd5" strokeOpacity=".12" />
+                {fused && <path d="M80 180 C 130 110, 230 250, 280 180" fill="none" stroke="#f1cf54" strokeWidth="4" strokeLinecap="round" />}
+              </svg>
+              {objects.map((o, i) => {
+                const n = objects.length;
+                const spread = fused ? 34 : n > 1 ? 82 : 0;
+                const a = n > 1 ? (i / n) * Math.PI * 2 + Math.PI : 0;
+                const x = 180 + Math.cos(a) * spread;
+                const y = 170 + Math.sin(a) * spread * 0.55;
+                return (
+                  <div key={o.key} className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-700 ease-out" style={{ left: x, top: y, zIndex: 10 + i }}>
+                    <div className={`relative flex flex-col items-center ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
+                      {o.subject ? (
+                        <div className="relative">
+                          <Specimen subject={o.subject} ingredients={set.ingredients} className={n > 2 ? "h-28 w-28" : "h-36 w-36"} />
+                          {i === 0 && powers.includes("break") && (
+                            <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 animate-pop" aria-hidden>
+                              <path d="M52 2 L44 30 L58 46 L40 70 L50 98" fill="none" stroke="#e2402a" strokeWidth="3.5" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="hand flex h-32 w-32 items-center justify-center rounded-full bg-signal-50 p-4 text-center text-xl leading-tight ring-4 ring-white">“{ownDir}”</div>
+                      )}
+                      {!fused && <span className="mt-1.5 max-w-[10rem] truncate rounded-full bg-white px-2.5 py-0.5 font-display text-[0.8rem] font-bold uppercase shadow-sm ring-1 ring-ink/10">{o.name}</span>}
+                    </div>
                   </div>
-                ) : (
-                  <div className="hand flex h-56 w-72 items-center justify-center p-6 text-center text-3xl text-ink-2">“{ownDir}”</div>
-                )}
-                <p className="text-center font-display text-lg font-bold uppercase">{o.name}</p>
-              </div>
-            ))}
-            {powers.includes("wild") && <span aria-hidden className="absolute right-[12%] top-2 flex h-14 w-14 animate-[pop_.4s_ease-out,orbit_8s_linear_infinite] items-center justify-center rounded-full bg-route text-2xl font-extrabold text-white">?</span>}
-            {powers.includes("borrow") && (
-              <span aria-hidden className="absolute left-[6%] top-6 flex animate-[slide-in-left_.5s_ease-out] items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3 text-sm shadow ring-1 ring-ink/10">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cobalt-50 text-cobalt"><PowerIcon k="borrow" className="h-5 w-5" /></span>
-                {domain || "a new domain"}
-              </span>
-            )}
-            {powers.includes("twist") && twist && <span aria-hidden className="hand absolute bottom-4 right-[8%] max-w-[16rem] rotate-[-4deg] animate-pop text-2xl text-route">“{twist}”</span>}
-          </div>
-          <p className="text-center text-xs text-ink-3">{powers.length ? "Planned moves — nothing changes until you remix" : "Add a power-up, or develop it as it is"}</p>
-
-          {/* toolbar */}
-          <div role="toolbar" aria-label="Creative power-ups" className="mx-auto mt-6 flex max-w-3xl flex-wrap items-start justify-center gap-2 rounded-full bg-white/90 p-2 ring-1 ring-ink/10">
-            {POWER_UPS.map((p) => {
-              const on = powers.includes(p.key);
-              const disabled = p.key === "fuse" && !canFuse && !on;
-              return (
-                <button
-                  key={p.key}
-                  onClick={() => toggleP(p.key)}
-                  disabled={disabled}
-                  aria-pressed={on}
-                  title={`${p.hint}${disabled ? " (needs two directions)" : ""}`}
-                  aria-label={`${SHORT[p.key]}: ${p.hint}`}
-                  className={`flex items-center gap-2 rounded-full px-4 py-2.5 transition ${on ? "bg-ink text-signal" : "text-ink-2 hover:bg-cobalt-50 hover:text-cobalt"} disabled:opacity-35`}
-                >
-                  <PowerIcon k={p.key} className="h-5 w-5" />
-                  <span className="font-mono text-[0.72rem] uppercase tracking-wider">{SHORT[p.key]}</span>
-                </button>
-              );
-            })}
-            {powers.length > 0 && (
-              <button onClick={() => setPowers([])} title="Clear the planned moves" className="flex items-center gap-2 rounded-full px-4 py-2.5 text-ink-3 hover:text-route">
-                <PowerIcon k="undo" className="h-5 w-5" />
-                <span className="font-mono text-[0.72rem] uppercase tracking-wider">Undo</span>
-              </button>
-            )}
-          </div>
-          {(powers.includes("borrow") || powers.includes("twist")) && (
-            <div className="mx-auto mt-4 flex max-w-2xl flex-col gap-3 sm:flex-row">
-              {powers.includes("borrow") && <input value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… (optional)" className="flex-1 rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
-              {powers.includes("twist") && <input value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your twist, in a few words" className="hand flex-1 rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
+                );
+              })}
+              {fused && (
+                <span className="absolute left-1/2 top-[74%] z-20 max-w-[18rem] -translate-x-1/2 animate-pop rounded-full bg-ink px-3 py-1 text-center font-display text-[0.8rem] font-bold uppercase leading-tight text-signal shadow">
+                  {objects.map((o) => o.name).join(" + ")}
+                </span>
+              )}
+              {/* attached tools orbit the table */}
+              {powers.map((k, i) => {
+                const a = -Math.PI / 2 + (i - (powers.length - 1) / 2) * 0.5;
+                return (
+                  <span key={k} aria-hidden className="absolute z-30 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 animate-pop items-center justify-center rounded-full bg-white shadow-lg ring-2 ring-signal" style={{ left: 180 + Math.cos(a) * 166, top: 180 + Math.sin(a) * 166 }}>
+                    <ToolArt k={k} className="h-8 w-8" />
+                  </span>
+                );
+              })}
+              {powers.includes("borrow") && <span className="absolute bottom-6 left-1/2 z-30 -translate-x-1/2 -rotate-3 animate-pop rounded-sm bg-cobalt px-2 py-1 font-mono text-[0.6rem] uppercase tracking-wider text-white shadow">Borrowing · {domain || "a new domain"}</span>}
+              {powers.includes("twist") && twist && <span className="hand absolute bottom-14 right-2 z-30 max-w-[11rem] rotate-[-4deg] animate-pop text-xl leading-tight text-route">“{twist}”</span>}
             </div>
-          )}
 
-          <div className="mt-8 flex flex-col items-center gap-2">
-            <PrimaryCta
-              disabled={!canGo}
-              onClick={() =>
-                onDevelop({
-                  conceptIds: base ? picked : picked,
-                  baseDevelopmentId: base?.id ?? null,
-                  powerUps: effective,
-                  twist: twist.trim(),
-                  borrowDomain: domain.trim(),
-                  ownDirection: base ? "" : ownDir.trim(),
-                })
-              }
-            >
-              {effective.length || objects.length > 1 ? "Remix my design" : "Develop this concept"}
-            </PrimaryCta>
+            {/* the tool tray */}
+            <div>
+              <div role="toolbar" aria-label="Creative power-ups" className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+                {POWER_UPS.map((p) => {
+                  const on = powers.includes(p.key);
+                  const disabled = p.key === "fuse" && !canFuse && !on;
+                  return (
+                    <button
+                      key={p.key}
+                      onClick={() => toggleP(p.key)}
+                      disabled={disabled}
+                      aria-pressed={on}
+                      title={`${TOOL_HINT[p.key]}${disabled ? " (needs two directions)" : ""}`}
+                      aria-label={`${SHORT[p.key]}: ${p.hint}`}
+                      className={`group flex flex-col items-center gap-1.5 rounded-2xl px-2 pb-2.5 pt-3 transition duration-300 disabled:cursor-not-allowed disabled:opacity-35 ${
+                        on ? "-translate-y-1 bg-ink text-signal shadow-[0_16px_30px_-18px_rgba(28,29,36,.9)]" : "bg-white text-ink ring-1 ring-ink/[0.07] hover:-translate-y-1 hover:shadow-[0_16px_30px_-22px_rgba(23,37,143,.6)]"
+                      }`}
+                    >
+                      <span className={`flex h-12 w-12 items-center justify-center rounded-full transition duration-500 ${on ? "rotate-[-8deg] bg-white/95" : "bg-paper group-hover:rotate-[-8deg]"}`}>
+                        <ToolArt k={p.key} className="h-9 w-9" />
+                      </span>
+                      <span className="font-mono text-[0.62rem] uppercase tracking-wider">{SHORT[p.key]}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setPowers([])}
+                  disabled={!powers.length}
+                  title="Clear the planned moves"
+                  className="group flex flex-col items-center gap-1.5 rounded-2xl bg-white px-2 pb-2.5 pt-3 text-ink-2 ring-1 ring-ink/[0.07] transition hover:-translate-y-1 disabled:opacity-35"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-paper"><ToolArt k="undo" className="h-9 w-9" /></span>
+                  <span className="font-mono text-[0.62rem] uppercase tracking-wider">Undo</span>
+                </button>
+              </div>
+              <p className="mt-3 min-h-5 text-sm text-ink-3">
+                {powers.length ? powers.map((k) => TOOL_HINT[k]).join(" · ") : base ? "Pick the moves for this remix" : "Add tools, or develop it as it is"}
+              </p>
+              {(powers.includes("borrow") || powers.includes("twist")) && (
+                <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                  {powers.includes("borrow") && <input value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… (optional)" className="flex-1 rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
+                  {powers.includes("twist") && <input value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your twist, in a few words" className="hand flex-1 rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
+                </div>
+              )}
+              <div className="mt-7">
+                <PrimaryCta
+                  disabled={!canGo}
+                  onClick={() =>
+                    onDevelop({
+                      conceptIds: picked,
+                      baseDevelopmentId: base?.id ?? null,
+                      powerUps: effective,
+                      twist: twist.trim(),
+                      borrowDomain: domain.trim(),
+                      ownDirection: base ? "" : ownDir.trim(),
+                    })
+                  }
+                >
+                  {effective.length || objects.length > 1 ? "Remix my design" : "Develop this concept"}
+                </PrimaryCta>
+              </div>
+            </div>
           </div>
         </section>
       )}
@@ -734,10 +800,22 @@ function Reveal({
   const set = v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)!;
   const parentId = dev.refinedFrom?.developmentId ?? dev.inputs.baseDevelopmentId;
   const parent = parentId ? v2.developments.find((d) => d.id === parentId) : null;
-  const sources = parent ? [{ name: parent.name, diagram: parent.diagram }] : set.concepts.filter((c) => dev.inputs.conceptIds.includes(c.id)).map((c) => ({ name: c.name, diagram: c.diagram }));
-  const actions = dev.refinedFrom ? [dev.refinedFrom.origin === "human" ? "Your refinement" : "Refined"] : dev.inputs.powerUps.map((p) => SHORT[p]);
+  const sources: BoardSubject[] = parent
+    ? [{ name: parent.name, diagram: parent.diagram, board: parent.board, tags: devTags(v2, parent) }]
+    : set.concepts.filter((c) => dev.inputs.conceptIds.includes(c.id));
+  const actions: PowerUpKey[] = dev.refinedFrom ? [] : dev.inputs.powerUps;
   const chain = lineage(v2, dev.id);
   const scale = effectiveScale(dev);
+  const tags = devTags(v2, dev);
+  const after: BoardSubject = { name: dev.name, diagram: dev.diagram, board: dev.board, tags };
+  const before = sources[0] ? boardOf(sources[0]) : null;
+  const diff = boardDiff(before, boardOf(after));
+  const principleChanged = !!sources[0] && JSON.stringify(sources[0].diagram) !== JSON.stringify(dev.diagram);
+  const newIngredients = new Set(tags.filter((t) => sources.length > 0 && !sources.some((s) => s.tags.includes(t))));
+  const b = boardOf(after);
+  const hero = set.ingredients.find((i) => tags[0] && i.name.toLowerCase() === tags[0].toLowerCase());
+  const dom = hero && hero.origin !== "human" ? DOMAIN[DOMAIN_OF[hero.icon] ?? "mechanism"] : DOMAIN.city;
+  const single = !parent && sources.length === 1 ? (sources[0] as ConceptOption) : null;
 
   return (
     <div className="mt-10">
@@ -760,53 +838,117 @@ function Reveal({
         })}
       </nav>
 
-      {/* before → action → after */}
-      <section className="mt-8 grid items-center gap-6 md:grid-cols-[1fr_auto_1.4fr]" aria-label="Transformation">
-        <div className="text-center">
-          <div className="flex justify-center gap-2">
-            {sources.map((s) => (s.diagram ? <Sketch key={s.name} kind="elevation" spec={s.diagram} className={`opacity-45 ${sources.length > 1 ? "h-44 w-40" : "h-60 w-56"}`} /> : null))}
+      {/* original → creative action → new concept */}
+      <section className="mt-8 grid items-center gap-6 lg:grid-cols-[0.8fr_auto_1.35fr]" aria-label="Transformation">
+        <div>
+          <div className={`grid gap-3 ${sources.length > 1 ? "grid-cols-2" : ""}`}>
+            {sources.length ? (
+              sources.map((s) => (
+                <div key={s.name} className="rounded-[18px] bg-white p-2 opacity-80 grayscale-[55%] ring-1 ring-ink/5">
+                  <Moodboard subject={s} ingredients={set.ingredients} compact />
+                </div>
+              ))
+            ) : (
+              <div className="hand flex aspect-[3/2] items-center justify-center rounded-[18px] bg-signal-50 p-6 text-center text-2xl">“{dev.inputs.ownDirection || "Your direction"}”</div>
+            )}
           </div>
-          <p className="mt-1 font-mono text-xs uppercase tracking-wider text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
+          <p className="mt-2 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
         </div>
-        <div className="flex flex-col items-center gap-2">
-          {actions.length ? actions.map((a) => {
-            const k = (Object.keys(SHORT) as PowerUpKey[]).find((x) => SHORT[x] === a);
-            return (
-              <span key={a} className="flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 text-signal">
-                {k && <PowerIcon k={k} className="h-4 w-4" />}
-                <span className="font-mono text-[0.68rem] uppercase tracking-wider">{a}</span>
+        <div className="flex flex-row items-center justify-center gap-2 lg:flex-col">
+          {actions.length ? (
+            actions.map((k) => (
+              <span key={k} className="flex animate-pop items-center gap-2 rounded-full bg-ink py-1 pl-1 pr-3 text-signal shadow-lg">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white"><ToolArt k={k} className="h-6 w-6" /></span>
+                <span className="font-mono text-[0.66rem] uppercase tracking-wider">{SHORT[k]}</span>
               </span>
-            );
-          }) : <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.68rem] uppercase text-cobalt">Developed</span>}
-          <span aria-hidden className="text-3xl text-route md:rotate-0">→</span>
+            ))
+          ) : (
+            <span className="rounded-full bg-cobalt-50 px-3 py-1.5 font-mono text-[0.66rem] uppercase text-cobalt">{dev.refinedFrom ? "Refined" : "Developed"}</span>
+          )}
+          <svg viewBox="0 0 60 24" className="h-6 w-14" aria-hidden><path d="M2 12 C 20 2, 40 22, 56 12" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M48 6l8 6-8 6" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
-        <div className="text-center">
-          <Sketch kind="street" spec={dev.diagram} text={{ feature: shortNote(dev.dna.at(-1), 26) }} palette="day" className="mx-auto aspect-[13/9] w-full max-w-xl animate-pop overflow-hidden rounded-3xl" />
-          <h2 className="font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+        <div>
+          <div className="max-w-[600px] rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-1 ring-ink/5">
+            <Moodboard
+              subject={after}
+              ingredients={set.ingredients}
+              variant={tags.length >= 2 ? "diptych" : single ? VARIANT[single.logic] : "editorial"}
+              highlight={{ ...diff, principle: principleChanged, ingredients: newIngredients }}
+              borrowed={dev.inputs.powerUps.includes("borrow") ? dev.inputs.borrowDomain || undefined : undefined}
+              twist={dev.inputs.powerUps.includes("twist") ? dev.inputs.twist || undefined : undefined}
+              className="animate-pop"
+            />
+          </div>
+          <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="mt-1 text-ink-2">{dev.proposition}</p>
         </div>
       </section>
 
-      <p className="editorial mx-auto mt-8 max-w-3xl text-center text-2xl leading-snug">“{dev.change}”</p>
+      <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-2">
+        <p className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5"><span className="eyebrow block text-ink-3">What changed</span><span className="editorial mt-1 block text-xl leading-snug">{dev.change}</span></p>
+        <p className="rounded-2xl bg-ink px-6 py-5 text-paper"><span className="eyebrow block text-signal">Why it matters</span><span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{dev.emergentValue}</span></p>
+      </div>
 
-      {/* whole-building scale-up */}
-      <section className="mt-14 grid items-center gap-10 md:grid-cols-[1.15fr_1fr]" aria-label="Whole-building scale-up">
-        <Sketch kind="section" spec={dev.diagram} text={{ home: shortNote(scale.micro, 22), spaces: shortNote(scale.meso, 22), building: shortNote(scale.macro, 22) }} className="aspect-[22/15] w-full" />
-        <div className="space-y-7">
-          <ScaleItem label="The Home" sub="Micro · individual experience" text={scale.micro} edited={!!dev.scaleEdits.micro} art={null} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
-          <ScaleItem label="The Spaces" sub="Meso · shared spaces" text={scale.meso} edited={!!dev.scaleEdits.meso} art={null} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
-          <ScaleItem label="The Building" sub="Macro · whole building & context" text={scale.macro} edited={!!dev.scaleEdits.macro} art={null} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
+      {/* whole-building scale-up: one principle, three scales */}
+      <section className="mt-16" aria-label="Whole-building scale-up">
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+          <h3 className="font-display text-3xl font-bold uppercase tracking-tight">One idea, three scales</h3>
+          <span className="text-sm text-ink-3">The same principle shapes every level</span>
+        </div>
+        <div className="mt-6 grid gap-6 md:grid-cols-3">
+          <ScaleItem
+            label="The Home"
+            sub="Micro · individual experience"
+            text={scale.micro}
+            edited={!!dev.scaleEdits.micro}
+            onEdit={(v) => onEditScale(dev.id, "micro", v)}
+            art={
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl" style={{ background: dom.tint }}>
+                <ExperienceArt k={b.experience} colour={dom.accent} className="absolute inset-[6%] h-[88%] w-[70%]" />
+                <div className="absolute bottom-3 right-3 h-[42%] w-[30%] overflow-hidden rounded-lg shadow-md ring-2 ring-white"><MaterialSwatch k={b.materials[0]} className="h-full w-full" /></div>
+              </div>
+            }
+          />
+          <ScaleItem
+            label="The Shared Spaces"
+            sub="Meso · shared spaces and relationships"
+            text={scale.meso}
+            edited={!!dev.scaleEdits.meso}
+            onEdit={(v) => onEditScale(dev.id, "meso", v)}
+            art={
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-ink/5" style={{ background: `linear-gradient(160deg, #ffffff, ${dom.tint})` }}>
+                {/* a magnified detail of the principle: where neighbours meet */}
+                <div className="absolute left-[10%] top-1/2 aspect-square h-[82%] -translate-y-1/2 overflow-hidden rounded-full bg-[#fbfaf6] shadow-[0_14px_30px_-18px_rgba(28,29,36,.6)] ring-4 ring-white">
+                  <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-0 h-full w-full scale-[2.1]" />
+                </div>
+                <div className="absolute bottom-[10%] right-[7%] aspect-square h-[46%] overflow-hidden rounded-xl shadow-md ring-2 ring-white" style={{ background: b.environment === "night-glow" ? "#141a3a" : "#ffffff" }}>
+                  <EnvironmentArt k={b.environment} colour={dom.accent} className="h-full w-full" />
+                </div>
+                <div className="absolute right-[7%] top-[10%] aspect-square h-[26%] overflow-hidden rounded-lg shadow ring-2 ring-white"><MaterialSwatch k={b.materials[1] ?? b.materials[0]} className="h-full w-full" /></div>
+              </div>
+            }
+          />
+          <ScaleItem
+            label="The Building"
+            sub="Macro · whole building and urban context"
+            text={scale.macro}
+            edited={!!dev.scaleEdits.macro}
+            onEdit={(v) => onEditScale(dev.id, "macro", v)}
+            art={
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#fbfaf6] ring-1 ring-ink/5">
+                <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-[6%] h-[70%] w-[88%]" />
+                <div aria-hidden className="absolute inset-x-3 bottom-3 flex h-2.5 overflow-hidden rounded-full">
+                  {[dom.deep, dom.accent, ...b.materials.map((m) => MATERIAL_BASE[m])].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
+                </div>
+              </div>
+            }
+          />
         </div>
       </section>
 
-      <section className="mx-auto mt-14 max-w-2xl text-center">
-        <span className="eyebrow text-cobalt">What makes it special?</span>
-        <p className="mt-2 font-display text-[clamp(1.5rem,2.6vw,2.1rem)] font-bold uppercase leading-tight">{dev.emergentValue}</p>
-      </section>
-
-      <div className="mt-12 flex flex-wrap items-center justify-center gap-3">
-        <GhostButton icon={<PowerIcon k="undo" className="h-4 w-4" />} onClick={onUndo}>Undo</GhostButton>
-        <GhostButton icon={<PowerIcon k="wild" className="h-4 w-4" />} onClick={onAgain}>Remix again</GhostButton>
+      <div className="mt-14 flex flex-wrap items-center justify-center gap-3">
+        <GhostButton icon={<ToolArt k="undo" className="h-5 w-5" />} onClick={onUndo}>Undo</GhostButton>
+        <GhostButton icon={<ToolArt k="wild" className="h-5 w-5" />} onClick={onAgain}>Remix again</GhostButton>
         <PrimaryCta onClick={onBuild}>Continue to Build</PrimaryCta>
       </div>
       <div className="mt-4 text-center">
@@ -814,10 +956,11 @@ function Reveal({
       </div>
 
       <div className="mx-auto mt-12 max-w-4xl">
-        <Disclosure title="Why it works" meta="mechanisms & transformations">
+        <Disclosure title="Why it works" meta="mechanisms, transformations & scales">
           <ul className="space-y-2 text-sm">
             {dev.mechanismsApplied.map((m, i) => <li key={i}><strong>{m.mechanism}:</strong> <span className="text-ink-2">{m.how}</span></li>)}
             {dev.transformations.map((t, i) => <li key={`t${i}`} className="text-ink-2">• {t}</li>)}
+            <li className="pt-2 text-ink-3">Micro (the home) · Meso (shared spaces) · Macro (the building): one creative principle carried through all three.</li>
           </ul>
         </Disclosure>
       </div>
@@ -829,9 +972,9 @@ function ScaleItem({ label, sub, text, art, edited, onEdit }: { label: string; s
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   return (
-    <article className="flex gap-4" title={sub}>
-      {art && <div className="shrink-0">{art}</div>}
-      <div className="min-w-0">
+    <article title={sub} className="flex flex-col">
+      {art}
+      <div className="mt-3 min-w-0">
         <h4 className="font-display text-xl font-bold uppercase leading-none">{label}</h4>
         {editing ? (
           <div className="mt-2">
@@ -883,7 +1026,7 @@ function Build({
   if (!ev) {
     return (
       <div className="mt-12 text-center">
-        <Sketch kind="elevation" spec={dev.diagram} className="mx-auto h-64 w-64" />
+        <div className="mx-auto max-w-md"><Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} compact /></div>
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
         <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
@@ -897,7 +1040,7 @@ function Build({
       <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
         {/* the drawing board */}
         <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
-          <Sketch kind="street" spec={dev.diagram} text={{ feature: shortNote(dev.dna.at(-1), 26) }} palette="day" className="aspect-[13/9] w-full overflow-hidden rounded-2xl" />
+          <Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} />
           <h2 className="mt-4 font-display text-[clamp(2.2rem,4vw,3.4rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           <p className="editorial mt-2 text-xl text-ink-2">{dev.proposition}</p>
           {dev.refinedFrom && <p className="mt-3 animate-rise text-sm text-cobalt"><span className="eyebrow mr-2">What changed</span>{dev.change}</p>}

@@ -31,6 +31,7 @@ const DEV = (extra = "") => ({
   proposition: "[FAKE-API] proposition",
   change: "[FAKE-API] what changed",
   diagram: { form: "stacked-stages", accent: "stepped-terraces", mods: extra ? ["refined"] : [] },
+  board: { materials: ["travertine", "planting"], experience: "performance", environment: extra ? "shade" : "night-glow" },
   dna: ["Fake trait A", "Fake trait B", "Fake trait C"],
   micro: "[FAKE-API] micro",
   meso: "[FAKE-API] meso",
@@ -99,7 +100,7 @@ async function responses(req, res, raw) {
   else if (format === "concepts")
     obj = {
       botLine: "[FAKE-API] concepts",
-      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy", diagram: { form: ["stepped-terraces", "stacked-stages", "branching-arms"][i], accent: i === 1 ? "stepped-terraces" : null, mods: [] } })),
+      concepts: ["conventional", "hybrid", "unconventional"].map((logic, i) => ({ name: `Fake Concept ${i + 1}`, idea: "f", how: "f", tags: ["Fake Source 1"], logic, mechanism: i === 0 ? "blend" : i === 1 ? "both" : "analogy", diagram: { form: ["stepped-terraces", "stacked-stages", "branching-arms"][i], accent: i === 1 ? "stepped-terraces" : null, mods: [] }, board: { materials: [["terracotta", "planting"], ["travertine", "timber", "planting"], ["glass", "metal-mesh"]][i], experience: ["harvest", "performance", "viewing"][i], environment: ["sun-path", "night-glow", "breeze"][i] } })),
     };
   else if (format === "develop") obj = DEV();
   else if (format === "evaluate") {

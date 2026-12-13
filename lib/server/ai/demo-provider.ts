@@ -1,3 +1,4 @@
+import { FORM_BOARD, type BoardRefs, type EnvironmentKey, type ExperienceKey, type MaterialKey } from "@/lib/v2/board";
 import "server-only";
 import { esc, type DiagramForm, type DiagramMod, type DiagramSpec } from "@/lib/diagrams";
 import { shortNote, sketchSvg } from "@/lib/sketch";
@@ -68,6 +69,41 @@ const formsOf = (ings: Ingredient[]) => {
   return map;
 };
 
+/* ------------------------------- demo boards ------------------------------- */
+// Curated visual references per archetype. Each choice expresses that archetype's
+// own principle, so the board can never show assets from an unrelated concept.
+
+const ALT_BOARD: Record<DiagramForm, BoardRefs> = {
+  "stacked-stages": { materials: ["copper", "travertine", "glass"], experience: "gathering", environment: "night-glow" },
+  "stepped-terraces": { materials: ["planting", "water", "terracotta"], experience: "wander", environment: "rain" },
+  "cellular-cluster": { materials: ["bamboo", "planting", "terrazzo"], experience: "play", environment: "breeze" },
+  "rotating-modules": { materials: ["metal-mesh", "copper", "timber"], experience: "making", environment: "sun-path" },
+  "branching-arms": { materials: ["glass", "planting", "metal-mesh"], experience: "wander", environment: "daylight" },
+  "vertical-village": { materials: ["stone", "terracotta", "timber"], experience: "gathering", environment: "night-glow" },
+  "perforated-volume": { materials: ["water", "planting", "concrete"], experience: "retreat", environment: "cooling" },
+  "woven-bands": { materials: ["bamboo", "rattan", "copper"], experience: "dining", environment: "shade" },
+  "sky-bridges": { materials: ["glass", "metal-mesh", "timber"], experience: "viewing", environment: "breeze" },
+};
+const WILD_ENV: Record<DiagramForm, EnvironmentKey> = {
+  "stacked-stages": "night-glow", "stepped-terraces": "rain", "cellular-cluster": "night-glow", "rotating-modules": "sun-path",
+  "branching-arms": "night-glow", "vertical-village": "sun-path", "perforated-volume": "cooling", "woven-bands": "night-glow", "sky-bridges": "night-glow",
+};
+const WILD_EXP: Record<DiagramForm, ExperienceKey> = {
+  "stacked-stages": "performance", "stepped-terraces": "harvest", "cellular-cluster": "play", "rotating-modules": "performance",
+  "branching-arms": "viewing", "vertical-village": "dining", "perforated-volume": "wellness", "woven-bands": "making", "sky-bridges": "wander",
+};
+const BORROW_MAT: Record<DiagramForm, MaterialKey> = {
+  "stacked-stages": "timber", "stepped-terraces": "water", "cellular-cluster": "bamboo", "rotating-modules": "metal-mesh",
+  "branching-arms": "copper", "vertical-village": "brick", "perforated-volume": "terrazzo", "woven-bands": "copper", "sky-bridges": "timber",
+};
+const uniq = <T,>(xs: T[]) => Array.from(new Set(xs));
+const fuseBoards = (a: BoardRefs, b: BoardRefs): BoardRefs => ({
+  materials: uniq([a.materials[0], b.materials[0], a.materials[1], b.materials[1]]).slice(0, 3) as MaterialKey[],
+  experience: a.experience,
+  environment: b.environment,
+});
+const withMaterial = (b: BoardRefs, m: MaterialKey): BoardRefs => ({ ...b, materials: uniq([m, ...b.materials]).slice(0, 3) as MaterialKey[] });
+
 /* --------------------------------- develop --------------------------------- */
 
 type State = {
@@ -81,19 +117,20 @@ type State = {
   macro: string;
   dna: string[];
   value: string;
+  board: BoardRefs;
 };
 
 function fromConcept(c: Omit<ConceptOption, "id">): State {
   const p = A(c.diagram.form);
   if (c.diagram.accent) {
     const f = fusion(p, A(c.diagram.accent));
-    return { p: p.form, q: c.diagram.accent, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: f.micro, meso: f.meso, macro: f.macro, dna: f.dna, value: f.value };
+    return { p: p.form, q: c.diagram.accent, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: f.micro, meso: f.meso, macro: f.macro, dna: f.dna, value: f.value, board: c.board ?? fuseBoards(FORM_BOARD[p.form], FORM_BOARD[c.diagram.accent]) };
   }
-  return { p: p.form, q: null, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: p.micro, meso: p.meso, macro: p.macro, dna: [...p.dna], value: p.value };
+  return { p: p.form, q: null, mods: [...c.diagram.mods], name: c.name, proposition: c.idea, micro: p.micro, meso: p.meso, macro: p.macro, dna: [...p.dna], value: p.value, board: c.board ?? FORM_BOARD[p.form] };
 }
 
 function fromBase(b: ConceptForModel): State {
-  return { p: b.diagram.form, q: b.diagram.accent, mods: [...b.diagram.mods], name: b.name, proposition: b.proposition, micro: b.micro, meso: b.meso, macro: b.macro, dna: [...b.dna], value: b.emergentValue };
+  return { p: b.diagram.form, q: b.diagram.accent, mods: [...b.diagram.mods], name: b.name, proposition: b.proposition, micro: b.micro, meso: b.meso, macro: b.macro, dna: [...b.dna], value: b.emergentValue, board: b.board ?? FORM_BOARD[b.diagram.form] };
 }
 
 function developDemo(t: DevelopTask): DevelopmentOut {
@@ -103,7 +140,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
   else if (t.selected[0]) s = fromConcept(t.selected[0]);
   else {
     const f = [...formsOf(t.ingredients).keys()][0] ?? "stacked-stages";
-    s = fromConcept({ ...A(f).conventional, tags: [], logic: "conventional", mechanism: "analogy", diagram: { form: f, accent: null, mods: [] } });
+    s = fromConcept({ ...A(f).conventional, tags: [], logic: "conventional", mechanism: "analogy", diagram: { form: f, accent: null, mods: [] }, board: FORM_BOARD[f] });
   }
   if (t.ownDirection) notes.push(`Your direction “${t.ownDirection}” is recorded — Demo Mode can't interpret free text; Live AI develops it.`);
   const p = A(s.p);
@@ -115,7 +152,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
     const candidates = (t.base ? t.selected : t.selected.slice(1)).map((c) => c.diagram.form).filter((f) => f !== s.p);
     const q = A(candidates[0] ?? (s.q && s.q !== s.p ? s.q : p.partner));
     const f = fusion(p, q);
-    s = { ...s, q: q.form, name: f.name, proposition: f.idea, meso: f.meso, macro: f.macro, value: f.value, dna: Array.from(new Set([...s.dna.slice(0, 2), ...f.dna.slice(2)])) };
+    s = { ...s, q: q.form, name: f.name, proposition: f.idea, meso: f.meso, macro: f.macro, value: f.value, dna: Array.from(new Set([...s.dna.slice(0, 2), ...f.dna.slice(2)])), board: fuseBoards(s.board, FORM_BOARD[q.form]) };
     changes.push(f.change);
     mechs.push(f.mech);
   }
@@ -127,7 +164,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
   if (t.powerUps.includes("wild")) {
     // Only the first renaming move names the concept; later moves show in the change log, not stacked suffixes.
     const renamed = t.powerUps.includes("fuse") || t.powerUps.includes("break");
-    s = { ...s, name: renamed ? s.name : `${s.name} ${p.wildWord}`, macro: renamed ? `${s.macro.replace(/\.$/, "")}; ${lc(p.wildMacro)}` : p.wildMacro, mods: [...s.mods, "wild"], dna: [...s.dna, p.wildDna] };
+    s = { ...s, name: renamed ? s.name : `${s.name} ${p.wildWord}`, macro: renamed ? `${s.macro.replace(/\.$/, "")}; ${lc(p.wildMacro)}` : p.wildMacro, mods: [...s.mods, "wild"], dna: [...s.dna, p.wildDna], board: { ...s.board, environment: WILD_ENV[p.form], experience: s.board.experience === WILD_EXP[p.form] ? s.board.experience : WILD_EXP[p.form] } };
     changes.push(p.wildChange);
     mechs.push({ mechanism: "Analogical Thinking", how: `A distant leap: ${lc(p.wildChange)}` });
   }
@@ -137,7 +174,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
       s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, `${t.borrowDomain} logic`] };
     } else {
       changes.push(p.borrow.change);
-      s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, p.borrow.dna] };
+      s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, p.borrow.dna], board: withMaterial(s.board, BORROW_MAT[p.form]) };
     }
     mechs.push({ mechanism: "Analogical Thinking", how: `Transferred a working principle from ${t.borrowDomain || p.borrow.domain}.` });
   }
@@ -160,6 +197,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
     proposition: s.proposition,
     change,
     diagram: { form: s.p, accent: s.q, mods: Array.from(new Set(s.mods)) as DiagramMod[] },
+    board: s.board,
     dna: Array.from(new Set(s.dna)).slice(-6),
     micro: s.micro,
     meso: s.meso,
@@ -265,9 +303,9 @@ export const demoProvider: StudioProvider = {
     const tags = (f: DiagramForm) => map.get(f) ?? [];
     const f = fusion(A(a), A(b));
     const concepts: Omit<ConceptOption, "id">[] = [
-      { ...A(a).conventional, tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] } },
-      { name: f.name, idea: f.idea, how: f.how, tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] } },
-      { ...A(c).unconventional, tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] } },
+      { ...A(a).conventional, tags: tags(a), logic: "conventional", mechanism: "analogy", diagram: { form: a, accent: null, mods: [] }, board: FORM_BOARD[a] },
+      { name: f.name, idea: f.idea, how: f.how, tags: [...tags(a), ...(bSel ? tags(b) : [`${A(b).adj} pairing (BOT)`])].slice(0, 4), logic: "hybrid", mechanism: "blend", diagram: { form: a, accent: b, mods: [] }, board: fuseBoards(FORM_BOARD[a], FORM_BOARD[b]) },
+      { ...A(c).unconventional, tags: tags(c), logic: "unconventional", mechanism: "analogy", diagram: { form: c, accent: null, mods: [] }, board: ALT_BOARD[c] },
     ];
     return {
       botLine: forms.length === 0
@@ -305,6 +343,7 @@ export const demoProvider: StudioProvider = {
       proposition: c.proposition,
       change,
       diagram: { ...c.diagram, mods: Array.from(new Set([...c.diagram.mods, "refined"])) as DiagramMod[] },
+      board: c.board,
       dna: Array.from(new Set([...c.dna, match ? match.dna : "Your refinement"])).slice(-6),
       ...scale,
       mechanismsApplied: [{ mechanism: "Creative Challenge", how: `Resolved: ${lc(t.previous.challenge)}`.slice(0, 140) }],

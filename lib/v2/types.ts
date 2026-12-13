@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 import { DIAGRAM_FORMS, DIAGRAM_MODS } from "../diagrams";
+import { boardSchema } from "./board";
 
 export const ROUNDS = [
   { key: "spark", n: "01", name: "Spark", tagline: "Inspiration can come from anywhere.", stages: [1] },
@@ -91,6 +92,7 @@ export const conceptOptionSchema = z.object({
   idea: z.string().describe("One-line creative proposition, max 12 words"),
   how: z.string().describe("How the principle works architecturally, max 25 words"),
   diagram: diagramSchema,
+  board: boardSchema.describe("Creative direction board references: materials, human experience and environment this concept is genuinely about"),
   tags: z.array(z.string()).max(4).describe("Names of the ingredients it uses"),
   logic: z.enum(["conventional", "hybrid", "unconventional"]),
   mechanism: z.enum(["analogy", "blend", "both"]),
@@ -107,6 +109,7 @@ export const developmentSchema = z.object({
   proposition: z.string().describe("One-line creative proposition, max 12 words"),
   change: z.string().describe("Plain English: the single most important design change in this step, max 20 words"),
   diagram: diagramSchema,
+  board: boardSchema.describe("Evolve the board with the design: keep what still applies, change what this step changed"),
   dna: z.array(z.string()).min(3).max(6).describe("Design DNA traits, max 3 words each"),
   micro: z.string().describe("THE HOME (micro, individual experience), max 12 words"),
   meso: z.string().describe("THE SPACES (meso, shared spaces and relationships), max 12 words"),

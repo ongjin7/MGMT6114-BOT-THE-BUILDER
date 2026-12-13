@@ -2,6 +2,7 @@ import "server-only";
 import { ARCHITECT_PROMPT } from "@/lib/server/generated/architect-prompt";
 import type { Brief, ImageKind, SiteAnalysis } from "@/lib/schemas";
 import type { DiagramSpec } from "@/lib/diagrams";
+import type { BoardRefs } from "@/lib/v2/board";
 import type {
   ConceptOption,
   DevelopmentOut,
@@ -31,6 +32,7 @@ export type ConceptForModel = {
   name: string;
   proposition: string;
   diagram: DiagramSpec;
+  board: BoardRefs;
   dna: string[];
   micro: string;
   meso: string;
@@ -100,6 +102,7 @@ Rules for every task:
 7. The creative principle must shape the whole building, not a room, façade or piece of furniture.
 8. Never invent precedents, verification or sources. No claims of engineering, regulatory or environmental validation.
 9. Show, don't tell: every concept carries a "diagram" — a schematic massing spec drawn by the platform. Choose the form that genuinely expresses the creative principle (stacked-stages, stepped-terraces, cellular-cluster, rotating-modules, branching-arms, vertical-village, perforated-volume, woven-bands, sky-bridges); use "accent" only for a real fusion; add mods for what was actually applied. It is schematic, not a drawing.
+9b. Every concept also carries a "board": references into the platform's own visual library (2–3 materials, one human experience, one environmental condition). Pick only what genuinely expresses THIS concept's principle; never pad with unrelated choices. The board evolves with the design.
 10. Keep ONE consistent design: name, proposition, diagram, scale-up, DNA, emergent value, review and package must all describe the current concept version, and must reflect every ingredient, power-up and human contribution actually used — nothing from other concepts.
 11. Be brief: names max 5 words, propositions max 12, each scale sentence max 12, emergent value max 15, challenge max 25. "change" says in plain English what this step changed.
 `;

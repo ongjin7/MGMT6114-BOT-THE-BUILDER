@@ -124,6 +124,7 @@ if (EXPECT === "live") {
   ok(ev.novelty.precedents[1].sourceUrl === null && ev.novelty.precedents[1].status !== "verified", "live: model-invented URL dropped");
 } else ok(ev.novelty.retrieval === "demo", "demo: no retrieval claimed");
 ok(!!d1.diagram && !!d1.change, "each concept version carries its own diagram spec and a plain-English change");
+ok(!!d1.board && d1.board.materials.length >= 2 && !!d1.board.experience && !!d1.board.environment, "each concept version carries its own creative direction board (materials, experience, environment)");
 r = await studio({ action: "refine", refinementId: ev.refinements[0].id });
 p = r.json.project;
 const d2 = p.data.v2.developments.at(-1);
