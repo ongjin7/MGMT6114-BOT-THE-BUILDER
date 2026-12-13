@@ -95,7 +95,7 @@ export function Dashboard() {
     <AppShell>
       {/* ---------------------------- hero ---------------------------- */}
       <section className="relative overflow-x-clip">
-        <div className="mx-auto grid max-w-7xl items-center gap-8 px-5 pb-10 pt-12 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:pb-16 lg:pt-16">
+        <div className="page-wrap grid items-center gap-8 pb-10 pt-12 lg:grid-cols-[1fr_1.05fr] lg:pb-16 lg:pt-16">
           <div className="animate-rise">
             <h1 className="max-w-[13ch] font-display text-[clamp(2.8rem,6vw,5.4rem)] font-extrabold leading-[0.92] tracking-[-0.02em]">
               What shall we build today, <span className="text-cobalt">{name}</span>?
@@ -157,7 +157,7 @@ export function Dashboard() {
       </section>
 
       {/* ------------------------- your projects ------------------------- */}
-      <section id="projects" className="mx-auto max-w-7xl px-5 pb-24 sm:px-8">
+      <section id="projects" className="page-wrap pb-24">
         <div className="flex items-baseline gap-3">
           <h2 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase tracking-tight">Your projects</h2>
           {projects && projects.length > 0 && <span className="font-mono text-sm text-ink-3">{String(projects.length).padStart(2, "0")}</span>}

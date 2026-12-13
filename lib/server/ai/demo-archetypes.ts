@@ -135,7 +135,7 @@ export const ARCHETYPES: Record<DiagramForm, Archetype> = {
       { title: "Manual-first controls", description: "Hand-operated screens with optional motors.", change: "Made screens manual-first, with optional motors.", scale: { micro: "Residents turn their own screens by hand." }, dna: "Manual screen control" },
       { title: "Bookable flex rooms", description: "Adaptable rooms booked through a simple app.", change: "Turned adaptable rooms into bookable flex spaces.", scale: { meso: "Flex rooms are booked for work, dining or play." }, dna: "Bookable flex rooms" },
     ],
-    scores: [4, 4, 3, 4, 2],
+    scores: [4, 4, 3, 4, 3], // moving screens: plausible, façade engineering to develop
     precedents: [
       { name: "Al Bahar Towers", location: "Abu Dhabi", resemblance: "Responsive moving façade screens", difference: "Here adaptability extends to shared rooms, not only shading" },
       { name: "Institut du Monde Arabe", location: "Paris", resemblance: "Mechanical façade apertures", difference: "Here residents control movement at home scale" },
@@ -160,7 +160,7 @@ export const ARCHETYPES: Record<DiagramForm, Archetype> = {
       { title: "Introduce distributed lift lobbies", description: "A lift lobby where each wing meets the core shortens walking distances.", change: "Added a lift lobby at the root of each wing.", scale: { meso: "Each wing starts at its own lift lobby." }, dna: "Distributed lift lobbies" },
       { title: "Add connecting sky bridges", description: "Sky bridges between wings share structure and offer second routes to the lifts.", change: "Connected neighbouring wings with sky bridges.", scale: { meso: "Sky bridges link neighbouring wings." }, dna: "Connecting sky bridges" },
     ],
-    scores: [4, 4, 3, 3, 2],
+    scores: [4, 4, 3, 3, 3], // projecting wings: plausible, structure and lift travel to develop
     precedents: [
       { name: "Linked Hybrid", location: "Beijing", resemblance: "Residential wings connected high above ground", difference: "Here wings branch from a core rather than link towers" },
       { name: "The Interlace", location: "Singapore", resemblance: "Blocks reaching in different directions", difference: "Here each wing is a semi-independent neighbourhood" },

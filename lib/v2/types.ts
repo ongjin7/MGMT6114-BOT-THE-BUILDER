@@ -154,7 +154,20 @@ export const developmentSchema = z.object({
 });
 export type DevelopmentOut = z.infer<typeof developmentSchema>;
 
-const score = z.object({ score: z.number().int().min(1).max(5), note: z.string().describe("max 12 words") });
+const NOTE = "Why this score, in plain architectural language (max 22 words); if below 4, name what would improve it";
+const score = z.object({ score: z.number().int().min(1).max(5), note: z.string().describe(NOTE) });
+/** Preliminary feasibility may be 0 = NOT YET ASSESSED when the information genuinely isn't there. */
+const feasibilityScore = z.object({
+  score: z
+    .number()
+    .int()
+    .min(0)
+    .max(5)
+    .describe(
+      "Preliminary feasibility. 1 = a specific fundamental obstacle that needs substantial resolution; 2 = several substantial technical, spatial or functional issues; 3 = conceptually plausible, further technical development needed; 4 = promising, identified challenges look manageable with design development; 5 = strong at concept level, no major obstacle identified. Needing structural, M&E, façade, fire, planning, environmental or specialist input is NORMAL design development and is not by itself a reason to score low. 0 = NOT YET ASSESSED: use only when the available information is genuinely insufficient.",
+    ),
+  note: z.string().describe(`${NOTE}; separate fundamental concerns from ordinary investigations`),
+});
 
 export const evaluationSchema2 = z.object({
   botLine: z.string().describe("One short sentence (max 14 words)"),
@@ -163,7 +176,7 @@ export const evaluationSchema2 = z.object({
     interestingness: score,
     usefulness: score,
     integrativeDepth: score,
-    feasibility: score.describe("Preliminary feasibility only"),
+    feasibility: feasibilityScore,
   }),
   strongestFeature: z.string().describe("max 16 words"),
   challenge: z.string().describe("The most important unresolved issue of THIS concept, as a question, max 25 words"),

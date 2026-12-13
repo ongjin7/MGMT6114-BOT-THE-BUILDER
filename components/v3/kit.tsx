@@ -271,18 +271,89 @@ export function DnaStrip({ items, className = "", full = false }: { items: DnaIt
   );
 }
 
+/* ------------------------------ section heading ------------------------------ */
+
+/** One composition for every numbered section: number, heading, optional lead — all on the same left edge. */
+export function SectionHead({ n, title, lead, aside, className = "" }: { n?: string; title: string; lead?: ReactNode; aside?: ReactNode; className?: string }) {
+  return (
+    <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 ${className}`}>
+      <span className="w-7 font-mono text-sm text-cobalt">{n ?? ""}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.3rem)] font-extrabold uppercase leading-none tracking-tight">{title}</h2>
+        {aside}
+      </div>
+      {lead && <div className="col-start-2 mt-2 max-w-3xl text-[1rem] leading-relaxed text-ink-2">{lead}</div>}
+    </div>
+  );
+}
+
+/* ------------------------------ design scorecard ------------------------------ */
+
+export type ScoreSet = Record<"originality" | "interestingness" | "usefulness" | "integrativeDepth" | "feasibility", { score: number; note: string }>;
+export const SCORE_DIMS = [
+  ["originality", "Originality"],
+  ["interestingness", "Interestingness"],
+  ["usefulness", "Usefulness"],
+  ["integrativeDepth", "Integrative depth"],
+  ["feasibility", "Preliminary feasibility"],
+] as const;
+const SCORE_LABEL = ["Not yet assessed", "Needs rethinking", "Challenging", "Promising", "Strong", "Exceptional"];
+
+/**
+ * Five dimensions as attribute cards: score, an earned label and five segments that light up in turn.
+ * Scores are shown exactly as assessed; 0 means "not yet assessed" (never invented).
+ */
+export function DesignScorecard({ scores, className = "" }: { scores: ScoreSet; className?: string }) {
+  return (
+    <ul className={`grid gap-3 sm:grid-cols-2 lg:grid-cols-5 ${className}`}>
+      {SCORE_DIMS.map(([k, label], i) => {
+        const v = Math.max(0, Math.min(5, Math.round(scores[k]?.score ?? 0)));
+        const tone = v >= 4 ? "text-cobalt" : v === 3 ? "text-ink" : v === 0 ? "text-ink-2" : "text-route";
+        return (
+          <li key={k} className="flex flex-col rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]">
+            <span className="text-[0.95rem] font-semibold text-ink">{label}</span>
+            <div className="mt-2 flex items-baseline gap-2">
+              {v ? (
+                <span className="font-display text-4xl font-extrabold tabular-nums leading-none">
+                  {v}
+                  <span className="text-lg text-ink-3">/5</span>
+                </span>
+              ) : (
+                <span className="font-display text-2xl font-extrabold leading-none text-ink-2">—</span>
+              )}
+              <span className={`text-sm font-semibold uppercase tracking-wide ${tone}`}>{SCORE_LABEL[v]}</span>
+            </div>
+            <div className="mt-3 flex gap-1.5" role="img" aria-label={v ? `${label}: ${v} of 5, ${SCORE_LABEL[v]}` : `${label}: not yet assessed`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span
+                  key={n}
+                  className={`h-3 flex-1 rounded-[3px] ${n <= v ? `${v === 5 ? "bg-signal" : v <= 2 ? "bg-route" : "bg-cobalt"} animate-[segon_.45s_ease-out_both] shadow-[0_0_10px_-2px_rgba(41,63,213,.55)]` : "bg-ink/[0.08]"}`}
+                  style={n <= v ? { animationDelay: `${i * 90 + n * 70}ms` } : undefined}
+                />
+              ))}
+            </div>
+            <p className="mt-3 text-sm leading-snug text-ink-2">{scores[k]?.note}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /* --------------------------------- misc --------------------------------- */
 
 export function Disclosure({ title, children, defaultOpen = false, meta }: { title: string; children: ReactNode; defaultOpen?: boolean; meta?: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="border-t border-ink/10">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 py-4 text-left">
-        <span className={`text-cobalt transition ${open ? "rotate-90" : ""}`}>›</span>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 py-4 text-left sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <svg viewBox="0 0 16 16" className={`h-4 w-7 text-cobalt transition ${open ? "rotate-90" : ""}`} aria-hidden>
+          <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         <span className="font-display text-xl font-bold uppercase tracking-tight">{title}</span>
-        <span className="ml-auto text-sm text-ink-3">{meta}</span>
+        {meta && <span className="col-start-2 text-sm text-ink-2 sm:col-start-3 sm:text-right">{meta}</span>}
       </button>
-      {open && <div className="animate-rise pb-6 pl-6">{children}</div>}
+      {open && <div className="animate-rise pb-7 pl-11">{children}</div>}
     </section>
   );
 }

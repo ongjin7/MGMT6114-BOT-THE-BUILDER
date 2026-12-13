@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
+import { SectionHead } from "@/components/v3/kit";
 import { SiteReferences, type SiteRef } from "@/components/SiteReferences";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/client/api";
@@ -195,7 +196,7 @@ export function SetupView() {
 
   return (
     <AppShell>
-      <form onSubmit={begin} noValidate className="mx-auto grid max-w-6xl gap-12 px-5 pb-36 pt-10 lg:grid-cols-[190px_1fr]">
+      <form onSubmit={begin} noValidate className="page-wrap grid gap-12 pb-36 pt-10 lg:grid-cols-[190px_minmax(0,64rem)]">
         <aside className="hidden lg:block">
           <nav className="sticky top-24 space-y-1" aria-label="Brief sections">
             {(
@@ -251,7 +252,7 @@ export function SetupView() {
           )}
 
           {/* ------------------------------ THE SITE ------------------------------ */}
-          <Group id="s-site" title="The site" bot="Every great building starts somewhere." done={siteDone}>
+          <Group id="s-site" n="01" title="The site" bot="Every great building starts somewhere." done={siteDone}>
             <div className="grid gap-6 md:grid-cols-2">
               <div>
                 {fieldLabel("buildingType", "Building type", true)}
@@ -344,7 +345,7 @@ export function SetupView() {
           </Group>
 
           {/* ------------------------------ THE PEOPLE ------------------------------ */}
-          <Group id="s-people" title="The people" bot="Who are we building for?" done={peopleDone}>
+          <Group id="s-people" n="02" title="The people" bot="Who are we building for?" done={peopleDone}>
             {text("userRequirements", "Who are we designing for?", {
               required: true,
               area: true,
@@ -359,7 +360,7 @@ export function SetupView() {
           </Group>
 
           {/* ------------------------------ THE VISION ------------------------------ */}
-          <Group id="s-vision" title="The vision" bot="What matters most to you?" done={visionDone}>
+          <Group id="s-vision" n="03" title="The vision" bot="What matters most to you?" done={visionDone}>
             <div>
               <span className="block text-[0.95rem] font-semibold text-ink">Design priorities</span>
               <p className="mt-1 text-sm text-ink-2">Pick any. None selected means an open, balanced approach.</p>
@@ -466,7 +467,7 @@ export function SetupView() {
         </div>
 
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/5 bg-paper/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3">
+          <div className="page-wrap flex items-center justify-between gap-4 py-3">
             <span className="hidden text-[0.95rem] text-ink-2 sm:block">
               {Object.values(errors).some(Boolean) ? (
                 <span className="font-medium text-route">Please complete the highlighted fields.</span>
@@ -491,22 +492,28 @@ export function SetupView() {
   );
 }
 
-function Group({ id, title, bot, done, children }: { id: string; title: string; bot: string; done: boolean; children: ReactNode }) {
+function Group({ id, n, title, bot, done, children }: { id: string; n: string; title: string; bot: string; done: boolean; children: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-24 pt-14">
-      <div className="mb-8 flex flex-wrap items-end gap-x-5 gap-y-3 border-b border-ink/10 pb-4">
-        <h2 className="font-display text-3xl font-bold uppercase tracking-tight">{title}</h2>
-        {done && (
-          <span className="mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-cobalt text-xs text-white" aria-label="Complete">
-            ✓
+      <SectionHead
+        n={n}
+        title={title}
+        aside={
+          done ? (
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-cobalt text-xs text-white" aria-label="Complete">
+              ✓
+            </span>
+          ) : undefined
+        }
+        lead={
+          <span className="flex items-center gap-2">
+            <BotMascot className="h-7 w-5" />
+            <span className="editorial text-lg">{bot}</span>
           </span>
-        )}
-        <span className="mb-0.5 flex items-center gap-2 text-ink-2">
-          <BotMascot className="h-8 w-6" />
-          <span className="editorial text-lg">{bot}</span>
-        </span>
-      </div>
-      <div className="space-y-8">{children}</div>
+        }
+        className="border-b border-ink/10 pb-4"
+      />
+      <div className="mt-8 space-y-8 sm:pl-11">{children}</div>
     </section>
   );
 }

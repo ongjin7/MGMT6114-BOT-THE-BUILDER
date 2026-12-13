@@ -18,11 +18,11 @@ const NAV = [
 export function AppShell({
   children,
   projectId,
-  wide = false,
   onNavigate,
 }: {
   children: ReactNode;
   projectId?: string;
+  /** Kept for callers; every page now shares one width (.page-wrap). */
   wide?: boolean;
   /** Return false to cancel navigation (e.g. unsaved work). */
   onNavigate?: (href: string) => boolean;
@@ -49,7 +49,7 @@ export function AppShell({
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-ink/5 bg-paper/85 backdrop-blur-md">
-        <div className={`mx-auto flex h-16 items-center gap-6 px-5 ${wide ? "max-w-[1600px]" : "max-w-7xl"}`}>
+        <div className="page-wrap flex h-16 items-center gap-6">
           <Link href="/" aria-label="BOT the Builder — My Studio" onClick={(e) => onNavigate && !onNavigate("/") && e.preventDefault()}>
             <Wordmark compact />
           </Link>

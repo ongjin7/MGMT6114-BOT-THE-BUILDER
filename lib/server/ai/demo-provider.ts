@@ -237,7 +237,9 @@ function evaluationDemo(c: ConceptForModel): EvaluationOut {
   const clamp = (n: number) => Math.max(1, Math.min(5, n));
   const [o, i, u, d, f] = p.scores;
   const orig = clamp(o + (m.includes("wild") ? 1 : 0) + (m.includes("unstacked") ? 1 : 0) + (q ? 1 : 0) - 1);
-  const feas = clamp(f - (m.includes("wild") ? 1 : 0) + (m.includes("refined") ? 1 : 0));
+  // Feasibility rubric: specialist input is normal design development, not a penalty; a refinement that resolves the key issue helps.
+  const feas = clamp(f + (m.includes("refined") ? 1 : 0));
+  const gaps = lc(p.fit.gaps);
   const precedents = [...p.precedents, ...(q ? q.precedents.slice(0, 1) : [])]
     .filter((x, k, arr) => arr.findIndex((y) => y.name === x.name) === k)
     .slice(0, 3)
@@ -247,9 +249,14 @@ function evaluationDemo(c: ConceptForModel): EvaluationOut {
     scores: {
       originality: { score: orig, note: q ? "Two principles fused, not side by side" : `Rooted in ${lc(p.essence)}` },
       interestingness: { score: clamp(i + (m.includes("wild") ? 1 : 0)), note: "A memorable way to live" },
-      usefulness: { score: u, note: "Serves residents' daily life" },
-      integrativeDepth: { score: clamp(d + (q ? 1 : 0)), note: "Shapes home, spaces and building" },
-      feasibility: { score: feas, note: m.includes("refined") ? "Simplified by your refinement" : "Needs specialist input" },
+      usefulness: { score: u, note: `Gives residents ${p.gives}.` },
+      integrativeDepth: { score: clamp(d + (q ? 1 : 0)), note: "The principle shapes the homes, the shared spaces and the whole building." },
+      feasibility: {
+        score: feas,
+        note: m.includes("refined")
+          ? `Your refinement simplifies the key issue; ${gaps} still to develop with specialists.`
+          : `Conceptually plausible; ${gaps} to develop with specialists — normal design development.`,
+      },
     },
     strongestFeature: p.strongest,
     challenge: m.includes("refined") ? p.nextChallenge : m.includes("unstacked") ? p.breakChallenge : p.challenge,

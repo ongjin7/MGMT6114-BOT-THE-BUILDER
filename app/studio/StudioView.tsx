@@ -11,13 +11,13 @@ import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
 import { GenerationStage, type StageStep } from "@/components/v3/GenerationStage";
 import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
-import { BackButton, Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
+import { BackButton, Bot, DesignScorecard, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SCORE_DIMS, SectionHead, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { scaleNames } from "@/lib/v2/scale-names";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type ConceptOption, type Development, type Evaluation2, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
+import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
@@ -222,7 +222,7 @@ export function StudioView() {
     <AppShell projectId={id} wide onNavigate={guardNav}>
       <SkContext.Provider value={sk}>
       <div className="min-h-[calc(100vh-4rem)] bg-paper">
-        <div className="mx-auto max-w-[1440px] px-5 pb-28 pt-6 sm:px-8">
+        <div className="page-wrap pb-28 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <SlimProgress round={round} reachable={reachable} onGo={(r) => setView(r)} />
             {v2 && round !== "build" && !stage && <DnaStrip items={designDna(v2)} className="hidden max-w-[56%] lg:block" />}
@@ -1044,7 +1044,7 @@ function Reveal({
   const [devOpen, setDevOpen] = useState(false);
 
   return (
-    <div className="mx-auto mt-8 max-w-6xl">
+    <div className="mt-8">
       {/* evolution timeline */}
       <nav aria-label="Design evolution" className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-sm font-semibold text-ink-2">Design evolution</span>
@@ -1346,11 +1346,8 @@ function Build({
       </div>
 
       <section className="mt-12" aria-label="Design scorecard">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-display text-2xl font-bold uppercase tracking-tight">Design scorecard</h3>
-          <span className="text-sm text-ink-2">Indicative and preliminary — not professional architectural or engineering validation</span>
-        </div>
-        <ScoreStrip scores={ev.scores} />
+        <SectionHead title="Your design scorecard" aside={<span className="text-sm text-ink-2">Indicative AI assessment — not professional architectural, engineering or regulatory validation</span>} />
+        <DesignScorecard scores={ev.scores} className="mt-5" />
       </section>
 
       <div className="mt-6">
@@ -1408,39 +1405,6 @@ function Build({
         </Disclosure>
       </div>
     </div>
-  );
-}
-
-const SCORE_DIMS = [
-  ["originality", "Originality"],
-  ["interestingness", "Interestingness"],
-  ["usefulness", "Usefulness"],
-  ["integrativeDepth", "Integrative depth"],
-  ["feasibility", "Preliminary feasibility"],
-] as const;
-
-/** Compact five-dimension scorecard: name, score and five-step bar — notes live in the detailed review. */
-function ScoreStrip({ scores }: { scores: Evaluation2["scores"] }) {
-  return (
-    <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      {SCORE_DIMS.map(([k, label], i) => (
-        <li key={k} title={scores[k].note} className="rounded-2xl bg-white px-4 py-3.5 ring-1 ring-ink/[0.07]">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[0.95rem] font-semibold text-ink">{label}</span>
-            <span className="font-display text-xl font-bold tabular-nums">{scores[k].score}<span className="text-sm text-ink-3">/5</span></span>
-          </div>
-          <div className="mt-2 flex gap-1" role="img" aria-label={`${label} ${scores[k].score} of 5`}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span
-                key={n}
-                className={`h-2 flex-1 origin-left animate-[grow_.5s_ease-out_both] rounded-full ${n <= scores[k].score ? (k === "feasibility" ? "bg-route" : "bg-cobalt") : "bg-ink/10"}`}
-                style={{ animationDelay: `${i * 80 + n * 40}ms` }}
-              />
-            ))}
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 

@@ -237,3 +237,28 @@ input[type="range"].priority { accent-color: var(--color-cobalt); }
     stroke-dashoffset: 0 !important;
   }
 }
+
+
+@keyframes segon {
+  0% { opacity: 0.15; transform: scaleX(0.4); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="segon"] { animation: none !important; opacity: 1 !important; transform: none !important; }
+}
+
+/* ---------------- Layout tokens: one page width and gutter everywhere ---------------- */
+@layer components {
+  .page-wrap {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1440px;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .page-wrap { padding-inline: 2rem; }
+  }
+  @media (min-width: 1024px) {
+    .page-wrap { padding-inline: 2.5rem; }
+  }
+}

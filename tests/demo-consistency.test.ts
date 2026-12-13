@@ -52,6 +52,14 @@ describe("Demo Mode stays consistent with the architect's real choices", () => {
     expect(concepts.filter((c) => c.diagram.form === concepts[0].diagram.form)).toHaveLength(2); // at most two led by the one chosen idea
   });
 
+  it("feasibility follows the rubric: needing engineering input is not a low score", async () => {
+    const { concepts } = await demoProvider.concepts({ brief, site: null, ingredients: [ing("Octopus", "library")] });
+    const dev = await demoProvider.develop({ brief, site: null, ingredients: [], selected: [withId(concepts[2], 2)], base: null, powerUps: ["wild"], twist: "", borrowDomain: "", ownDirection: "" });
+    const { out } = await demoProvider.evaluate({ brief, site: null, ingredients: [], concept: asModel(dev), humanContributions: [], webSearch: false });
+    expect(out.scores.feasibility.score).toBeGreaterThanOrEqual(3);
+    expect(out.scores.feasibility.note).toMatch(/plausible|develop/i);
+  });
+
   it("Fuse it genuinely integrates both selected concepts", async () => {
     const { concepts } = await demoProvider.concepts({ brief, site: null, ingredients: [ing("Opera House"), ing("Vineyard")] });
     const [a, , c] = concepts.map(withId);

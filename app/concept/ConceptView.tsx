@@ -13,10 +13,9 @@ import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
 import { scaleNames } from "@/lib/v2/scale-names";
-import { Scorecard } from "@/components/v2/parts";
 import { Illustration } from "@/components/v3/Illustration";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
-import { Disclosure, DnaStrip } from "@/components/v3/kit";
+import { DesignScorecard, Disclosure, DnaStrip, SectionHead } from "@/components/v3/kit";
 import type { SketchRecord } from "@/lib/v2/types";
 import { POWER_UPS } from "@/lib/v2/types";
 import type { ImageKind } from "@/lib/schemas";
@@ -210,7 +209,7 @@ export function ConceptView() {
       )}
 
       {project && c && phase && (
-        <div className="mx-auto max-w-[1440px] px-5 py-10 sm:px-8">
+        <div className="page-wrap py-10">
           <GenerationStage
             title="Bringing your idea to life."
             steps={
@@ -248,7 +247,7 @@ export function ConceptView() {
         <>
           {/* Compact editorial header */}
           <section className="bg-paper">
-            <div className="mx-auto flex max-w-[1500px] flex-wrap items-end justify-between gap-6 px-5 pb-6 pt-8 sm:px-8">
+            <div className="page-wrap flex flex-wrap items-end justify-between gap-6 pb-6 pt-8">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className={`rounded-full px-3 py-1 font-semibold ${project.status === "saved" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Approved · not saved yet"}</span>
@@ -272,7 +271,7 @@ export function ConceptView() {
           {project.projectMode === "live" && project.aiMode === "live" && <CaptureJourney projectId={project.id} />}
 
           {justSaved && (
-            <div role="status" className="mx-auto max-w-[1500px] animate-rise px-5 sm:px-8">
+            <div role="status" className="page-wrap animate-rise">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ok/10 px-5 py-3 text-ok">
                 <span><strong>Saved.</strong> “{project.name}” is in your Saved Project Builds.</span>
                 <Link href="/" className="font-mono text-xs uppercase tracking-wider hover:underline">Back to My Studio →</Link>
@@ -281,7 +280,7 @@ export function ConceptView() {
           )}
 
           {/* 01 — Architectural exhibition: a contained wall on the page grid, the board is the hero */}
-          <section aria-label="Architectural exhibition" className="mx-auto mt-2 max-w-[1500px] px-5 sm:px-8">
+          <section aria-label="Architectural exhibition" className="page-wrap mt-2">
             <div className="grid gap-5 rounded-[22px] bg-[#16171d] p-3 text-paper sm:p-5 lg:grid-cols-[minmax(0,4fr)_minmax(13rem,1fr)]">
               <ImagePanel
                 key={tab}
@@ -340,7 +339,7 @@ export function ConceptView() {
               sheetUrl={isCaptured(project.data.images.concept_sheet) ? project.data.images.concept_sheet!.url : undefined}
             />
           ) : (
-          <section className="mx-auto grid max-w-[1600px] gap-12 px-5 py-14 lg:grid-cols-[1fr_1fr]">
+          <section className="page-wrap grid gap-12 py-14 lg:grid-cols-[1fr_1fr]">
             <Block n="01" title="Creative development">
               <dl className="space-y-4">
                 {[
@@ -424,7 +423,7 @@ export function ConceptView() {
 
           )}
 
-          <section className="mx-auto max-w-[1500px] px-5 pb-20 sm:px-8">
+          <section className="page-wrap pb-20">
             {!c.v2 && (
               <details className="border border-ink/10 bg-white p-4">
                 <summary className="eyebrow cursor-pointer text-ink-2">Original brief & site reading</summary>
@@ -769,16 +768,6 @@ function Archive({ project }: { project: ClientProject }) {
 
 /* ------------------------------ V2 gallery story ------------------------------ */
 
-function SectionHead({ n, title, children }: { n: string; title: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <span className="font-mono text-sm text-cobalt">{n}</span>
-      <h2 className="font-display text-[clamp(1.7rem,2.8vw,2.4rem)] font-extrabold uppercase leading-none tracking-tight">{title}</h2>
-      {children && <p className="w-full max-w-3xl text-[1rem] text-ink-2">{children}</p>}
-    </div>
-  );
-}
-
 function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v2: V2ConfirmedExtras }; project: ClientProject; sketches: Record<string, SketchRecord>; sheetUrl?: string }) {
   const x = c.v2;
   const names = scaleNames(project.data.brief.buildingType);
@@ -789,25 +778,30 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
   const inspirations = x.dna.filter((d) => d.kind === "inspiration" || (!d.kind && d.origin !== "joint" && !d.note?.match(/twist|direction|refinement|edit/i)));
   const verified = ev.novelty.precedents.filter((p) => p.status === "verified").length;
   return (
-    <div className="mx-auto max-w-[1500px] px-5 py-16 sm:px-8">
+    <div className="page-wrap py-16">
       {/* 02 — How the concept evolved */}
       <section aria-label="How the concept evolved">
-        <SectionHead n="02" title="How the concept evolved">
-          From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step.
-        </SectionHead>
+        <SectionHead
+          n="02"
+          title="How the concept evolved"
+          lead="From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step."
+        />
         <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} transformations={x.transformations} sheetUrl={sheetUrl} />
       </section>
 
       {/* 03 — Why it matters: one statement */}
-      <section aria-label="Why it matters" className="mt-20 grid gap-6 border-t border-ink/10 pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
+      <section aria-label="Why it matters" className="mt-20 grid items-baseline gap-x-10 gap-y-3 border-t border-ink/10 pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
         <SectionHead n="03" title="Why it matters" />
-        <p className="font-display text-[clamp(1.6rem,2.8vw,2.4rem)] font-bold leading-[1.15] text-ink">{x.emergentValue}</p>
+        <p className="pl-11 font-display text-[clamp(1.35rem,2.1vw,1.85rem)] font-bold leading-snug text-ink lg:pl-0">{x.emergentValue}</p>
       </section>
 
       {/* 04 — Design record: everything, collapsed */}
       <section aria-label="Design record" className="mt-20 border-t border-ink/10 pt-10">
-        <SectionHead n="04" title="Design record">The full creative, academic and technical record behind this design.</SectionHead>
-        <div className="mt-6">
+        <SectionHead n="04" title="Your design scorecard" aside={<span className="text-sm text-ink-2">Indicative AI assessment — not professional architectural, engineering or regulatory validation</span>} />
+        <DesignScorecard scores={ev.scores} className="mt-6" />
+
+        <SectionHead n="05" title="Design record" lead="The full creative, academic and technical record behind this design." className="mt-16" />
+        <div className="mt-6 border-b border-ink/10">
           <Disclosure title="Design DNA" meta={`${inspirations.length} inspirations · ${features.length} design features`}>
             <DnaStrip items={x.dna} full />
           </Disclosure>
@@ -859,24 +853,38 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
             </div>
             <p className="mt-4 text-sm text-ink-2">Choosing one of BOT&apos;s options is recorded as a human decision, not an original idea.</p>
           </Disclosure>
-          <Disclosure title="Novelty & fit" meta={`novelty ${ev.novelty.score}/5 · ${verified ? `${verified} precedent${verified > 1 ? "s" : ""} checked against sources` : "indicative, not verified"}`}>
-            <div className="grid gap-10 md:grid-cols-[1fr_300px]">
-              <div className="space-y-4 text-[0.95rem]">
-                <p className="text-ink-2">{ev.novelty.reasoning}</p>
-                <ul className="space-y-3">
+          <Disclosure title="Detailed novelty & fit" meta={`novelty ${ev.novelty.score}/5 · ${verified ? `${verified} precedent${verified > 1 ? "s" : ""} checked against sources` : "indicative, not verified"}`}>
+            <div className="grid gap-x-12 gap-y-8 text-[0.95rem] leading-relaxed lg:grid-cols-3">
+              <div className="lg:col-span-3">
+                <p className="max-w-3xl text-ink-2">{ev.novelty.reasoning}</p>
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold uppercase tracking-wide text-ink">A · Closest precedents</h4>
+                <ul className="mt-3 space-y-4">
                   {ev.novelty.precedents.map((p, i) => (
                     <li key={i}>
-                      <strong>{p.name}</strong>{p.location && `, ${p.location}`}{" "}
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "verified" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{p.status === "verified" ? "Source checked" : "Unverified comparison"}</span>
-                      <span className="block text-ink-2">Similar: {p.resemblance}. Differs: {p.difference}</span>
+                      <span className="font-semibold text-ink">{p.name}</span>
+                      {p.location && <span className="text-ink-2">, {p.location}</span>}{" "}
+                      <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "verified" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{p.status === "verified" ? "Source checked" : "Unverified comparison"}</span>
+                      <span className="mt-1 block text-ink-2"><strong className="font-semibold text-ink">Similar:</strong> {p.resemblance}</span>
+                      <span className="block text-ink-2"><strong className="font-semibold text-ink">Differs:</strong> {p.difference}</span>
                       {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-cobalt underline">{p.sourceTitle || p.sourceUrl} ↗</a>}
                     </li>
                   ))}
                 </ul>
-                <p><strong>Fit with practice:</strong> <span className="text-ink-2">{ev.novelty.fit.explanation} Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
-                <p className="text-sm text-ink-3">Not finding an identical precedent does not make a concept wholly original; this is an indicative AI assessment.</p>
+                <p className="mt-4 text-sm text-ink-3">Not finding an identical precedent does not make a concept wholly original.</p>
               </div>
-              <Scorecard scores={ev.scores} />
+              <div>
+                <h4 className="text-sm font-semibold uppercase tracking-wide text-ink">B · Fit with practice</h4>
+                <p className="mt-3 text-ink-2">{ev.novelty.fit.explanation}</p>
+                {ev.novelty.fit.capabilityGaps && <p className="mt-2 text-ink-2"><strong className="font-semibold text-ink">Specialist input:</strong> {ev.novelty.fit.capabilityGaps}</p>}
+                {ev.novelty.fit.assumptions && <p className="mt-2 text-ink-2"><strong className="font-semibold text-ink">Assumptions:</strong> {ev.novelty.fit.assumptions}</p>}
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold uppercase tracking-wide text-ink">C · To investigate</h4>
+                <ul className="mt-3 list-disc space-y-1.5 pl-5 text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+                <p className="mt-3 text-sm text-ink-3">Normal design-development questions, not verified deficiencies.</p>
+              </div>
             </div>
           </Disclosure>
           <Disclosure title="Development steps" meta={`${c.pkg.developmentSteps.length} concept-level steps · to be confirmed with consultants`}>
@@ -890,9 +898,8 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               ))}
             </ol>
           </Disclosure>
-          <Disclosure title="Unresolved design considerations" meta={`${ev.novelty.technicalQuestions.length + 1} open questions`}>
+          <Disclosure title="Unresolved design considerations" meta="the key design question from BUILD">
             <p className="editorial text-xl">“{ev.challenge}”</p>
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-[0.95rem] text-ink-2">{ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
             <p className="mt-3 text-sm text-ink-3">Design questions identified during BUILD — not verified technical deficiencies. No engineering, environmental or regulatory validation is implied.</p>
           </Disclosure>
           <Disclosure title="Original brief & site references" meta={project.data.brief.buildingType}>
@@ -942,15 +949,19 @@ function Evolution({
   const moves = story.filter((s) => s.kind === "power" || s.kind === "refine");
   const final = story.find((s): s is Extract<typeof s, { kind: "final" }> => s.kind === "final");
   const finalSketch = final?.id ? sketches[final.id] : undefined;
-  const stage = (n: string, t: string) => (
-    <div className="flex items-center gap-3 border-b border-ink/15 pb-3">
+  const stage = (n: string, t: string, last = false) => (
+    <div className={`relative flex items-center gap-3 border-b pb-3 ${last ? "border-ink" : "border-ink/15"}`}>
       <span className="font-mono text-sm text-cobalt">{n}</span>
       <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">{t}</h3>
-      <span aria-hidden className="ml-auto hidden text-route lg:block">→</span>
+      {!last && (
+        <svg viewBox="0 0 24 12" className="absolute -right-[1.85rem] top-1/2 hidden h-3 w-6 -translate-y-[60%] text-route xl:block" aria-hidden>
+          <path d="M1 6H21M16 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
     </div>
   );
   return (
-    <div className="mt-8 grid gap-x-8 gap-y-10 md:grid-cols-2 xl:grid-cols-[1fr_1.15fr_1fr_1.35fr]">
+    <div className="mt-8 grid gap-x-14 gap-y-10 md:grid-cols-2 xl:grid-cols-4">
       {/* inspirations */}
       <div>
         {stage("01", "Inspirations")}
@@ -1017,11 +1028,8 @@ function Evolution({
 
       {/* the approved design — most prominent */}
       <div>
-        <div className="flex items-center gap-3 border-b border-ink pb-3">
-          <span className="font-mono text-sm text-cobalt">04</span>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">Final concept</h3>
-        </div>
-        <figure className="mt-4">
+        {stage("04", "Final concept", true)}
+        <figure className="mt-4 rounded-2xl bg-white p-3 shadow-[0_24px_50px_-32px_rgba(23,37,143,.6)] ring-2 ring-cobalt">
           {finalSketch?.status === "ready" ? (
             <Thumb record={finalSketch} name={final?.label ?? ""} />
           ) : sheetUrl ? (
@@ -1030,7 +1038,7 @@ function Evolution({
           ) : (
             <Thumb name={final?.label ?? ""} />
           )}
-          <figcaption className="mt-3">
+          <figcaption className="mt-3 px-1 pb-1">
             <span className="block font-display text-2xl font-bold uppercase leading-tight">{final?.label}</span>
             <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed together · approved by you</span>
           </figcaption>
@@ -1065,7 +1073,7 @@ function CaptureJourney({ projectId }: { projectId: string }) {
     }
   };
   return (
-    <div className="mx-auto max-w-[1500px] px-5 pb-4 sm:px-8">
+    <div className="page-wrap pb-4">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-3 text-sm ring-1 ring-ink/10">
         <span className="eyebrow text-cobalt">Owner</span>
         <span className="text-ink-2">Save this build as a Demo journey:</span>
