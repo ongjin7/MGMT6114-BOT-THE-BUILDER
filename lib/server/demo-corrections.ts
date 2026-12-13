@@ -104,7 +104,7 @@ export const CORRECTION_SETS: CorrectionSet[] = [
     ],
     siteNote: {
       development: "Cipher Promenade",
-      note: "Site note: the study area is inland within Resorts World Sentosa, between Adventure Cove, the Marine Mammal Habitat, the Research & Learning Centre, WEAVE, the Convention Centre and Resorts World Station. The rocky shoreline in the foreground of the concept sheet is not on the site and should be read as artistic licence. Any sea views would be distant, over neighbouring attractions, and are unverified. The Day, Night and Rain views show the resort-campus setting.",
+      note: "Site note: the study area is inland within Resorts World Sentosa, between Adventure Cove, the Marine Mammal Habitat, the Research & Learning Centre, WEAVE, the Convention Centre and Resorts World Station. The concept sheet was revised on 14 Dec 2026 to remove a rocky shoreline that is not on the site (the original sheet is kept in the project record). Any sea views would be distant, over neighbouring attractions, and are unverified. The Day, Night and Rain views show the resort-campus setting.",
     },
   },
 ];
