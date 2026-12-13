@@ -53,6 +53,7 @@ export const api = {
   login: (code?: string) => request<{ ok: true }>("/api/auth/login", json("POST", code ? { code } : {})),
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
+  deleteProject: (id: string) => request<{ deleted: string; images: number }>(`/api/projects/${id}`, { method: "DELETE" }),
   createProject: (brief: unknown) => request<P>("/api/projects", json("POST", { brief })),
   getProject: (id: string) => request<P>(`/api/projects/${id}`),
   saveProject: (id: string, revision: number, name: string) =>

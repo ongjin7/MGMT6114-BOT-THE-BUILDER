@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
-import { assertRevision, commit, duplicateProject, emptyData, loadOwned, toClient } from "@/lib/server/projects/service";
+import { assertRevision, commit, duplicateProject, emptyData, isLocked, loadOwned, toClient } from "@/lib/server/projects/service";
+import { stores } from "@/lib/server/projects/store";
 import { aiModeFor } from "@/lib/server/env";
 import { emptyV2 } from "@/lib/v2/logic";
 
@@ -57,4 +58,18 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
     data: { ...copy.data, savedRevision: null },
   });
   return NextResponse.json({ project: toClient(draft, session) }, { status: 201 });
+});
+
+/**
+ * Permanent delete: the project record and every image stored under it.
+ * Owner-scoped; refused while an AI request is running on the build.
+ */
+export const DELETE = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
+  const session = await requireSession();
+  const rec = await loadOwned(session, (await ctx.params).id);
+  if (isLocked(rec.data.pendingRequest)) throw new HttpError(409, "BOT is still working on this build — try again in a moment.");
+  const { projects, assets } = stores();
+  if (!(await projects.remove(rec.id, session.owner))) throw new HttpError(404, "Build not found.");
+  const images = await assets.removeProject(rec.id);
+  return NextResponse.json({ deleted: rec.id, images });
 });

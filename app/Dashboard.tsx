@@ -10,6 +10,22 @@ import type { ProjectSummary } from "@/lib/project-types";
 export function Dashboard() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const remove = async (p: ProjectSummary) => {
+    setDeleting(p.id);
+    try {
+      await api.deleteProject(p.id);
+      setProjects((list) => (list ?? []).filter((x) => x.id !== p.id));
+      setConfirming(null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not delete that build.");
+    } finally {
+      setDeleting(null);
+    }
+  };
 
   const load = useCallback(() => {
     api
@@ -94,7 +110,7 @@ export function Dashboard() {
         {projects && projects.length > 0 && (
           <ul className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((p, i) => (
-              <li key={p.id} className="min-w-0 animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
+              <li key={p.id} className="group/card relative min-w-0 animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
                 <Link
                   href={`/concept?id=${p.id}`}
                   className="group block overflow-hidden rounded-2xl bg-white ring-1 ring-ink/5 transition hover:-translate-y-1 hover:shadow-[0_24px_50px_-28px_rgba(23,37,143,.5)]"
@@ -123,6 +139,35 @@ export function Dashboard() {
                     <span className="mt-1 text-xl text-cobalt transition group-hover:translate-x-1">→</span>
                   </div>
                 </Link>
+                {confirming === p.id ? (
+                  <div role="alertdialog" aria-label={`Delete ${p.name}?`} className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-2xl bg-paper/95 p-6 text-center backdrop-blur-sm">
+                    <p className="display text-2xl">Delete “{p.name}”?</p>
+                    <p className="max-w-xs text-sm text-ink-2">This permanently removes the build, its history and its images. It can’t be undone.</p>
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => remove(p)}
+                        disabled={deleting === p.id}
+                        className="rounded-full bg-[#c4321f] px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-white disabled:opacity-60"
+                      >
+                        {deleting === p.id ? "Deleting…" : "Delete forever"}
+                      </button>
+                      <button type="button" onClick={() => setConfirming(null)} disabled={deleting === p.id} className="rounded-full px-5 py-2.5 font-mono text-xs uppercase tracking-wider ring-1 ring-ink/20">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(p.id)}
+                    aria-label={`Delete ${p.name}`}
+                    title="Delete build"
+                    className="absolute right-3 top-3 z-10 rounded-full bg-paper/90 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-2 opacity-100 shadow-sm ring-1 ring-ink/10 transition hover:text-[#c4321f] sm:opacity-0 sm:group-hover/card:opacity-100 focus-visible:opacity-100"
+                  >
+                    Delete
+                  </button>
+                )}
               </li>
             ))}
           </ul>

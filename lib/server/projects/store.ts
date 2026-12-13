@@ -2,7 +2,7 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { neon } from "@neondatabase/serverless";
-import { put, get, copy } from "@vercel/blob";
+import { put, get, copy, list, del } from "@vercel/blob";
 import type { ProjectRecord } from "@/lib/project-types";
 import { blobAuth, databaseUrl, storageMode } from "../env";
 
@@ -18,6 +18,8 @@ export interface ProjectStore {
   /** Optimistic update: succeeds only if the stored revision equals expectedRevision. */
   update(rec: ProjectRecord, expectedRevision: number): Promise<boolean>;
   listSaved(owner: string): Promise<ProjectRecord[]>;
+  /** Permanently removes one project owned by `owner`; returns false if none matched. */
+  remove(id: string, owner: string): Promise<boolean>;
   /** Increments a daily counter; returns false if the limit would be exceeded. */
   consumeQuota(owner: string, kind: string, limit: number): Promise<boolean>;
 }
@@ -27,6 +29,8 @@ export interface AssetStore {
   get(key: string): Promise<{ body: ReadableStream<Uint8Array> | Uint8Array; contentType: string } | null>;
   copy(fromKey: string, toKey: string): Promise<void>;
   getBytes(key: string): Promise<Uint8Array | null>;
+  /** Permanently removes every asset stored under projects/<id>/. */
+  removeProject(id: string): Promise<number>;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -123,6 +127,12 @@ const postgresStore: ProjectStore = {
     )) as Row[];
     return rows.map(fromRow);
   },
+  async remove(id, owner) {
+    const { sql, ready } = pg();
+    await ready;
+    const rows = (await sql.query(`DELETE FROM bot_projects WHERE id = $1 AND owner = $2 RETURNING id`, [id, owner])) as { id: string }[];
+    return rows.length === 1;
+  },
   async consumeQuota(owner, kind, limit) {
     const { sql, ready } = pg();
     await ready;
@@ -158,6 +168,20 @@ const blobStore: AssetStore = {
   },
   async copy(fromKey, toKey) {
     await copy(fromKey, toKey, { ...blobAuth(), access: "private", addRandomSuffix: false, allowOverwrite: true });
+  },
+  async removeProject(id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid id");
+    let removed = 0;
+    let cursor: string | undefined;
+    do {
+      const page = await list({ ...blobAuth(), prefix: `projects/${id}/`, cursor, limit: 1000 });
+      if (page.blobs.length) {
+        await del(page.blobs.map((b) => b.url), blobAuth());
+        removed += page.blobs.length;
+      }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    return removed;
   },
 };
 
@@ -233,6 +257,14 @@ const localStore: ProjectStore = {
       .filter((r): r is ProjectRecord => !!r && r.owner === owner && r.status === "saved")
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   },
+  async remove(id, owner) {
+    return withLock(id, async () => {
+      const cur = await readJsonFile<ProjectRecord>(projectFile(id));
+      if (!cur || cur.owner !== owner) return false;
+      await fs.rm(projectFile(id), { force: true });
+      return true;
+    });
+  },
   async consumeQuota(owner, kind, limit) {
     return withLock("usage", () => localQuota(owner, kind, limit));
   },
@@ -272,6 +304,13 @@ const localAssets: AssetStore = {
   async copy(fromKey, toKey) {
     await fs.mkdir(path.dirname(safeKey(toKey)), { recursive: true });
     await fs.copyFile(safeKey(fromKey), safeKey(toKey));
+  },
+  async removeProject(id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid id");
+    const dir = path.join(DATA_DIR, "assets", "projects", id);
+    const files = await fs.readdir(dir).catch(() => [] as string[]);
+    await fs.rm(dir, { recursive: true, force: true });
+    return files.length;
   },
 };
 
