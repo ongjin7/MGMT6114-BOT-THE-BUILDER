@@ -1021,10 +1021,15 @@ function Reveal({
   const scale = effectiveScale(dev);
   const sourceIds = parent ? [parent.id] : (sources as ConceptOption[]).map((c) => c.id);
   const sk = useSk();
-  const look = dev.transformation?.visibleDifferences ?? [];
+  // "Look for" only when it adds something the "What changed" sentence doesn't already say.
+  const head = (t: string) => t.toLowerCase().replace(/[^a-z ]/g, "").split(" ").slice(0, 5).join(" ");
+  const look = (dev.transformation?.visibleDifferences ?? []).filter((l) => !dev.change.toLowerCase().includes(l.toLowerCase()) && !head(dev.change).startsWith(head(l)) && !dev.transformations.some((t) => head(t) === head(l)));
+
+  const beforeName = sources.map((s) => s.name).join(" + ") || "Your direction";
+  const tile = "overflow-hidden rounded-[18px] bg-white ring-1 ring-ink/[0.07]";
 
   return (
-    <div className="mt-10">
+    <div className="mx-auto mt-8 max-w-6xl">
       {/* evolution timeline */}
       <nav aria-label="Design evolution" className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-sm font-semibold text-ink-2">Design evolution</span>
@@ -1044,23 +1049,38 @@ function Reveal({
         })}
       </nav>
 
-      {/* original → creative action → new concept */}
-      <section className="mt-8 grid items-start gap-5 md:grid-cols-[1fr_auto_1fr]" aria-label="Transformation">
-        <div>
-          <div className={`grid gap-3 ${sources.length > 1 ? "grid-cols-2" : ""}`}>
-            {sources.length ? (
-              sources.map((s, i) => (
-                <div key={s.name} className="overflow-hidden rounded-[22px] bg-white ring-1 ring-ink/5">
-                  <SketchFrame record={sk.rec(sourceIds[i])} pending={sk.pending(sourceIds[i])} alt={`Before: ${s.name}`} className={`${sources.length > 1 ? "aspect-[3/4]" : "aspect-square"} rounded-none`} fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />} />
+      {/* BEFORE → CREATIVE ACTION → AFTER: one row, shared top and bottom edges; AFTER is the largest */}
+      <section aria-label="Transformation" className="mt-7 grid gap-4 md:grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1.45fr)]">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-2 md:col-start-1 md:row-start-1">Before</h3>
+        <h3 className="hidden text-center text-sm font-semibold uppercase tracking-wide text-ink-2 md:col-start-2 md:row-start-1 md:block">Creative action</h3>
+        <h3 className="hidden text-sm font-semibold uppercase tracking-wide text-cobalt md:col-start-3 md:row-start-1 md:block">After</h3>
+
+        {/* before: one or two originals, filling the same height as AFTER */}
+        <div className={`grid min-h-0 gap-3 md:col-start-1 md:row-start-2 ${sources.length > 1 ? "grid-cols-2 md:grid-cols-1 md:grid-rows-2" : ""}`}>
+          {sources.length ? (
+            sources.map((s, i) => (
+              <figure key={s.name} className="flex min-h-0 flex-col">
+                <div className={`${tile} min-h-0 flex-1`}>
+                  <SketchFrame
+                    record={sk.rec(sourceIds[i])}
+                    pending={sk.pending(sourceIds[i])}
+                    alt={`Before: ${s.name}`}
+                    className="aspect-[4/3] h-full w-full rounded-none md:aspect-auto"
+                    fit="contain"
+                    dim
+                    fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />}
+                  />
                 </div>
-              ))
-            ) : (
-              <div className="hand flex aspect-[3/2] items-center justify-center rounded-[18px] bg-signal-50 p-6 text-center text-2xl">“{dev.inputs.ownDirection || "Your direction"}”</div>
-            )}
-          </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
+                <figcaption className="mt-1.5 truncate text-sm font-medium text-ink-2">{s.name}</figcaption>
+              </figure>
+            ))
+          ) : (
+            <div className={`${tile} hand flex aspect-[4/3] items-center justify-center bg-signal-50 p-6 text-center text-2xl md:aspect-auto md:h-full`}>“{dev.inputs.ownDirection || "Your direction"}”</div>
+          )}
         </div>
-        <div className="flex flex-row items-center justify-center gap-2 self-center md:flex-col">
+
+        {/* creative action */}
+        <div className="flex items-center justify-center gap-2 md:col-start-2 md:row-start-2 md:flex-col">
           {actions.length ? (
             actions.map((k) => (
               <span key={k} className="flex animate-pop items-center gap-2 rounded-full bg-ink py-1 pl-1 pr-3 text-signal shadow-lg">
@@ -1069,36 +1089,41 @@ function Reveal({
               </span>
             ))
           ) : (
-            <span className="rounded-full bg-cobalt-50 px-3 py-1.5 text-sm font-semibold text-cobalt">{dev.refinedFrom ? "Refined" : "Developed as is"}</span>
+            <span className="rounded-full bg-cobalt-50 px-3 py-1.5 text-center text-sm font-semibold text-cobalt">{dev.refinedFrom ? "Refined" : "Continued as is"}</span>
           )}
-          <svg viewBox="0 0 60 24" className="h-6 w-14" aria-hidden><path d="M2 12 C 20 2, 40 22, 56 12" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M48 6l8 6-8 6" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 60 24" className="h-6 w-14 rotate-90 md:rotate-0" aria-hidden><path d="M2 12 H 54" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M46 5l9 7-9 7" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
-        <div>
-          <div className="overflow-hidden rounded-[22px] bg-white shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-2 ring-cobalt">
+
+        {/* after: the new design, the focal point */}
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-cobalt md:hidden">After</h3>
+        <div className="md:col-start-3 md:row-start-2">
+          <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-2 ring-cobalt">
             <SketchFrame
               record={sk.rec(dev.id)}
               pending={sk.pending(dev.id)}
               alt={`After: ${dev.name}`}
-              className="aspect-square animate-pop rounded-none"
+              className="aspect-[4/3] animate-pop rounded-none"
+              fit="contain"
               onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
               fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
             />
           </div>
-          <h2 className="mt-4 font-display text-[clamp(1.9rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
-          {dev.principle && <span className="mt-2 inline-block rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{dev.principle}</span>}
-          <p className="mt-1.5 text-ink-2">{dev.proposition}</p>
+        </div>
+
+        {/* name once + one proposition, under AFTER */}
+        <div className="md:col-start-3 md:row-start-3">
+          <h2 className="font-display text-[clamp(1.9rem,3.2vw,2.6rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+          <p className="mt-2 text-[1.05rem] leading-snug text-ink-2">{dev.proposition}</p>
         </div>
       </section>
+      <p className="sr-only">Before: {beforeName}.</p>
 
-      <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-2">
-        <div className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/5">
+      {/* what changed / why it matters — on the same grid as the transformation */}
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="rounded-2xl bg-white px-6 py-5 ring-1 ring-ink/[0.07]">
           <span className="block text-sm font-semibold text-ink-2">What changed</span>
           <p className="mt-1 text-lg leading-snug text-ink">{dev.change}</p>
-          {look.length > 0 && (
-            <ul className="mt-3 space-y-1 text-[0.95rem] text-ink-2" aria-label="Visible changes in the sketch">
-              {look.map((l) => <li key={l} className="flex gap-2"><span aria-hidden className="text-cobalt">—</span>{l}</li>)}
-            </ul>
-          )}
+          {look.length > 0 && <p className="mt-2 text-[0.95rem] text-ink-2"><span className="font-semibold text-cobalt">Look for: </span>{look.slice(0, 2).join(" · ")}</p>}
         </div>
         <div className="rounded-2xl bg-ink px-6 py-5 text-paper">
           <span className="block text-sm font-semibold text-signal">Why it matters</span>
@@ -1106,31 +1131,33 @@ function Reveal({
         </div>
       </div>
 
-      {/* whole-building scale-up: one principle, three scales (words, not stand-in pictures) */}
-      <section className="mx-auto mt-14 max-w-5xl" aria-label="Whole-building scale-up">
+      {/* whole-building scale-up: one principle, three scales */}
+      <section className="mt-12" aria-label="Design development">
         <h3 className="font-display text-2xl font-bold uppercase tracking-tight">Design development</h3>
-        <div className="mt-5 grid gap-6 border-t border-ink/10 pt-5 md:grid-cols-3">
-          <ScaleItem label={sk.scale.micro} sub="Micro · individual experience" n="01" text={scale.micro} edited={!!dev.scaleEdits.micro} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
-          <ScaleItem label={sk.scale.meso} sub="Meso · shared spaces and relationships" n="02" text={scale.meso} edited={!!dev.scaleEdits.meso} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
-          <ScaleItem label={sk.scale.macro} sub="Macro · whole building and urban context" n="03" text={scale.macro} edited={!!dev.scaleEdits.macro} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <ScaleItem k="micro" label={sk.scale.micro} sub="Micro · individual experience" text={scale.micro} edited={!!dev.scaleEdits.micro} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
+          <ScaleItem k="meso" label={sk.scale.meso} sub="Meso · shared spaces and relationships" text={scale.meso} edited={!!dev.scaleEdits.meso} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
+          <ScaleItem k="macro" label={sk.scale.macro} sub="Macro · whole building and urban context" text={scale.macro} edited={!!dev.scaleEdits.macro} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
         </div>
       </section>
 
-      <div className="mt-14 flex flex-wrap items-center justify-center gap-3">
-        <GhostButton icon={<ToolArt k="undo" className="h-5 w-5" />} onClick={onUndo}>Undo</GhostButton>
-        <GhostButton icon={<ToolArt k="wild" className="h-5 w-5" />} onClick={onAgain}>Remix again</GhostButton>
-        <PrimaryCta onClick={onBuild}>Continue to Build</PrimaryCta>
-      </div>
-      <div className="mt-4 text-center">
-        <GhostButton onClick={onOther}>See the other concepts</GhostButton>
+      {/* actions: secondary navigation left, the three next steps right */}
+      <div className="mt-10 flex flex-col-reverse items-stretch gap-4 border-t border-ink/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <BackButton onClick={onOther}>See the other concepts</BackButton>
+        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+          <GhostButton icon={<ToolArt k="undo" className="h-5 w-5" />} onClick={onUndo}>Undo</GhostButton>
+          <GhostButton icon={<ToolArt k="wild" className="h-5 w-5" />} onClick={onAgain}>Remix again</GhostButton>
+          <PrimaryCta onClick={onBuild}>Continue to Build</PrimaryCta>
+        </div>
       </div>
 
-      <div className="mx-auto mt-12 max-w-4xl">
+      <div className="mt-10">
         <Disclosure title="Why it works" meta="mechanisms, transformations & scales">
           <ul className="space-y-2 text-sm">
             {dev.mechanismsApplied.map((m, i) => <li key={i}><strong>{m.mechanism}:</strong> <span className="text-ink-2">{m.how}</span></li>)}
             {dev.transformations.map((t, i) => <li key={`t${i}`} className="text-ink-2">• {t}</li>)}
-            <li className="pt-2 text-ink-3">Micro (the home) · Meso (shared spaces) · Macro (the building): one creative principle carried through all three.</li>
+            {dev.principle && <li className="text-ink-2"><strong>Principle:</strong> {dev.principle}</li>}
+            <li className="pt-2 text-ink-3">Micro (individual spaces) · Meso (shared spaces) · Macro (building form): one creative principle carried through all three.</li>
           </ul>
         </Disclosure>
       </div>
@@ -1138,29 +1165,73 @@ function Reveal({
   );
 }
 
-function ScaleItem({ label, sub, n, text, edited, onEdit }: { label: string; sub: string; n: string; text: string; edited: boolean; onEdit: (v: string) => void }) {
+/** Small line drawings for the three scales — what each scale is about, not a picture of this design. */
+function ScaleGlyph({ k }: { k: "micro" | "meso" | "macro" }) {
+  const st = { fill: "none", stroke: "#1c1d24", strokeWidth: 1.6, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
+  return (
+    <svg viewBox="0 0 64 48" className="h-11 w-14 shrink-0" aria-hidden>
+      {k === "micro" && (
+        <>
+          <path d="M8 40 V18 L28 8 L48 18 V40 Z" {...st} />
+          <path d="M20 40 V28 H30 V40" {...st} />
+          <rect x="34" y="22" width="8" height="7" fill="#2f45ff" fillOpacity=".18" stroke="#2f45ff" strokeWidth="1.4" />
+          <circle cx="54" cy="31" r="2.4" fill="#e2402a" />
+          <path d="M54 34 V41" stroke="#e2402a" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      )}
+      {k === "meso" && (
+        <>
+          <rect x="4" y="16" width="16" height="24" {...st} />
+          <rect x="44" y="16" width="16" height="24" {...st} />
+          <path d="M20 40 H44" {...st} />
+          <ellipse cx="32" cy="34" rx="9" ry="4" fill="#f1cf54" fillOpacity=".6" stroke="#1c1d24" strokeWidth="1.2" />
+          <circle cx="28" cy="30" r="1.8" fill="#e2402a" />
+          <circle cx="36" cy="30" r="1.8" fill="#2f45ff" />
+        </>
+      )}
+      {k === "macro" && (
+        <>
+          <path d="M14 42 V14 H30 V42" {...st} />
+          <path d="M30 42 V22 H48 V42" {...st} />
+          <path d="M8 42 H58" {...st} />
+          <path d="M30 26 H48" stroke="#2f45ff" strokeWidth="2" />
+          <path d="M14 20 H30 M14 28 H30 M14 36 H30" stroke="#1c1d24" strokeOpacity=".35" strokeWidth="1" />
+          <circle cx="54" cy="38" r="3.5" fill="#7fb069" fillOpacity=".6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function ScaleItem({ k, label, sub, text, edited, onEdit }: { k: "micro" | "meso" | "macro"; label: string; sub: string; text: string; edited: boolean; onEdit: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   return (
-    <article title={sub} className="flex flex-col">
-      <div className="min-w-0">
-        <span className="font-mono text-xs text-cobalt">{n}</span>
-        <h4 className="mt-1 font-display text-xl font-bold uppercase leading-none">{label}</h4>
-        {editing ? (
-          <div className="mt-2">
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={2} autoFocus className="hand w-full rounded-lg bg-white p-2 text-xl outline-none ring-1 ring-cobalt" aria-label={`Edit ${label}`} />
-            <div className="mt-1 flex gap-3">
-              <button onClick={() => { onEdit(draft.trim()); setEditing(false); }} className="rounded-full bg-ink px-3 py-1 text-sm font-semibold text-paper">Save</button>
-              <button onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-sm font-semibold text-ink ring-1 ring-ink/25">Cancel</button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className={`mt-1.5 leading-snug ${edited ? "hand text-xl" : "text-ink-2"}`}>{text}</p>
-            <button onClick={() => { setDraft(text); setEditing(true); }} className="mt-1 text-sm font-semibold text-cobalt hover:underline hover:text-cobalt">{edited ? "Your edit · adjust" : "Adjust"}</button>
-          </>
-        )}
+    <article title={sub} className="flex flex-col rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]">
+      <div className="flex items-center gap-3">
+        <ScaleGlyph k={k} />
+        <h4 className="font-display text-xl font-bold uppercase leading-none">{label}</h4>
       </div>
+      {editing ? (
+        <div className="mt-3">
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={2} autoFocus className="hand w-full rounded-lg bg-paper p-2 text-xl outline-none ring-1 ring-cobalt" aria-label={`Edit ${label}`} />
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => { onEdit(draft.trim()); setEditing(false); }} className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-semibold text-paper">Save</button>
+            <button onClick={() => setEditing(false)} className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25">Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className={`mt-3 flex-1 leading-snug ${edited ? "hand text-xl" : "text-ink-2"}`}>{text}</p>
+          <button
+            onClick={() => { setDraft(text); setEditing(true); }}
+            className="mt-4 flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-sm font-semibold text-cobalt ring-1 ring-cobalt/40 transition hover:bg-cobalt-50"
+          >
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden><path d="M3 13l1-3 7-7 2 2-7 7z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+            {edited ? "Your edit · adjust" : "Adjust"}
+          </button>
+        </>
+      )}
     </article>
   );
 }
