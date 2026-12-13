@@ -139,4 +139,4 @@ export function accessCode(): string | null {
 }
 
 /** The single demo owner. Server-assigned; never taken from the browser. */
-export const DEMO_OWNER = { id: "jo", displayName: "JO", initials: "JO" } as const;
+export const DEMO_OWNER = { id: "jo", displayName: "Jin", initials: "JO" } as const; // id stays "jo" so saved projects keep their owner

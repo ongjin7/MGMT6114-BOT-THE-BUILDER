@@ -138,7 +138,7 @@ export const developmentSchema = z.object({
   visual: visualBriefSchema,
   diagram: diagramSchema.describe("Internal fallback schematic family only"),
   board: boardSchema.describe("Evolve the board with the design: keep what still applies, change what this step changed"),
-  dna: z.array(z.string()).min(3).max(6).describe("Design DNA traits, max 3 words each"),
+  dna: z.array(z.string()).min(3).max(6).describe("Design principles & features this version actually has (not the inspirations): architectural principles, spatial arrangements and features in professional terms, 2–4 words each, e.g. 'Independent residential wings' not 'Independent arms'. The full current list: keep what still applies, drop what this step removed, no duplicates"),
   micro: z.string().describe("THE HOME (micro, individual experience), max 12 words"),
   meso: z.string().describe("THE SPACES (meso, shared spaces and relationships), max 12 words"),
   macro: z.string().describe("THE BUILDING (macro, whole building and urban context), max 12 words"),

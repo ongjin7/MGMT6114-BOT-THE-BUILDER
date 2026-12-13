@@ -210,7 +210,7 @@ export function StudioView() {
         <div className="mx-auto max-w-[1440px] px-5 pb-28 pt-6 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <SlimProgress round={round} reachable={reachable} onGo={(r) => setView(r)} />
-            {v2 && round !== "build" && <DnaStrip items={designDna(v2)} className="hidden max-w-[52%] justify-end lg:flex" />}
+            {v2 && round !== "build" && !stage && <DnaStrip items={designDna(v2)} className="hidden max-w-[56%] lg:block" />}
           </div>
 
           {!stage && (

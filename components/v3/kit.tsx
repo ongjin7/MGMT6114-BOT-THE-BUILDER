@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { BotMascot } from "@/components/brand";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
-import type { DnaItem } from "@/lib/v2/logic";
+import { dnaKind, type DnaItem, type DnaKind } from "@/lib/v2/logic";
 import { ROUNDS, type Ingredient, type Origin, type PowerUpKey, type RoundKey } from "@/lib/v2/types";
 
 /* --------------------------- custom power-up icons --------------------------- */
@@ -179,17 +179,94 @@ export function Bot({ line, busy = false, size = "md" }: { line: string; busy?: 
 
 /* ------------------------------ Design DNA strip ------------------------------ */
 
-export function DnaStrip({ items, className = "" }: { items: DnaItem[]; className?: string }) {
-  if (!items.length) return null;
+const DNA_GROUPS: { kind: DnaKind; title: string; short: string }[] = [
+  { kind: "inspiration", title: "Inspirations", short: "Inspirations" },
+  { kind: "feature", title: "Design principles & features", short: "Design features" },
+  { kind: "decision", title: "Your design decisions", short: "Your decisions" },
+];
+
+function DnaList({ items, kind }: { items: DnaItem[]; kind: DnaKind }) {
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 ${className}`} aria-label="Design DNA">
-      <span className="mr-1 text-sm font-semibold text-ink-2">Design DNA</span>
+    <ul className="mt-2 space-y-1.5">
       {items.map((d) => (
-        <span key={d.label} title={`${ORIGIN_META[d.origin].label}${d.note ? ` · ${d.note}` : ""}`} className="flex animate-pop items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[0.85rem] text-ink ring-1 ring-ink/10">
-          <span className={`h-2 w-2 rounded-full ${ORIGIN_META[d.origin].dot}`} />
-          {d.label}
-        </span>
+        <li key={d.label} className="flex items-start gap-2 text-[0.95rem] leading-snug text-ink">
+          <span aria-hidden className={`mt-[0.45rem] h-2 w-2 shrink-0 rounded-full ${kind === "feature" ? "bg-ink" : ORIGIN_META[d.origin].dot}`} />
+          <span>
+            {d.label}
+            {kind === "inspiration" && (
+              <span className="block text-sm text-ink-2">
+                {ORIGIN_META[d.origin].label}
+                {d.note && d.note !== d.label ? ` · ${d.note}` : ""}
+              </span>
+            )}
+            {kind === "decision" && d.note && <span className="block text-sm text-ink-2">{d.note}</span>}
+          </span>
+        </li>
       ))}
+    </ul>
+  );
+}
+
+/**
+ * Design DNA: where the design came from (inspirations) and what it became
+ * (design principles & features of the current version), plus the architect's
+ * own decisions. Compact by default; "View all" opens the full record.
+ */
+export function DnaStrip({ items, className = "", full = false }: { items: DnaItem[]; className?: string; full?: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  const by = (k: DnaKind) => items.filter((x) => dnaKind(x) === k);
+  const groups = DNA_GROUPS.map((g) => ({ ...g, items: by(g.kind) })).filter((g) => g.items.length);
+
+  if (full)
+    return (
+      <section aria-label="Design DNA" className={className}>
+        <span className="text-sm font-semibold text-cobalt">Design DNA</span>
+        <div className="mt-3 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          {groups.map((g) => (
+            <div key={g.kind} className={g.kind === "decision" ? "sm:col-span-2" : ""}>
+              <h4 className="font-display text-lg font-bold uppercase tracking-tight">{g.title}</h4>
+              <DnaList items={g.items} kind={g.kind} />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+
+  const short = (k: DnaKind) => by(k).slice(0, 2).map((x) => x.label.split(" ").slice(0, 3).join(" "));
+  const shown = groups.filter((g) => g.kind !== "decision");
+  return (
+    <div className={`relative ${className}`} aria-label="Design DNA">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[0.9rem]">
+        <span className="font-semibold text-ink">Design DNA</span>
+        {shown.map((g) => (
+          <span key={g.kind} className="animate-pop text-ink-2">
+            <span className="text-ink-2">{g.short}:</span>{" "}
+            <span className={g.kind === "feature" ? "font-medium text-ink" : "text-ink"}>{short(g.kind).join(" · ")}</span>
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="font-semibold text-cobalt hover:underline"
+        >
+          {open ? "Hide" : "View all"}
+        </button>
+      </div>
+      {open && (
+        <div className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-2.5rem))] animate-rise rounded-2xl bg-white p-5 text-left shadow-[0_18px_50px_-20px_rgba(20,20,40,0.35)] ring-1 ring-ink/10">
+          <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+            {groups.map((g) => (
+              <div key={g.kind} className={g.kind === "decision" ? "sm:col-span-2" : ""}>
+                <h4 className="text-sm font-semibold uppercase tracking-wide text-ink-2">{g.title}</h4>
+                <DnaList items={g.items} kind={g.kind} />
+              </div>
+            ))}
+          </div>
+          {!by("feature").length && <p className="mt-4 text-sm text-ink-2">Design principles and features appear once a concept is developed.</p>}
+        </div>
+      )}
     </div>
   );
 }

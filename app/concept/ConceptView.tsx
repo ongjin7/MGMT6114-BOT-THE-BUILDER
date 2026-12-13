@@ -323,7 +323,7 @@ export function ConceptView() {
             <Block n="02" title="Who contributed what">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="border-t-4 border-signal bg-white p-4">
-                  <div className="eyebrow text-ink-2">JO — the architect</div>
+                  <div className="eyebrow text-ink-2">Jin — the architect</div>
                   {c.humanIdeas.length ? (
                     <ul className="mt-2 space-y-2">
                       {c.humanIdeas.map((h, i) => (
@@ -546,7 +546,7 @@ function SaveDialog({ project, onClose, onSaved }: { project: ClientProject; onC
         <div className="eyebrow text-cobalt">{project.status === "saved" ? "Update saved build" : "Save project build"}</div>
         <h2 className="display mt-1 text-4xl">Name this build</h2>
         <p className="mt-2 text-sm text-ink-2">
-          Saves the brief, site references, conversation, decisions, confirmed concept, evaluation and all generated images to JO&apos;s private library.
+          Saves the brief, site references, conversation, decisions, confirmed concept, evaluation and all generated images to Jin&apos;s private library.
         </p>
         <label htmlFor="pname" className="eyebrow mt-5 block text-ink-2">Project name</label>
         <input
@@ -739,12 +739,12 @@ function V2Story({ c, buildingType }: { c: ConfirmedConcept & { v2: V2ConfirmedE
         </ol>
       </section>
 
-      <section className="mt-14 grid gap-10 md:grid-cols-[1fr_1fr]">
+      <section className="mt-14 grid gap-10 md:grid-cols-[2fr_3fr]">
         <div>
           <span className="text-sm font-semibold text-cobalt">Why it matters</span>
           <p className="mt-2 font-display text-[clamp(1.5rem,2.4vw,2rem)] font-bold uppercase leading-tight">{x.emergentValue}</p>
         </div>
-        <DnaStrip items={x.dna} className="content-start" />
+        <DnaStrip items={x.dna} full />
       </section>
 
       <div className="mt-14">

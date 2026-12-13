@@ -118,3 +118,13 @@ To view an earlier prototype, check out its tag, or open the Vercel preview depl
 **Compatibility.** Older saved briefs still parse and display; their legacy fields (surroundings, green features) are still passed to the AI.
 
 **Still to test.** How strongly the slider wording changes real Live outputs (needs paid runs); whether architects find the three-field minimum sufficient.
+
+### V4.2 — Design DNA as a record of translation
+
+**Observed problem.** Design DNA mixed inspirations ("Octopus") with traits derived from them ("Independent arms"), used literal biological wording, took up a row of tags at the top of every screen, and kept growing as moves were applied.
+
+**Change.**
+- DNA now has three groups: **Inspirations** (sources from SPARK, plus domains the architect borrowed; marked as your idea, BOT suggestion or wildcard), **Design principles & features** (the architectural outcomes of the *current* version, developed together), and **Your design decisions** (twists, own concepts, own refinements, scale edits).
+- Features belong to each version and are replaced, not accumulated: the AI returns the full current list, translated into professional terms (rule 16), and restoring an earlier version restores its features. Demo terms were rewritten the same way (e.g. "Independent arms" → "Independent residential wings", "Neighbour clusters" → "Neighbourhood clusters").
+- Compact by default — two inspirations and two features in one line, with **View all** — and hidden during generation. The gallery shows the full record.
+- No extra AI calls: DNA is derived locally from the stored design state.

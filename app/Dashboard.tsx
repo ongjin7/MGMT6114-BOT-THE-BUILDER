@@ -17,7 +17,7 @@ export function Dashboard() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const [name, setName] = useState("Jo");
+  const [name, setName] = useState("Jin");
   const [mode, setMode] = useState<"demo" | "live" | null>(null);
   useEffect(() => {
     api.status().then((s) => setMode(s.aiMode)).catch(() => setMode("demo"));
@@ -28,7 +28,7 @@ export function Dashboard() {
       .session()
       .then((s) => {
         const first = s.user?.displayName?.split(" ")[0];
-        // "JO" → "Jo": a warm greeting, not a shouted code.
+        // A warm greeting in sentence case, not a shouted code.
         if (first) setName(first === first.toUpperCase() ? first[0] + first.slice(1).toLowerCase() : first);
       })
       .catch(() => {});
@@ -145,10 +145,10 @@ export function Dashboard() {
                 </div>
               </div>
             )}
-            {mode && (
+            {mode === "live" && (
               <p className="mt-4 flex items-center gap-2 text-sm text-ink-2">
-                <span className={`h-2 w-2 rounded-full ${mode === "live" ? "bg-ok" : "bg-route"}`} aria-hidden />
-                {mode === "live" ? "Live AI is on — new projects use API credit. Try a demo is always free." : "Demo mode — everything here is free."}
+                <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
+                Live AI is on — new projects use API credit. Try a demo is always free.
               </p>
             )}
           </div>

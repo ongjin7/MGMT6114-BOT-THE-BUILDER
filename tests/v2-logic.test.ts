@@ -96,6 +96,21 @@ describe("journey, DNA and package", () => {
     expect(dna.find((d) => d.label === "Theatrical")?.origin).toBe("joint");
     expect(dna.find((d) => d.label === "float it on water")?.origin).toBe("human");
   });
+  it("Design DNA separates inspirations, features and the architect's decisions", () => {
+    const dna = designDna(state());
+    expect(dna.find((d) => d.label === "Opera House")?.kind).toBe("inspiration");
+    expect(dna.find((d) => d.label === "Theatrical")?.kind).toBe("feature");
+    expect(dna.find((d) => d.label === "float it on water")?.kind).toBe("decision");
+    expect(dna.filter((d) => d.kind === "feature").every((d) => d.origin === "joint")).toBe(true);
+  });
+  it("Design DNA follows the version: restoring an earlier version restores its features", () => {
+    const s = state();
+    const first = s.developments[0];
+    const now = designDna(s).filter((d) => d.kind === "feature").map((d) => d.label);
+    const then = designDna({ ...s, activeDevelopmentId: first.id }).filter((d) => d.kind === "feature").map((d) => d.label);
+    expect(then).toEqual(first.dna);
+    expect(now).toEqual(s.developments.find((d) => d.id === s.activeDevelopmentId)!.dna);
+  });
   it("confirmation needs a BUILD review, and then needs no AI call", () => {
     const s = state();
     expect(() => confirmedPackage(s, "d2")).toThrow(StudioError);

@@ -168,7 +168,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
     mechs.push(f.mech);
   }
   if (t.powerUps.includes("break")) {
-    s = { ...s, name: s.q ? `${s.name}, Unstacked` : `${p.noun} Unstacked`, macro: p.breakMacro, mods: [...s.mods, "unstacked"], dna: [...s.dna, "No typical floor"] };
+    s = { ...s, name: s.q ? `${s.name}, Unstacked` : `${p.noun} Unstacked`, macro: p.breakMacro, mods: [...s.mods, "unstacked"], dna: [...s.dna, "Varied floor plates"] };
     changes.push(p.breakChange);
     mechs.push({ mechanism: "Creative Challenge", how: `Challenged ${p.breakFeature}.` });
   }
@@ -182,7 +182,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
   if (t.powerUps.includes("borrow")) {
     if (t.borrowDomain && t.borrowDomain.toLowerCase() !== p.borrow.domain.toLowerCase()) {
       changes.push(`Borrowed a principle from ${t.borrowDomain} — recorded in Demo Mode; Live AI interprets it.`);
-      s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, `${t.borrowDomain} logic`] };
+      s = { ...s, mods: [...s.mods, "borrowed"] }; // the domain is recorded as an inspiration; Demo invents no feature for it
     } else {
       changes.push(p.borrow.change);
       s = { ...s, mods: [...s.mods, "borrowed"], dna: [...s.dna, p.borrow.dna], board: withMaterial(s.board, BORROW_MAT[p.form]) };
@@ -191,7 +191,7 @@ function developDemo(t: DevelopTask): DevelopmentOut {
   }
   if (t.powerUps.includes("twist") && t.twist) {
     changes.push(`Your twist “${t.twist}” is recorded — Live AI integrates it into the design.`);
-    s = { ...s, mods: [...s.mods, "twisted"], dna: [...s.dna, "Your twist"] };
+    s = { ...s, mods: [...s.mods, "twisted"] }; // the twist is recorded as a human decision, not a feature
   }
   if (!mechs.length) {
     const sel = t.selected[0];
@@ -359,12 +359,12 @@ export const demoProvider: StudioProvider = {
       proposition: c.proposition,
       principle: p.essence,
       change,
-      transformation: { retained: [c.name], transformed: [change], introduced: [match ? match.dna : "Your refinement"], visibleDifferences: [match ? match.title : "Your refinement"] },
+      transformation: { retained: [c.name], transformed: [change], introduced: match ? [match.dna] : [], visibleDifferences: [match ? match.title : "Your refinement"] },
       materialChange: false,
       visual: visualFor(p),
       diagram: { ...c.diagram, mods: Array.from(new Set([...c.diagram.mods, "refined"])) as DiagramMod[] },
       board: c.board,
-      dna: Array.from(new Set([...c.dna, match ? match.dna : "Your refinement"])).slice(-6),
+      dna: Array.from(new Set([...c.dna, ...(match ? [match.dna] : [])])).slice(-6),
       ...scale,
       mechanismsApplied: [{ mechanism: "Creative Challenge", how: `Resolved: ${lc(t.previous.challenge)}`.slice(0, 140) }],
       transformations: [change],

@@ -89,7 +89,21 @@ export function lineage(s: V2State, devId: string | null): Development[] {
   return out;
 }
 
-export type DnaItem = { label: string; origin: Origin; note?: string };
+/**
+ * Design DNA item. "inspiration" = an original source from SPARK (or a domain the architect
+ * borrowed); "feature" = an architectural principle or feature of the CURRENT version;
+ * "decision" = the architect's own design input (twist, own direction, refinement, scale edit).
+ */
+export type DnaKind = "inspiration" | "feature" | "decision";
+export type DnaItem = { label: string; origin: Origin; note?: string; kind?: DnaKind };
+
+/** Kind for items saved before categories existed. */
+export function dnaKind(x: DnaItem): DnaKind {
+  if (x.kind) return x.kind;
+  if (x.origin === "joint") return "feature";
+  if (x.origin === "human" && x.note && x.note !== x.label && /twist|direction|refinement|edit/i.test(x.note)) return "decision";
+  return "inspiration";
+}
 
 /** Compact Design DNA: ingredients (with origin), developed traits (joint) and human interventions. */
 /** Ingredients the concept actually drew on (via its source concepts' tags); all of them before a concept exists. */
@@ -103,21 +117,31 @@ export function usedIngredients(s: V2State, devId: string | null = s.activeDevel
   return used.length ? used : set.ingredients;
 }
 
-export function designDna(s: V2State): DnaItem[] {
+export function designDna(s: V2State, devId: string | null = s.activeDevelopmentId): DnaItem[] {
   const out: DnaItem[] = [];
-  const dev = activeDev(s);
-  for (const i of usedIngredients(s)) out.push({ label: i.name, origin: i.origin, note: i.principle });
+  const dev = devId ? s.developments.find((d) => d.id === devId) : undefined;
+  // Inspirations: the sources this version actually drew on (wildcards keep their own origin).
+  for (const i of usedIngredients(s, devId ?? null))
+    out.push({ label: i.name, origin: i.id.startsWith("w") && i.origin === "ai" ? "library" : i.origin, note: i.principle, kind: "inspiration" });
   if (dev) {
-    for (const t of dev.dna) out.push({ label: t, origin: "joint" });
-    for (const d of lineage(s, dev.id)) {
-      if (d.inputs.twist) out.push({ label: d.inputs.twist, origin: "human", note: "My twist" });
-      if (d.inputs.ownDirection) out.push({ label: d.inputs.ownDirection, origin: "human", note: "Own direction" });
-      if (d.refinedFrom?.origin === "human") out.push({ label: d.refinedFrom.refinement, origin: "human", note: "Own refinement" });
+    const chain = lineage(s, dev.id);
+    for (const d of chain)
+      if (d.inputs.borrowDomain) out.push({ label: d.inputs.borrowDomain, origin: "human", note: "Borrowed with Borrow it", kind: "inspiration" });
+    // Features: this version's own list (replaced, not accumulated, by every transformation).
+    for (const t of dev.dna) out.push({ label: t, origin: "joint", kind: "feature" });
+    // The architect's own design decisions along the way to this version.
+    for (const d of chain) {
+      if (d.inputs.twist) out.push({ label: d.inputs.twist, origin: "human", note: "My twist", kind: "decision" });
+      if (d.inputs.ownDirection) out.push({ label: d.inputs.ownDirection, origin: "human", note: "Own concept", kind: "decision" });
+      if (d.refinedFrom?.origin === "human") out.push({ label: d.refinedFrom.refinement, origin: "human", note: "Own refinement", kind: "decision" });
     }
-    for (const [k, v] of Object.entries(dev.scaleEdits)) if (v) out.push({ label: v, origin: "human", note: `${k} edit` });
+    for (const [k, v] of Object.entries(dev.scaleEdits)) if (v) out.push({ label: v, origin: "human", note: `${{ micro: "Individual spaces", meso: "Shared spaces", macro: "Building form" }[k] ?? k} edit`, kind: "decision" });
   }
   const seen = new Set<string>();
-  return out.filter((x) => (seen.has(norm(x.label)) ? false : (seen.add(norm(x.label)), true)));
+  return out.filter((x) => {
+    const key = `${x.kind}:${norm(x.label)}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
 }
 
 export type Contributions = {
@@ -229,7 +253,7 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
     extras: {
       proposition: dev.proposition,
       diagram: dev.diagram,
-      dna: designDna({ ...s, activeDevelopmentId: devId }),
+      dna: designDna(s, devId),
       scale,
       mechanisms: mech,
       transformations: lineage(s, devId).flatMap((d) => d.transformations),

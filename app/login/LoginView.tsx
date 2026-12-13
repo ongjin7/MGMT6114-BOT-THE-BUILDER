@@ -62,7 +62,7 @@ export function LoginView() {
 
           <div className="eyebrow text-cobalt">My Studio</div>
           <h2 className="display mt-2 text-[3.4rem]">
-            Welcome back, <span className="text-cobalt">JO</span>
+            Welcome back, <span className="text-cobalt">Jin</span>
           </h2>
           <p className="editorial mt-3 text-xl text-ink-2">Your saved builds are waiting where you left them.</p>
 
@@ -93,7 +93,7 @@ export function LoginView() {
           <div className="mt-6 flex items-start gap-3 border-t border-ink/10 pt-4">
             <BotMascot className="h-10 w-8 shrink-0" />
             <p className="text-xs leading-relaxed text-ink-3">
-              Single-account studio for JO — not a multi-user sign-in.
+              Single-account studio for Jin — not a multi-user sign-in.
               {status?.aiMode === "demo" && " Demo Mode: BOT replies and images are labelled samples until the server has an OpenAI API key."}
             </p>
           </div>
