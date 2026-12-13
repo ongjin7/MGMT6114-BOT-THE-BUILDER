@@ -1,4 +1,6 @@
 "use client";
+import { siteRefs } from "@/lib/site-refs";
+import { AESTHETIC_LEVELS, FUNCTION_LEVELS, levelOf } from "@/lib/brief-guide";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -619,18 +621,15 @@ function BriefDetails({ project }: { project: ClientProject }) {
   const s = project.data.siteAnalysis;
   const rows: [string, string][] = [
     ["Building type", b.buildingType],
-    ["Location", b.location],
-    ["Site", b.siteDescription],
-    ["Scale", `${b.storeys} storeys${b.grossFloorArea ? `, about ${b.grossFloorArea.toLocaleString()} m²` : ""}`],
-    ["Surroundings", b.surroundings],
-    ["Users & requirements", b.userRequirements],
-    ["Components", b.components],
-    ["Design priorities", b.designPriorities],
-    ["Style", b.style || "—"],
-    ["Green features", b.greenFeatures || "—"],
-    ["Priorities", `Functional ${b.functionalLevel}/5 · Aesthetic ${b.aestheticLevel}/5`],
-    ["Mandatory constraints", b.mandatoryConstraints || "None stated"],
-    ["Additional details", b.additionalDetails || "—"],
+    ["Location", b.location || "Not specified"],
+    ["Site context", [b.siteDescription, b.surroundings].filter(Boolean).join(" ") || "Not specified"],
+    ["Site parameters", [b.siteArea ? `site ${b.siteArea.toLocaleString()} m²` : "", b.grossFloorArea ? `GFA ${b.grossFloorArea.toLocaleString()} m²` : "", b.storeys ? `${b.storeys} storeys` : "", b.heightLimit, b.otherParameters].filter(Boolean).join(" · ") || "Open"],
+    ["Designing for", b.userRequirements],
+    ["Key spaces and requirements", b.components],
+    ["Design priorities", b.designPriorities || "Open"],
+    ["Architectural preferences", b.style || "Open"],
+    ["Function · Aesthetic ambition", `${b.functionalLevel}/5 ${FUNCTION_LEVELS[levelOf(b.functionalLevel)].label} · ${b.aestheticLevel}/5 ${AESTHETIC_LEVELS[levelOf(b.aestheticLevel)].label}`],
+    ["Non-negotiable requirements", b.mandatoryConstraints || "None stated"],
   ];
   return (
     <div className="mt-4 grid gap-6 md:grid-cols-[1fr_320px]">
@@ -643,9 +642,9 @@ function BriefDetails({ project }: { project: ClientProject }) {
         ))}
       </dl>
       <div className="space-y-3">
-        {[project.data.uploads.site_plan, project.data.uploads.location_map].filter(Boolean).map((u) => (
+        {siteRefs(project.data.uploads).map((u) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={u!.key} src={u!.url} alt="Site reference" className="w-full border border-ink/10 bg-white object-contain" />
+          <img key={u.key} src={u.url} alt={u.label} className="w-full border border-ink/10 bg-white object-contain" />
         ))}
         {s && (
           <div className="text-xs text-ink-2">

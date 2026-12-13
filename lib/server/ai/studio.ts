@@ -1,6 +1,7 @@
 import "server-only";
 import { ARCHITECT_PROMPT } from "@/lib/server/generated/architect-prompt";
 import type { Brief, ImageKind, SiteAnalysis } from "@/lib/schemas";
+import { AESTHETIC_LEVELS, FUNCTION_LEVELS, levelOf } from "@/lib/brief-guide";
 import type { DiagramSpec } from "@/lib/diagrams";
 import type { BoardRefs } from "@/lib/v2/board";
 import type {
@@ -118,6 +119,8 @@ Rules for every task:
 10. Keep ONE consistent design: name, proposition, diagram, scale-up, DNA, emergent value, review and package must all describe the current concept version, and must reflect every ingredient, power-up and human contribution actually used — nothing from other concepts.
 11. Be brief: names max 5 words, principle 3–6 words, propositions 12–20 words, each scale sentence max 12, emergent value max 15, challenge max 25. "change" says in plain English what this step changed (15–20 words).
 13. Write like an architect presenting to a client, not like marketing copy: concrete, plain English that names actual spaces, spatial relationships, architectural features and the benefit to people (e.g. "Independent residential wings connected by communal sky terraces", "Private residences connected through shared social spaces"). Use complete, grammatical sentences. No metaphors or slogans, no forced three-part lists, no repeated taglines, and avoid words such as reimagine, unlock, unleash, transform, elevate, seamless and synergy. Names may be imaginative but must stay understandable; "principle" is a plain phrase. Never say the same thing twice across fields: name, principle, proposition, change and emergent value each add new information.
+14. Function and Aesthetic Ambition (in creative_preferences) are two INDEPENDENT preferences that shape every step — inspirations, Analogical Thinking, Creative Blending, the three concepts, power-up transformations, scale-up, evaluation and the final visual. Function is how strongly to prioritise efficient space utilisation; it never changes whether confirmed requirements, safety, accessibility or the law are respected. A high Function score is not a request for a rectangular block: seek creative organisations that also use space well, and justify significant trade-offs. A low Aesthetic score still allows highly innovative principles; a high one needs a clear architectural logic, not novelty for its own sake. High Function with high Aesthetic Ambition is the most interesting challenge: genuinely innovative architecture that makes effective use of the available space — say how. Never force a concept into a predefined building form.
+15. Confirmed requirements must be met. Creative preferences guide but stay open to interpretation. Unknown parameters are open questions — the less is fixed, the wider the exploration. Site references and site context inform the design, but never infer precise boundaries, dimensions or planning limits from them.
 12. Transformations: for every developed version list what was retained, transformed and introduced, and the visible differences a viewer should SEE in the new sketch; the architecture must genuinely evolve, not just be renamed.
 `;
 
@@ -125,23 +128,49 @@ export function studioInstructions() {
   return `${ARCHITECT_PROMPT}\n${V2_CONTRACT}`;
 }
 
+/**
+ * The brief as four explicit layers, so the model never confuses what the
+ * architect confirmed with what is preferred, unknown or merely assumed.
+ */
 export function briefData(brief: Brief, site: SiteAnalysis | null) {
-  return {
-    building_type: brief.buildingType,
-    address_or_postal_code: brief.location,
-    site_description: brief.siteDescription,
+  const f = levelOf(brief.functionalLevel);
+  const a = levelOf(brief.aestheticLevel);
+  const has = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";
+  const params = {
+    location: brief.location,
+    site_area_m2: brief.siteArea,
+    gross_floor_area_m2: brief.grossFloorArea,
     number_of_storeys: brief.storeys,
-    gross_floor_area_m2: brief.grossFloorArea ?? "not given",
-    surroundings: brief.surroundings,
-    user_requirements: brief.userRequirements,
-    components: brief.components,
-    design_priorities: brief.designPriorities,
-    style: brief.style || "not specified",
-    green_features: brief.greenFeatures || "not specified",
-    additional_details: brief.additionalDetails || "none",
-    functional_level: brief.functionalLevel,
-    aesthetic_level: brief.aestheticLevel,
-    mandatory_constraints: brief.mandatoryConstraints || "none stated",
+    height_limit: brief.heightLimit,
+    other_parameters: brief.otherParameters,
+  };
+  const siteContext = [brief.siteDescription, brief.surroundings].filter(has).join(" ");
+  const unknown = [
+    ...Object.entries(params).filter(([, v]) => !has(v)).map(([k]) => k),
+    ...(siteContext ? [] : ["site_context"]),
+    ...(has(brief.style) ? [] : ["architectural_preferences"]),
+    ...(has(brief.designPriorities) ? [] : ["design_priorities"]),
+  ];
+  return {
+    confirmed_requirements: {
+      building_type: brief.buildingType,
+      designing_for: brief.userRequirements,
+      key_spaces_and_requirements: brief.components,
+      non_negotiable_requirements: brief.mandatoryConstraints || "none stated (safety, accessibility and applicable law still apply)",
+      known_parameters: Object.fromEntries(Object.entries(params).filter(([, v]) => has(v))),
+    },
+    creative_preferences: {
+      design_priorities: brief.designPriorities || "none selected — take an open, balanced approach",
+      architectural_preferences: brief.style || "none — an opportunity to explore alternative directions",
+      ...(has(brief.greenFeatures) ? { sustainability_notes: brief.greenFeatures } : {}),
+      ...(has(brief.additionalDetails) ? { additional_notes: brief.additionalDetails } : {}),
+      function: { score: f, level: FUNCTION_LEVELS[f].label, meaning: FUNCTION_LEVELS[f].ai },
+      aesthetic_ambition: { score: a, level: AESTHETIC_LEVELS[a].label, meaning: AESTHETIC_LEVELS[a].ai },
+    },
+    site_context: siteContext || "not provided",
+    unknown_parameters: unknown,
+    assumptions_rule:
+      "Treat unknown parameters as open: explore configurations instead of inventing them. Any assumption you need is a preliminary assumption and must be labelled as such. Never state precise site areas, GFA, efficiency ratios, costs, returns, development value, engineering performance or regulatory compliance; discuss spatial efficiency qualitatively.",
     site_reading: site,
   };
 }
@@ -163,7 +192,13 @@ export function sparkMessages(t: SparkTask): TaskMessages {
   return {
     task:
       "TASK: SPARK (Stage 1 support). Build a pool of inspiration ingredients for THIS brief — its site, climate, culture of the location, users, programme and ambitions — each a source domain, experience, system or identity with a transferable working principle (5–10 words). Six to show now (at least one 'near', two 'middle', two 'far'), twelve different alternates for Shuffle, and six genuinely surprising 'far' wildcards for Surprise Me. All 24 must be different from each other. Diversity rules: any examples you have seen in instructions are illustrative only, never preferred; do not default to familiar creativity clichés (octopus, beehive, opera house, mechanical watch, coral reef, origami, ant colony) unless one is genuinely specific to this brief; avoid the names in recent_ingredients unless clearly the best fit; use the exploration_lenses as optional starting points for far domains. Inspirations need not match any icon. Do not propose architectural solutions yet. If site reference images are attached, fill siteReading separating observed, inferred and unknown; otherwise siteReading is null.",
-    state: { brief: briefData(t.brief, null), site_images: t.images.map((i) => i.label), exploration_lenses: t.lenses ?? [], recent_ingredients: t.recent ?? [] },
+    state: {
+      brief: briefData(t.brief, null),
+      site_images: t.images.map((i) => i.label),
+      exploration_lenses: t.lenses ?? [],
+      recent_ingredients: t.recent ?? [],
+      reach: `Aesthetic Ambition ${t.brief.aestheticLevel}/5: the higher it is, the further and more surprising the 'far' domains may reach; Function ${t.brief.functionalLevel}/5: include some ingredients whose working principle helps use space well when it is high.`,
+    },
   };
 }
 
@@ -171,7 +206,11 @@ export function conceptsMessages(t: ConceptsTask): TaskMessages {
   return {
     task:
       "TASK: REMIX concepts (Stage 2 Creative Exploration). From the ingredients in the architect's Blender, generate exactly three genuinely different whole-building concept directions that follow different creative logics and different architectural organisations, not styles or façades: one 'conventional' (closer to practice), one 'unconventional', one 'hybrid'. Explore both Analogical Thinking and Creative Blending across them and label each card's mechanism. For each: the creative principle, the architectural proposition, and a visual brief whose drawing would make the three look like clearly different buildings. Tags = names of the ingredients used.",
-    state: { brief: briefData(t.brief, t.site), blender: t.ingredients.map(ing) },
+    state: {
+      brief: briefData(t.brief, t.site),
+      blender: t.ingredients.map(ing),
+      preference_check: "Each direction must answer the Function and Aesthetic Ambition preferences in its own way (see rule 14); state in 'idea' or 'how' how it uses space where Function is 4–5.",
+    },
   };
 }
 
@@ -197,7 +236,7 @@ export function evaluateMessages(t: EvaluateTask): TaskMessages {
       t.webSearch
         ? "use web search to check them and give sourceUrl only for pages actually retrieved; otherwise null with confidence 'uncertain'"
         : "web search is unavailable: sourceUrl null and confidence 'uncertain' for all"
-    }. Fit with practice (assume a typical practice where unknown), capability gaps, unresolved technical questions. Finally prepare the package (used only after the architect confirms): 2–3 sentence rationale, concept-level development steps (no construction detail), one designSpecification reused by every view, and image prompts per TARGET OUTPUT 6 a–d including the site context (mark unsupported surroundings as indicative).`,
+    }. Fit with practice (assume a typical practice where unknown), capability gaps, unresolved technical questions. Judge usefulness and feasibility against the brief's Function and Aesthetic Ambition preferences, and comment on spatial efficiency qualitatively (no invented areas, ratios, costs or compliance claims). Finally prepare the package (used only after the architect confirms): 2–3 sentence rationale, concept-level development steps (no construction detail), one designSpecification reused by every view, and image prompts per TARGET OUTPUT 6 a–d including the site context (mark unsupported surroundings as indicative).`,
     state: { brief: briefData(t.brief, t.site), blender: t.ingredients.map(ing), concept: t.concept, human_contributions: t.humanContributions },
   };
 }

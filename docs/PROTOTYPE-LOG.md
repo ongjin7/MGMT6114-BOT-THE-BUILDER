@@ -103,3 +103,18 @@ To view an earlier prototype, check out its tag, or open the Vercel preview depl
 **Intended improvement:** make architectural creativity visible and understandable without constraining the AI's or the architect's ideas.
 
 **Not yet tested:** real image quality, whether three-panel sheets split cleanly, five-second comprehension of boards and before/after, and real costs. No usability results are claimed.
+
+### V4.1 — Project Setup for early-stage briefs
+
+**Observed problem.** The brief asked for decisions architects often haven't made at concept stage (storeys, separate site and surroundings, a Singapore postal code, sustainability as its own field) and duplicated the design priorities. The two sliders said *how much* but not *what*, and "Function" could be misread as "how much the requirements matter".
+
+**Change.**
+- Only three inputs are required: building type, who it's for, key spaces. Everything else is optional; sliders default to 3/5.
+- Location accepts any address or place. Site and surroundings merged into **Site context**. One **Site references** area takes up to eight images, each optionally typed (site plan, map, aerial, photo). Site area, GFA, storeys, height limit and other parameters sit in a collapsed **Additional site parameters** panel.
+- Priorities are chips plus **+ Custom** (the duplicate free-text field is gone). Sustainability lives in the chips, preferences and requirements. "Building constraints" became **Non-negotiable requirements (optional)**.
+- **Function** now means *how strongly to prioritise efficient space utilisation* (Form-led → Space-optimised) and **Aesthetic Ambition** *how far to push architectural expression* (Understated → Experimental). Each level has a pre-written explanation shown in the form.
+- The AI receives the brief in four layers — confirmed requirements, creative preferences (with the slider meanings), unknown parameters, and an assumptions rule — plus contract rules 14–15 on treating the sliders as independent and never inventing areas, ratios, costs or compliance. SPARK, concepts and the BUILD review each reference the two preferences. Every uploaded reference reaches SPARK's site reading and the final image.
+
+**Compatibility.** Older saved briefs still parse and display; their legacy fields (surroundings, green features) are still passed to the AI.
+
+**Still to test.** How strongly the slider wording changes real Live outputs (needs paid runs); whether architects find the three-field minimum sufficient.

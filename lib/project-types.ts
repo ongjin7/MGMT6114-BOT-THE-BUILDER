@@ -20,6 +20,8 @@ export type AssetRef = {
   createdAt: string;
   width?: number;
   height?: number;
+  /** For site references: what the architect said it is (optional). */
+  refType?: string;
 };
 
 export type PrecedentStatus = "verified" | "unverified" | "uncertain";

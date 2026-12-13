@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { siteRefs } from "@/lib/site-refs";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
@@ -77,11 +78,9 @@ export const POST = handle(async (req: Request) => {
         const bytes = await stores().assets.getBytes(sk.key);
         if (bytes) references.push({ label: "approved concept sketch", bytes, contentType: sk.contentType });
       }
-      for (const k of ["site_plan", "location_map"] as const) {
-        const a = rec.data.uploads[k];
-        if (!a) continue;
+      for (const a of siteRefs(rec.data.uploads).slice(0, 3)) {
         const bytes = await stores().assets.getBytes(a.key);
-        if (bytes) references.push({ label: k === "site_plan" ? "site plan" : "location map", bytes, contentType: a.contentType });
+        if (bytes) references.push({ label: a.label.toLowerCase(), bytes, contentType: a.contentType });
       }
     }
     const scale = concept.v2?.scale;

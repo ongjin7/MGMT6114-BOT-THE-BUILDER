@@ -1,4 +1,5 @@
 import "server-only";
+import { siteRefs } from "@/lib/site-refs";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Brief, ImageKind } from "@/lib/schemas";
 import type {
@@ -153,7 +154,7 @@ export function toSummary(rec: ProjectRecord): ProjectSummary {
   // Otherwise the latest concept sketch (the version being developed, else any concept).
   const v2 = rec.data.v2;
   const sketch = v2 ? (v2.activeDevelopmentId ? v2.sketches?.[v2.activeDevelopmentId]?.asset : undefined) ?? Object.values(v2.sketches ?? {}).find((s) => s.asset)?.asset : undefined;
-  const cover = img ?? sketch ?? rec.data.uploads.site_plan;
+  const cover = img ?? sketch ?? siteRefs(rec.data.uploads)[0];
   return {
     id: rec.id,
     name: rec.name ?? "Untitled build",

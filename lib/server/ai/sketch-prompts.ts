@@ -23,8 +23,9 @@ const FORMAT: Record<VisualBrief["format"], string> = {
 export type SketchSubject = { name: string; principle: string; idea: string; visual: VisualBrief };
 
 function site(brief: Brief) {
-  const storeys = brief.storeys ? `${brief.storeys} storeys` : "scale as appropriate";
-  return `Project: ${brief.buildingType}, ${storeys}. Site: ${brief.siteDescription} Surroundings (indicative): ${brief.surroundings}`;
+  const scale = [brief.storeys ? `${brief.storeys} storeys` : "", brief.heightLimit ? `height limit: ${brief.heightLimit}` : ""].filter(Boolean).join(", ") || "scale as appropriate to the brief";
+  const context = [brief.siteDescription, brief.surroundings].filter((x) => x && x.trim()).join(" ");
+  return `Project: ${brief.buildingType}, ${scale}. ${context ? `Site context (indicative): ${context}` : "Site not specified: use a simple, neutral, indicative setting."}`;
 }
 
 function subject(s: SketchSubject, accent?: string) {

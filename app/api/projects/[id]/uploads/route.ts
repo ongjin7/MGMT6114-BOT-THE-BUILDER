@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError } from "@/lib/server/http";
+import { REF_TYPES } from "@/lib/brief-guide";
 import { ACCEPTED_IMAGE_TYPES, MAX_UPLOAD_BYTES, UPLOAD_KINDS, type UploadKind } from "@/lib/schemas";
 import { loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 
@@ -32,12 +33,14 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/projects
   if (!type || !(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(type)) {
     throw new HttpError(415, "Use a JPEG, PNG or WebP image.");
   }
+  const refTypeRaw = String(form.get("refType") ?? "");
+  const refType = (REF_TYPES as readonly { key: string }[]).some((r) => r.key === refTypeRaw) ? refTypeRaw : undefined;
   const width = Number(form.get("width")) || undefined;
   const height = Number(form.get("height")) || undefined;
   const asset = await putAsset(id, kind, bytes, type);
   const next = await mutateWithRetry(session, id, (d) => ({
     ...d,
-    uploads: { ...d.uploads, [kind]: { ...asset, width, height } },
+    uploads: { ...d.uploads, [kind]: { ...asset, width, height, ...(refType ? { refType } : {}) } },
     siteAnalysis: null,
   }));
   return NextResponse.json({ project: toClient(next, session) });

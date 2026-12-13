@@ -1,4 +1,5 @@
 "use client";
+import { siteRefs } from "@/lib/site-refs";
 import { useState, type ReactNode } from "react";
 import type { BotOption, StageId } from "@/lib/schemas";
 import { STAGES } from "@/lib/schemas";
@@ -259,7 +260,7 @@ export function ConceptSidebar({ project }: { project: ClientProject }) {
           {[
             ["Type", b.buildingType],
             ["Location", b.location],
-            ["Scale", `${b.storeys} storeys${b.grossFloorArea ? ` · ${b.grossFloorArea.toLocaleString()} m²` : ""}`],
+            ["Scale", [b.storeys ? `${b.storeys} storeys` : "", b.grossFloorArea ? `${b.grossFloorArea.toLocaleString()} m²` : ""].filter(Boolean).join(" · ") || "Open"],
             ["Users", b.userRequirements],
             ["Priorities", `${b.designPriorities} · F${b.functionalLevel}/A${b.aestheticLevel}`],
             ["Constraints", b.mandatoryConstraints || "None stated"],
@@ -270,11 +271,11 @@ export function ConceptSidebar({ project }: { project: ClientProject }) {
             </div>
           ))}
         </dl>
-        {(d.uploads.site_plan || d.uploads.location_map) && (
+        {siteRefs(d.uploads).length > 0 && (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            {[d.uploads.site_plan, d.uploads.location_map].filter(Boolean).map((u) => (
+            {siteRefs(d.uploads).map((u) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={u!.key} src={u!.url} alt="Site reference" className="aspect-square w-full border border-ink/10 bg-white object-contain" />
+              <img key={u.key} src={u.url} alt={u.label} className="aspect-square w-full border border-ink/10 bg-white object-contain" />
             ))}
           </div>
         )}

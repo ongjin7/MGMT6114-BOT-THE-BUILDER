@@ -62,9 +62,10 @@ export const api = {
   renameProject: (id: string, revision: number, name: string) =>
     request<P>(`/api/projects/${id}`, json("PATCH", { action: "rename", revision, name })),
   forkProject: (id: string, revision: number) => request<P>(`/api/projects/${id}`, json("PATCH", { action: "fork", revision })),
-  upload: (id: string, kind: string, file: Blob, width: number, height: number) => {
+  upload: (id: string, kind: string, file: Blob, width: number, height: number, refType?: string) => {
     const fd = new FormData();
     fd.set("kind", kind);
+    if (refType) fd.set("refType", refType);
     fd.set("file", file, `${kind}.jpg`);
     fd.set("width", String(width));
     fd.set("height", String(height));

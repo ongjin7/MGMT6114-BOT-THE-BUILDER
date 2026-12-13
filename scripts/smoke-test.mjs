@@ -67,6 +67,18 @@ fd.set("kind", "site_plan");
 fd.set("file", new Blob([PNG], { type: "image/png" }), "plan.png");
 p = (await call(`/api/projects/${p.id}/uploads`, { method: "POST", form: fd })).json.project;
 ok(!!p.data.uploads.site_plan, "site plan uploaded privately");
+const fd2 = new FormData();
+fd2.set("kind", "ref_1");
+fd2.set("refType", "aerial");
+fd2.set("file", new Blob([PNG], { type: "image/png" }), "aerial.png");
+p = (await call(`/api/projects/${p.id}/uploads`, { method: "POST", form: fd2 })).json.project;
+ok(p.data.uploads.ref_1?.refType === "aerial", "a second site reference is stored with its optional type");
+{
+  const mini = await call("/api/projects", { method: "POST", body: { brief: { buildingType: "Community library", userRequirements: "Students", components: "Reading rooms" } } });
+  ok(mini.status === 201 && mini.json.project.data.brief.functionalLevel === 3 && mini.json.project.data.brief.aestheticLevel === 3, "a three-field brief is enough; sliders default to 3/5");
+  const bad = await call("/api/projects", { method: "POST", body: { brief: { buildingType: "Community library", userRequirements: "Students" } } });
+  ok(bad.status === 400, "a brief without key spaces is refused");
+}
 
 const studio = async (b) => call("/api/studio", { method: "POST", body: { projectId: p.id, revision: p.revision, ...b } });
 const calls = () => p.data.v2.aiCalls.length;
@@ -236,6 +248,8 @@ if (FAKE) {
     ok(resp.every((x) => x.authorized && x.architectInstructions && x.v2Contract && x.strict && x.structuredState), "every call: server key, ARCHITECT prompt + V2 contract, strict schema, structured state");
     ok(resp.every((x) => x.messages === 2), "no growing chat history — each call sends one task + one structured state");
     ok(resp[0].hasInputImage && resp.slice(1).every((x) => !x.hasInputImage), "site image sent once (spark), not on every call");
+    ok(resp.every((x) => x.briefLayers && x.sliderMeaning), "every call gets the brief as confirmed / preferences / unknown, with the slider meanings");
+    ok(resp[0].imageCount === 2, "SPARK reads every site reference (2 uploaded)");
     ok(resp[0].hasLenses && resp[0].clicheGuard, "SPARK gets random exploration lenses and the anti-cliché, illustrative-examples rule");
     ok(resp.find((x) => x.schema === "evaluate").tools.includes("web_search") && resp.filter((x) => x.schema !== "evaluate").every((x) => !x.tools.length), "web search only for the BUILD review");
     const light = resp.filter((x) => ["spark"].includes(x.schema)).map((x) => x.model);

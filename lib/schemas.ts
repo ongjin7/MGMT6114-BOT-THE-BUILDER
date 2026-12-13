@@ -25,39 +25,53 @@ export const stageIdSchema = z.number().int().min(1).max(6);
 /* Project brief (master prompt fields)                                */
 /* ------------------------------------------------------------------ */
 
-const req = (label: string, min: number, max: number) =>
+const req = (label: string, min: number, max: number, missing = `${label} is required`) =>
   z
     .string()
     .trim()
-    .min(min, `${label} is required`)
+    .min(min, missing)
     .max(max, `${label} must be under ${max} characters`);
 const opt = (max: number) => z.string().trim().max(max).default("");
 
+const optNum = (max: number, msg: string) =>
+  z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number({ message: msg }).positive(msg).max(max).nullable()).default(null);
+
+/**
+ * The brief. Only three things are required (building type, who it's for, key
+ * spaces); everything else is optional so early-stage exploration isn't blocked.
+ * Older saved briefs (site + surroundings, required storeys…) still parse.
+ */
 export const briefSchema = z.object({
-  buildingType: req("Building type", 2, 120),
-  location: req("Address or postal code", 2, 200),
-  siteDescription: req("Site description", 5, 1500),
+  buildingType: req("Building type", 2, 120, "Choose a building type"),
+  location: opt(200),
+  /** Site context: land, terrain, neighbours, access, landscape, environment — anything known. */
+  siteDescription: opt(2000),
   storeys: z
-    .preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number({ message: "Number of storeys is required" }))
-    .pipe(z.number()
-    .int("Use a whole number of storeys")
-    .min(1, "At least 1 storey")
-    .max(200, "At most 200 storeys")),
-  grossFloorArea: z.coerce.number().positive().max(5_000_000).nullable().default(null),
-  surroundings: req("Surroundings", 2, 1500),
-  userRequirements: req("Target users and requirements", 2, 1500),
-  components: req("Functional components", 2, 1500),
-  designPriorities: req("Design priorities", 2, 1000),
+    .preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number({ message: "Use a whole number of storeys" }).int("Use a whole number of storeys").min(1, "At least 1 storey").max(200, "At most 200 storeys").nullable())
+    .default(null),
+  siteArea: optNum(50_000_000, "Site area must be a positive number"),
+  grossFloorArea: optNum(5_000_000, "Gross floor area must be a positive number"),
+  heightLimit: opt(200),
+  otherParameters: opt(600),
+  /** Legacy (merged into site context in the form; still read for older briefs). */
+  surroundings: opt(1500),
+  userRequirements: req("Target users", 2, 1500, "Tell BOT who you're designing for"),
+  components: req("Key spaces", 2, 1500, "Add the key spaces the building needs"),
+  designPriorities: opt(1000),
+  /** Architectural preferences: styles, materials, cultural influences, atmosphere. */
   style: opt(500),
+  /** Legacy fields (no longer asked; still read for older briefs). */
   greenFeatures: opt(1000),
   additionalDetails: opt(2000),
-  functionalLevel: z.coerce.number().int().min(1).max(5),
-  aestheticLevel: z.coerce.number().int().min(1).max(5),
+  functionalLevel: z.coerce.number().int().min(1).max(5).default(3),
+  aestheticLevel: z.coerce.number().int().min(1).max(5).default(3),
+  /** Non-negotiable requirements the design must respect. */
   mandatoryConstraints: opt(2000),
 });
 export type Brief = z.infer<typeof briefSchema>;
 
-export const UPLOAD_KINDS = ["site_plan", "location_map"] as const;
+/** Site references: legacy named slots plus up to eight general references. */
+export const UPLOAD_KINDS = ["site_plan", "location_map", "ref_1", "ref_2", "ref_3", "ref_4", "ref_5", "ref_6", "ref_7", "ref_8"] as const;
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
 export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const MAX_UPLOAD_BYTES = 2_500_000; // after client-side compression

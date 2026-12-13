@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { siteRefs } from "@/lib/site-refs";
 import { boardOf } from "@/lib/v2/board";
 import { requireSession, type Session } from "@/lib/server/auth";
 import { aiModeFor, config } from "@/lib/server/env";
@@ -285,11 +286,10 @@ function storeEvaluation(
 
 async function siteImages(data: ProjectData): Promise<ReferenceImage[]> {
   const out: ReferenceImage[] = [];
-  for (const kind of ["site_plan", "location_map"] as const) {
-    const a = data.uploads[kind];
-    if (!a) continue;
+  // Every site reference the architect uploaded (vision input for SPARK's site reading); at most 6.
+  for (const a of siteRefs(data.uploads).slice(0, 6)) {
     const bytes = await stores().assets.getBytes(a.key);
-    if (bytes) out.push({ label: kind === "site_plan" ? "Site plan" : "Location map / surroundings", bytes, contentType: a.contentType });
+    if (bytes) out.push({ label: a.label, bytes, contentType: a.contentType });
   }
   return out;
 }
