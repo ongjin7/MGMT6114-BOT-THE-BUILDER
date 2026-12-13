@@ -202,6 +202,13 @@ const v = p.data.concept.conceptVersion;
 const img = (kind) => call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: v } });
 if (EXPECT === "live") {
   ok((await img("concept_sheet")).status === 200, "concept sheet generated (the only automatic image)");
+  {
+    const u = (await call(`/api/projects/${p.id}`)).json.project.data.aiUsage ?? [];
+    const text = u.filter((x) => x.kind === "text");
+    const images = u.filter((x) => x.kind === "image");
+    ok(text.length >= 5 && text.every((x) => x.ok && x.inputTokens != null && x.outputTokens != null && typeof x.estUsd === "number" && x.model), `per-project usage: ${text.length} text calls with provider-reported tokens and a cost estimate`);
+    ok(images.some((x) => x.stage === "sketch-sheet") && images.some((x) => x.stage === "concept_sheet" && x.quality && x.size) && images.every((x) => typeof x.estUsd === "number"), `…and ${images.length} image calls with size, quality and estimate`);
+  }
   p = (await call(`/api/projects/${p.id}`)).json.project;
   ok(!p.data.images.day && !p.data.images.night, "day/night/rain not generated automatically");
   r = await img("night");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeUsage } from "@/lib/server/trace";
 import { tagTrace } from "@/lib/server/trace";
 import { siteRefs } from "@/lib/site-refs";
 import { boardOf } from "@/lib/v2/board";
@@ -11,6 +12,7 @@ import { verifyPrecedentList } from "@/lib/precedents";
 import { stores } from "@/lib/server/projects/store";
 import {
   acquireRequestLock,
+  appendUsage,
   assertRevision,
   commit,
   loadOwned,
@@ -84,10 +86,12 @@ export const POST = handle(async (req: Request) => {
   try {
     const data = await aiAction(session, structuredClone(locked.data), body);
     data.pendingRequest = null;
+    data.aiUsage = [...(data.aiUsage ?? []), ...takeUsage()];
     const saved = await commit(locked, locked.revision, { data });
     return NextResponse.json({ project: toClient(saved, session) });
   } catch (e) {
     await releaseRequestLock(session, rec.id);
+    await appendUsage(session, rec.id, takeUsage());
     throw e;
   }
 });

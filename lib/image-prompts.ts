@@ -25,10 +25,13 @@ export function composeImagePrompt(
       ].join("\n")
     : "SITE CONTEXT: no site reference images were supplied; depict plausible, indicative surroundings consistent with the brief rather than a generic skyline.";
 
-  const siteRefs = referenceNames.filter((n) => n !== "approved concept sketch");
+  const siteRefs = referenceNames.filter((n) => n !== "approved concept sketch" && n !== "approved concept sheet");
   const refs = [
     referenceNames.includes("approved concept sketch")
       ? "REFERENCE: the approved concept sketch is attached — keep its architectural organisation, massing and key features; render it to this view's standard without adding unrelated features."
+      : "",
+    referenceNames.includes("approved concept sheet")
+      ? "REFERENCE: the approved concept sheet is attached — this perspective must show the SAME building: identical massing, number and arrangement of floors, façade design, materials, signature features and landscape. Only the viewpoint and rendering style change."
       : "",
     siteRefs.length
       ? `SITE REFERENCES ATTACHED: ${siteRefs.join(", ")}. Use them only to place the building on its site (boundary, orientation, roads, neighbouring footprints and open space). Do not reproduce the map or plan graphics in the output.`

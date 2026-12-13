@@ -1,6 +1,7 @@
 import "server-only";
 import { siteRefs } from "@/lib/site-refs";
 import { randomBytes, randomUUID } from "node:crypto";
+import type { AiUsage } from "@/lib/project-types";
 import type { Brief, ImageKind } from "@/lib/schemas";
 import type {
   AssetRef,
@@ -222,4 +223,10 @@ export async function acquireRequestLock(rec: ProjectRecord, expectedRevision: n
 
 export async function releaseRequestLock(session: Session, id: string) {
   await mutateWithRetry(session, id, (d) => (d.pendingRequest ? { ...d, pendingRequest: null } : null)).catch(() => {});
+}
+
+/** Save AI usage recorded during a request that failed after the call (best effort, never throws). */
+export async function appendUsage(session: Session, id: string, usage: AiUsage[]) {
+  if (!usage.length) return;
+  await mutateWithRetry(session, id, (d) => ({ ...d, aiUsage: [...(d.aiUsage ?? []), ...usage] })).catch(() => {});
 }

@@ -41,7 +41,14 @@ for (const s of list) {
 ok(!!source, "found a finished Live build (confirmed, concept sheet, sketches)");
 let r = await call("/api/demo-journeys", { method: "POST", body: { projectId: source.id, slot: "B" } });
 ok(r.status === 200 && r.json.images > 0, `captured as journey B (${r.json.images} images copied to server storage)`);
+ok(!r.json.journeys.some((x) => x.slot === "B") && r.json.all.find((x) => x.slot === "B")?.published === false, "a capture starts as a DRAFT: hidden from Demo Mode, visible to reviewers");
+await call("/api/auth/live", { method: "DELETE" });
+ok((await call("/api/projects", { method: "POST", body: { brief: null, journey: "B" } })).status === 404, "a visitor without the access code cannot open the draft");
+ok(!(await call("/api/demo-journeys")).json.all, "…nor list drafts");
+await call("/api/auth/live", { method: "POST", body: { code: process.env.OWNER_CODE } });
+r = await call("/api/demo-journeys", { method: "PATCH", body: { slot: "B", name: "Test journey B", publish: true } });
 const j = r.json.journeys.find((x) => x.slot === "B");
+ok(r.status === 200 && !!j && j.published && j.name === "Test journey B", "renamed and published (no AI call)");
 ok(!!j && j.concept === source.data.concept.pkg.conceptName && j.views.includes("concept_sheet"), `journey B lists “${j.concept}” with views: ${j.views.join(", ")}`);
 const cover = await fetch(BASE + j.cover, { headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ") } });
 ok(cover.status === 200, "its cover image is served to signed-in visitors (journey picker)");

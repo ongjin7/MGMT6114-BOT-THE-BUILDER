@@ -23,7 +23,8 @@ export const POST = handle(async (req: Request) => {
   if (typeof body.journey === "string" && (SLOTS as readonly string[]).includes(body.journey)) {
     const slot = body.journey as Slot;
     const j = await journeyRecord(slot);
-    if (!j) throw new HttpError(404, "That demo journey isn't available.");
+    // Drafts can be previewed only by reviewers (Live AI unlocked); everyone else sees published journeys.
+    if (!j || (j.status !== "saved" && aiModeFor(session) !== "live")) throw new HttpError(404, "That demo journey isn't available.");
     let rec = await createProject(session, j.data.brief, undefined, "demo");
     const uploads = { ...rec.data.uploads };
     for (const [k, a] of Object.entries(j.data.uploads)) {

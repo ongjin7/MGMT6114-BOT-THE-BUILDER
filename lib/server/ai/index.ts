@@ -19,6 +19,6 @@ export function providerFor(mode: "demo" | "live"): StudioProvider {
  */
 export async function resolveProvider(mode: "demo" | "live", slot?: "A" | "B" | "C"): Promise<StudioProvider> {
   if (mode === "live") return openAIProvider;
-  const journeys = await loadJourneys();
+  const journeys = await loadJourneys(!!slot);
   return journeys.length ? journeyProvider(journeys, slot) : demoProvider;
 }

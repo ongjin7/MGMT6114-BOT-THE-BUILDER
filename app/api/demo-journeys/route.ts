@@ -3,13 +3,23 @@ import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
 import { aiModeFor } from "@/lib/server/env";
-import { captureJourney, listJourneys, removeJourney, SLOTS } from "@/lib/server/demo-journeys";
+import { captureJourney, listJourneys, removeJourney, SLOTS, updateJourney } from "@/lib/server/demo-journeys";
 import { loadOwned } from "@/lib/server/projects/service";
 
-/** Which demo journeys exist (anyone signed in may see the list; it holds no secrets). */
+/** Published demo journeys for everyone; drafts too for browsers with Live AI unlocked (reviewers). */
 export const GET = handle(async () => {
-  await requireSession();
-  return NextResponse.json({ journeys: await listJourneys() });
+  const session = await requireSession();
+  const reviewer = aiModeFor(session) === "live";
+  return NextResponse.json({ journeys: await listJourneys(), ...(reviewer ? { all: await listJourneys(true) } : {}) });
+});
+
+/** Publish, unpublish or rename a captured journey (Live AI unlocked). No AI call. */
+export const PATCH = handle(async (req: Request) => {
+  const session = await requireSession();
+  if (aiModeFor(session) !== "live") throw new HttpError(403, "Enter the Live AI access code to manage demo journeys.", "live_locked");
+  const body = z.object({ slot: z.enum(SLOTS), publish: z.boolean().optional(), name: z.string().trim().min(1).max(80).optional() }).parse(await readJson(req, 1_000));
+  await updateJourney(body.slot, body);
+  return NextResponse.json({ ok: true, journeys: await listJourneys(), all: await listJourneys(true) });
 });
 
 const bodySchema = z.object({ projectId: z.string().uuid(), slot: z.enum(SLOTS) });
@@ -24,7 +34,7 @@ export const POST = handle(async (req: Request) => {
   const body = bodySchema.parse(await readJson(req, 1_000));
   const rec = await loadOwned(session, body.projectId);
   const out = await captureJourney(session, rec, body.slot);
-  return NextResponse.json({ ok: true, ...out, journeys: await listJourneys() });
+  return NextResponse.json({ ok: true, ...out, journeys: await listJourneys(), all: await listJourneys(true) });
 });
 
 /** Owner-only: unpublish a demo journey (removes its copied text and images). */
@@ -33,5 +43,5 @@ export const DELETE = handle(async (req: Request) => {
   if (aiModeFor(session) !== "live") throw new HttpError(403, "Only the owner (Live AI unlocked) can remove demo journeys.", "live_locked");
   const slot = z.enum(SLOTS).parse(new URL(req.url).searchParams.get("slot"));
   await removeJourney(slot);
-  return NextResponse.json({ ok: true, journeys: await listJourneys() });
+  return NextResponse.json({ ok: true, journeys: await listJourneys(), all: await listJourneys(true) });
 });

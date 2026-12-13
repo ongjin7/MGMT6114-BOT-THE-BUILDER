@@ -111,6 +111,8 @@ export type ProjectData = {
   pendingImages: Partial<Record<ImageKind, string>>;
   /** Set while an ideation/concept request is running (duplicate protection). */
   pendingRequest: string | null;
+  /** Every AI call made for this project: provider-reported usage + an estimated cost (monitoring only). */
+  aiUsage?: AiUsage[];
   /** Revision number at the last explicit Save, or null if never saved. */
   savedRevision: number | null;
   /** V2 three-round studio state. Absent on builds made with the original six-stage studio. */
@@ -155,4 +157,24 @@ export type ClientProject = Omit<ProjectRecord, "owner" | "data"> & {
   aiMode: "demo" | "live";
   /** Mode this build was created in (fixed): demo builds never call OpenAI. */
   projectMode: "demo" | "live" | "legacy";
+};
+
+export type AiUsage = {
+  at: string;
+  kind: "text" | "image";
+  /** spark, concepts, develop, evaluate, refine · sketch-sheet, sketch-single, sketch-edit · concept_sheet, day, night, rain */
+  stage: string;
+  model: string;
+  ok: boolean;
+  error?: string;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  cachedTokens?: number | null;
+  imageInputTokens?: number | null;
+  webSearch?: boolean;
+  size?: string;
+  quality?: string;
+  /** Estimate from list prices (lib/server/pricing.ts); not an invoice. */
+  estUsd: number | null;
+  ms: number;
 };

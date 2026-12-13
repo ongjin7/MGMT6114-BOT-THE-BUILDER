@@ -1,5 +1,6 @@
 import "server-only";
-import { timed } from "../trace";
+import { pushUsage, timed } from "../trace";
+import { imageCost, textCost } from "../pricing";
 import OpenAI, { toFile } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { ZodType } from "zod";
@@ -82,6 +83,8 @@ async function run<T>(
   weight: Weight,
   opts: { images?: ReferenceImage[]; webSearch?: boolean } = {},
 ) {
+  const model = weight === "light" ? config.lightTextModel : config.textModel;
+  const started = Date.now();
   try {
     const content = [
       { type: "input_text" as const, text: asUserContent(m) },
@@ -100,6 +103,20 @@ async function run<T>(
       ...(opts.webSearch ? { tools: [{ type: "web_search" as const }], include: ["web_search_call.action.sources" as const] } : {}),
       store: false,
     }));
+    const u = res.usage;
+    pushUsage({
+      at: new Date().toISOString(),
+      kind: "text",
+      stage: name,
+      model: res.model || model,
+      ok: !!res.output_parsed,
+      inputTokens: u?.input_tokens ?? null,
+      outputTokens: u?.output_tokens ?? null,
+      cachedTokens: u?.input_tokens_details?.cached_tokens ?? null,
+      webSearch: !!opts.webSearch,
+      estUsd: textCost(model, u?.input_tokens, u?.output_tokens, u?.input_tokens_details?.cached_tokens),
+      ms: Date.now() - started,
+    });
     if (!res.output_parsed) throw new HttpError(502, "The AI reply was incomplete. Please retry.", "ai_malformed");
     const retrieved: { url: string; title?: string | null }[] = [];
     let searched = false;
@@ -118,8 +135,28 @@ async function run<T>(
     }
     return { parsed: res.output_parsed as T, retrieved, searched };
   } catch (e) {
+    if (!(e instanceof HttpError)) pushUsage({ at: new Date().toISOString(), kind: "text", stage: name, model, ok: false, error: String((e as { status?: number }).status ?? (e as Error).name), estUsd: null, ms: Date.now() - started });
     mapError(e);
   }
+}
+
+/** Usage for one image call (gpt-image returns token usage; the cost estimate is per output image). */
+function imageUsage(stage: string, size: string, quality: string, started: number, res: { usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { image_tokens?: number } } } | null, error?: string) {
+  pushUsage({
+    at: new Date().toISOString(),
+    kind: "image",
+    stage,
+    model: config.imageModel,
+    ok: !error,
+    ...(error ? { error } : {}),
+    size,
+    quality,
+    inputTokens: res?.usage?.input_tokens ?? null,
+    outputTokens: res?.usage?.output_tokens ?? null,
+    imageInputTokens: res?.usage?.input_tokens_details?.image_tokens ?? null,
+    estUsd: error ? null : imageCost(config.imageModel, size, quality),
+    ms: Date.now() - started,
+  });
 }
 
 export const openAIProvider: StudioProvider = {
@@ -147,6 +184,8 @@ export const openAIProvider: StudioProvider = {
   },
 
   async sketch(req: SketchRequest) {
+    const started = Date.now();
+    const stage = `sketch-${req.purpose}`;
     try {
       let b64: string | undefined;
       if (req.references.length > 0) {
@@ -155,13 +194,16 @@ export const openAIProvider: StudioProvider = {
         );
         const res = await timed("ai.image", { kind: `sketch-${req.purpose}`, quality: req.quality, refs: files.length }, () => openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" }));
         b64 = res.data?.[0]?.b64_json;
+        imageUsage(stage, req.size, req.quality, started, res, b64 ? undefined : "empty");
       } else {
         const res = await timed("ai.image", { kind: `sketch-${req.purpose}`, quality: req.quality, refs: 0 }, () => openai().images.generate({ model: config.imageModel, prompt: req.prompt, size: req.size, quality: req.quality, output_format: "png" }));
         b64 = res.data?.[0]?.b64_json;
+        imageUsage(stage, req.size, req.quality, started, res, b64 ? undefined : "empty");
       }
       if (!b64) throw new HttpError(502, "The image service returned no sketch. Please retry.", "ai_malformed");
       return { bytes: new Uint8Array(Buffer.from(b64, "base64")), contentType: "image/png" };
     } catch (e) {
+      if (!(e instanceof HttpError)) imageUsage(stage, req.size, req.quality, started, null, String((e as { status?: number }).status ?? (e as Error).name));
       mapError(e);
     }
   },
@@ -169,6 +211,8 @@ export const openAIProvider: StudioProvider = {
   async image(req: ImageRequest) {
     const size = "1536x1024" as const;
     const output_format = req.kind === "concept_sheet" ? ("png" as const) : ("jpeg" as const);
+    const quality = req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality;
+    const started = Date.now();
     try {
       let b64: string | undefined;
       if (req.references.length > 0) {
@@ -179,15 +223,18 @@ export const openAIProvider: StudioProvider = {
             }),
           ),
         );
-        const res = await timed("ai.image", { kind: req.kind, refs: files.length }, () => openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format }));
+        const res = await timed("ai.image", { kind: req.kind, refs: files.length }, () => openai().images.edit({ model: config.imageModel, image: files, prompt: req.prompt, size, quality, output_format }));
         b64 = res.data?.[0]?.b64_json;
+        imageUsage(req.kind, size, quality, started, res, b64 ? undefined : "empty");
       } else {
-        const res = await timed("ai.image", { kind: req.kind, refs: 0 }, () => openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality: req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality, output_format }));
+        const res = await timed("ai.image", { kind: req.kind, refs: 0 }, () => openai().images.generate({ model: config.imageModel, prompt: req.prompt, size, quality, output_format }));
         b64 = res.data?.[0]?.b64_json;
+        imageUsage(req.kind, size, quality, started, res, b64 ? undefined : "empty");
       }
       if (!b64) throw new HttpError(502, "The image service returned no image. Please retry.", "ai_malformed");
       return { bytes: new Uint8Array(Buffer.from(b64, "base64")), contentType: output_format === "png" ? "image/png" : "image/jpeg" };
     } catch (e) {
+      if (!(e instanceof HttpError)) imageUsage(req.kind, size, String(quality), started, null, String((e as { status?: number }).status ?? (e as Error).name));
       mapError(e);
     }
   },

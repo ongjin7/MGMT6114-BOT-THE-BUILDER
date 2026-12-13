@@ -1075,8 +1075,8 @@ function CaptureJourney({ projectId }: { projectId: string }) {
   return (
     <div className="page-wrap pb-4">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-3 text-sm ring-1 ring-ink/10">
-        <span className="eyebrow text-cobalt">Owner</span>
-        <span className="text-ink-2">Save this build as a Demo journey:</span>
+        <span className="eyebrow text-cobalt">Demo library</span>
+        <span className="text-ink-2">Save this build as a draft demo journey (review and publish it from My Studio):</span>
         {(["A", "B", "C"] as const).map((slot) => {
           const j = journeys?.find((x) => x.slot === slot);
           return (

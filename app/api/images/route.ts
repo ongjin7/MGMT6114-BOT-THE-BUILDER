@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { tagTrace, timed } from "@/lib/server/trace";
+import { tagTrace, takeUsage, timed } from "@/lib/server/trace";
 import { siteRefs } from "@/lib/site-refs";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
@@ -10,7 +10,7 @@ import { composeImagePrompt } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
-import { isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+import { appendUsage, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 
 export const maxDuration = 300;
 
@@ -81,6 +81,11 @@ export const POST = handle(async (req: Request) => {
         const bytes = await stores().assets.getBytes(sk.key);
         if (bytes) references.push({ label: "approved concept sketch", bytes, contentType: sk.contentType });
       }
+      const sheet = rec.data.images.concept_sheet;
+      if (body.kind === "day" && sheet && mode === "live") {
+        const bytes = await stores().assets.getBytes(sheet.key);
+        if (bytes) references.push({ label: "approved concept sheet", bytes, contentType: sheet.contentType });
+      }
       for (const a of siteRefs(rec.data.uploads).slice(0, 3)) {
         const bytes = await stores().assets.getBytes(a.key);
         if (bytes) references.push({ label: a.label.toLowerCase(), bytes, contentType: a.contentType });
@@ -104,13 +109,16 @@ export const POST = handle(async (req: Request) => {
     });
     const asset = await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
 
+    const usage = takeUsage();
     const next = await mutateWithRetry(session, rec.id, (d) => {
       const p = { ...d.pendingImages };
       delete p[body.kind];
+      const aiUsage = [...(d.aiUsage ?? []), ...usage];
       // Discard if the concept changed while generating.
-      if (!d.concept || d.concept.conceptVersion !== body.conceptVersion) return { ...d, pendingImages: p };
+      if (!d.concept || d.concept.conceptVersion !== body.conceptVersion) return { ...d, pendingImages: p, aiUsage };
       return {
         ...d,
+        aiUsage,
         pendingImages: p,
         images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: 1536, height: 1024 } },
       };
@@ -118,6 +126,7 @@ export const POST = handle(async (req: Request) => {
     return NextResponse.json({ project: toClient(next, session) });
   } catch (e) {
     await release();
+    await appendUsage(session, rec.id, takeUsage());
     throw e;
   }
 });

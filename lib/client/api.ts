@@ -101,8 +101,10 @@ export const api = {
   /** REMIX concept sketches (Live: one image request; Demo: captured journey sketch). */
   sketch: (projectId: string, target: "set" | "concept" | "dev", id: string, redraw = false) =>
     request<P & { cached?: boolean }>("/api/sketch", { ...json("POST", { projectId, target, id, redraw }), timeoutMs: TIMEOUT.live }),
-  demoJourneys: () => request<{ journeys: DemoJourney[] }>("/api/demo-journeys"),
-  removeJourney: (slot: "A" | "B" | "C") => request<{ ok: true; journeys: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
+  demoJourneys: () => request<{ journeys: DemoJourney[]; all?: DemoJourney[] }>("/api/demo-journeys"),
+  updateJourney: (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string }) =>
+    request<{ ok: true; journeys: DemoJourney[]; all: DemoJourney[] }>("/api/demo-journeys", json("PATCH", { slot, ...change })),
+  removeJourney: (slot: "A" | "B" | "C") => request<{ ok: true; journeys: DemoJourney[]; all?: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
   captureJourney: (projectId: string, slot: "A" | "B" | "C") =>
     request<{ ok: true; slot: string; images: number }>("/api/demo-journeys", { ...json("POST", { projectId, slot }), timeoutMs: 120_000 }),
   image: (projectId: string, kind: string, conceptVersion: number, live = false) =>
@@ -118,6 +120,8 @@ export type DemoJourney = {
   views: string[];
   cover: string | null;
   capturedAt: string;
+  name: string | null;
+  published: boolean;
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */

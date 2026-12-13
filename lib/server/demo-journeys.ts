@@ -31,23 +31,25 @@ export type Journey = { slot: Slot; record: ProjectRecord; v2: V2State; set: Con
 const norm = (s: string) => s.trim().toLowerCase();
 export const ingredientKey = (ings: { name: string }[]) => ings.map((i) => norm(i.name)).sort().join(" + ");
 
-let cache: { at: number; journeys: Journey[] } | null = null;
+/** Published journeys are records with status "saved"; captures start as "draft" until reviewed. */
+let cache: { at: number; journeys: Journey[]; drafts: boolean } | null = null;
 
-export async function loadJourneys(): Promise<Journey[]> {
-  if (cache && Date.now() - cache.at < 60_000) return cache.journeys;
+export async function loadJourneys(includeDrafts = false): Promise<Journey[]> {
+  if (cache && cache.drafts === includeDrafts && Date.now() - cache.at < 60_000) return cache.journeys;
   const { projects } = stores();
   const out: Journey[] = [];
   for (const slot of SLOTS) {
     const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
     const v2 = rec?.data.v2;
     if (!rec || !v2) continue;
+    if (rec.status !== "saved" && !includeDrafts) continue;
     // The journey's ingredients are those of the concept set its confirmed design came from.
     const dev = v2.developments.find((d) => d.id === v2.activeDevelopmentId);
     const set = v2.conceptSets.find((c) => c.id === (dev?.inputs.conceptSetId ?? v2.activeConceptSetId));
     if (!set) continue;
     out.push({ slot, record: rec, v2, set, key: ingredientKey(set.ingredients) });
   }
-  cache = { at: Date.now(), journeys: out };
+  cache = { at: Date.now(), journeys: out, drafts: includeDrafts };
   return out;
 }
 
@@ -235,14 +237,31 @@ export async function captureJourney(session: Session, rec: ProjectRecord, slot:
   for (const k of keys) await assets.copy(k, k.replace(`projects/${rec.id}/`, `projects/${id}/`));
   const data = JSON.parse(JSON.stringify(rec.data).split(`projects/${rec.id}/`).join(`projects/${id}/`)) as ProjectData;
   const now = new Date().toISOString();
-  await projects.insert({ id, owner: DEMO_OWNER, name: `Demo journey ${slot} · ${rec.name ?? data.concept?.pkg.conceptName ?? "build"}`, status: "saved", revision: 1, createdAt: now, updatedAt: now, data });
+  // A draft: not offered in Demo Mode until it is reviewed and published.
+  await projects.insert({ id, owner: DEMO_OWNER, name: rec.name ?? data.concept?.pkg.conceptName ?? `Journey ${slot}`, status: "draft", revision: 1, createdAt: now, updatedAt: now, data });
   cache = null;
   void session;
   return { slot, images: keys.length };
 }
 
-export async function listJourneys() {
-  return (await loadJourneys()).map((j) => {
+/** Publish (or rename) a captured journey — no AI call; only the record's status/name change. */
+export async function updateJourney(slot: Slot, change: { publish?: boolean; name?: string }) {
+  const { projects } = stores();
+  const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
+  if (!rec) throw new HttpError(404, "That demo journey doesn't exist.");
+  const next = {
+    ...rec,
+    status: change.publish === undefined ? rec.status : change.publish ? ("saved" as const) : ("draft" as const),
+    name: change.name?.trim() || rec.name,
+    revision: rec.revision + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!(await projects.update(next, rec.revision))) throw new HttpError(409, "The journey changed meanwhile — refresh and try again.");
+  cache = null;
+}
+
+export async function listJourneys(includeDrafts = false) {
+  return (await loadJourneys(includeDrafts)).map((j) => {
     const img = j.record.data.images.concept_sheet ?? j.record.data.images.day;
     const moves = j.v2.developments.filter((d) => !d.refinedFrom).map((d) => d.inputs.powerUps).filter((p) => p.length);
     return {
@@ -254,6 +273,8 @@ export async function listJourneys() {
       views: (["concept_sheet", "day", "night", "rain"] as const).filter((k) => !!j.record.data.images[k]),
       cover: img ? assetUrl(img.key) : null,
       capturedAt: j.record.createdAt,
+      name: j.record.name,
+      published: j.record.status === "saved",
     };
   });
 }

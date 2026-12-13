@@ -73,8 +73,25 @@ export function Dashboard() {
   // Published demo journeys (captured from real Live builds; replayed at zero cost).
   const [journeys, setJourneys] = useState<DemoJourney[] | null>(null);
   const [picker, setPicker] = useState(false);
+  /** Drafts + published, for reviewers (Live AI unlocked). */
+  const [allJourneys, setAllJourneys] = useState<DemoJourney[] | null>(null);
+  const manage = async (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string }) => {
+    try {
+      const r = await api.updateJourney(slot, change);
+      setJourneys(r.journeys);
+      setAllJourneys(r.all);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not update that journey.");
+    }
+  };
   useEffect(() => {
-    api.demoJourneys().then((r) => setJourneys(r.journeys)).catch(() => setJourneys([]));
+    api
+      .demoJourneys()
+      .then((r) => {
+        setJourneys(r.journeys);
+        setAllJourneys(r.all ?? null);
+      })
+      .catch(() => setJourneys([]));
   }, []);
 
   /** Into a free Demo build (never Live AI, so no API cost): a chosen journey, or the example brief. */
@@ -98,10 +115,11 @@ export function Dashboard() {
   };
   const MOVE: Record<string, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
   const removeJourney = async (slot: "A" | "B" | "C") => {
-    if (!window.confirm(`Unpublish demo journey ${slot}? Visitors will no longer see it. Your original Live project is not affected.`)) return;
+    if (!window.confirm(`Delete demo journey ${slot} (its copied text and images)? Your original Live project is not affected.`)) return;
     try {
       const r = await api.removeJourney(slot);
       setJourneys(r.journeys);
+      setAllJourneys(r.all ?? null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not remove that journey.");
     }
@@ -285,23 +303,38 @@ export function Dashboard() {
             ))}
           </ul>
         )}
-        {mode === "live" && journeys && (
+        {mode === "live" && allJourneys && (
           <div className="mt-14 border-t border-ink/10 pt-6">
-            <h3 className="font-display text-xl font-bold uppercase tracking-tight">Demo journeys <span className="ml-2 align-middle text-sm font-normal normal-case text-ink-2">Owner · what visitors replay for free</span></h3>
+            <h3 className="font-display text-xl font-bold uppercase tracking-tight">Demo journeys <span className="ml-2 align-middle text-sm font-normal normal-case text-ink-2">Captured Live builds · drafts stay hidden until published</span></h3>
             <ul className="mt-4 grid gap-3 sm:grid-cols-3">
               {(["A", "B", "C"] as const).map((slot) => {
-                const j = journeys.find((x) => x.slot === slot);
+                const j = allJourneys.find((x) => x.slot === slot);
                 return (
                   <li key={slot} className="rounded-2xl bg-white p-4 ring-1 ring-ink/10">
-                    <p className="text-sm font-semibold text-ink-2">Journey {slot}</p>
+                    <p className="flex items-center justify-between text-sm font-semibold text-ink-2">
+                      Journey {slot}
+                      {j && <span className={`rounded-full px-2 py-0.5 text-xs ${j.published ? "bg-ok/10 text-ok" : "bg-signal-50 text-ink"}`}>{j.published ? "Published" : "Draft"}</span>}
+                    </p>
                     {j ? (
                       <>
-                        <p className="mt-1 truncate font-display text-lg font-bold uppercase">{j.concept ?? "Untitled"}</p>
+                        <p className="mt-1 truncate font-display text-lg font-bold uppercase">{j.name ?? j.concept ?? "Untitled"}</p>
                         <p className="truncate text-sm text-ink-2">{j.ingredients.join(" + ")}</p>
                         <p className="mt-1 text-sm text-ink-2">Views: {j.views.map((v) => v.replace("_", " ")).join(", ") || "none"}</p>
-                        <div className="mt-3 flex gap-2">
-                          <button onClick={() => startDemo(slot)} className="rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-paper hover:bg-cobalt">Review</button>
-                          <button onClick={() => removeJourney(slot)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 hover:text-[#c4321f]">Unpublish</button>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button onClick={() => startDemo(slot)} className="rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-paper hover:bg-cobalt">Preview</button>
+                          <button onClick={() => manage(slot, { publish: !j.published })} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 hover:ring-cobalt">
+                            {j.published ? "Unpublish" : "Publish"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              const name = window.prompt("Name this demo journey", j.name ?? j.concept ?? "");
+                              if (name && name.trim()) manage(slot, { name: name.trim() });
+                            }}
+                            className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 hover:ring-cobalt"
+                          >
+                            Rename
+                          </button>
+                          <button onClick={() => removeJourney(slot)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink-2 hover:text-[#c4321f]">Delete</button>
                         </div>
                       </>
                     ) : (

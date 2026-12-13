@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { tagTrace, timed } from "@/lib/server/trace";
+import { tagTrace, takeUsage, timed } from "@/lib/server/trace";
 import sharp from "sharp";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
@@ -78,17 +78,18 @@ export const POST = handle(async (req: Request) => {
     for (const t of targets) if (!results[t]) results[t] = { status: "failed", source: "single", error: msg, mock: v2.mode === "demo", at: now() };
   }
 
+  const usage = takeUsage();
   const next = await mutateWithRetry(session, rec.id, (d) => {
     const v = d.v2!;
     const pending = { ...(v.sketchPending ?? {}) };
     for (const t of targets) delete pending[t];
-    return { ...d, v2: { ...v, sketchPending: pending, sketches: { ...(v.sketches ?? {}), ...results } } };
+    return { ...d, aiUsage: [...(d.aiUsage ?? []), ...usage], v2: { ...v, sketchPending: pending, sketches: { ...(v.sketches ?? {}), ...results } } };
   });
   return NextResponse.json({ project: toClient(next, session) });
 });
 
 async function demoSketches(projectId: string, v2: V2State, targets: string[], out: Record<string, SketchRecord>) {
-  const js = (await loadJourneys()).filter((j) => !v2.demoJourney || j.slot === v2.demoJourney);
+  const js = (await loadJourneys(!!v2.demoJourney)).filter((j) => !v2.demoJourney || j.slot === v2.demoJourney);
   for (const t of targets) {
     const found = js.length ? journeySketch(js, v2, t) : null;
     if (!found?.asset) {
