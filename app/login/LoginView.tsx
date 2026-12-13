@@ -1,8 +1,9 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { IsoCity, BotMascot } from "@/components/brand";
-import { Button, ErrorNote, ModeBadge, Spinner } from "@/components/ui";
+import { BotMascot } from "@/components/brand";
+import { Button, ErrorNote, Spinner } from "@/components/ui";
+import { StudioHero } from "@/components/v3/StudioHero";
 import { api, ApiError } from "@/lib/client/api";
 
 type Status = { aiMode: "demo" | "live"; codeRequired: boolean };
@@ -37,34 +38,36 @@ export function LoginView() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.15fr_1fr]">
-      <section className="blueprint-dark relative order-last flex flex-col justify-between overflow-hidden bg-cobalt p-8 text-white lg:order-first lg:p-14">
+    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      <section className="blueprint-dark relative order-last flex flex-col gap-8 overflow-hidden bg-cobalt px-6 py-10 text-white sm:px-10 lg:order-first lg:justify-between lg:p-14">
         <span className="eyebrow text-cobalt-100">Architectural co-creation studio</span>
         <div>
-          <h1 className="display text-[clamp(5rem,13vw,10rem)] text-white">BOT</h1>
-          <p className="display -mt-2 text-[clamp(2.4rem,6vw,4.6rem)] text-signal">the Builder</p>
-          <p className="mt-6 font-display text-[clamp(1.6rem,3vw,2.6rem)] font-extrabold uppercase tracking-wide text-white">
+          <h1 className="display text-[clamp(4.2rem,11vw,9rem)] text-white">BOT</h1>
+          <p className="display -mt-2 text-[clamp(2.2rem,5.4vw,4.2rem)] text-signal">the Builder</p>
+          <p className="mt-5 font-display text-[clamp(1.4rem,2.6vw,2.3rem)] font-extrabold uppercase tracking-wide text-white">
             Borrow. Blend. <span className="text-signal">Build.</span>
           </p>
-          <p className="editorial mt-2 max-w-md text-xl text-cobalt-50">Make creativity feel like play.</p>
+          <p className="editorial mt-2 max-w-md text-[1.15rem] text-cobalt-50 sm:text-xl">Where architectural creativity meets play.</p>
         </div>
-        <IsoCity className="pointer-events-none mt-8 w-full max-w-2xl opacity-95" />
+        {/* BOT at the drafting table — the studio's own illustration, pinned like a sketch sheet on the blueprint */}
+        <div className="w-full max-w-[34rem] -rotate-1 rounded-[26px] bg-paper p-3 shadow-[0_30px_60px_-30px_rgba(0,0,0,.55)] ring-1 ring-white/20 sm:p-4">
+          <StudioHero />
+        </div>
       </section>
 
-      <section className="flex min-h-[90vh] items-center justify-center bg-paper p-8 lg:min-h-0">
-        <form onSubmit={enter} className="w-full max-w-sm animate-rise">
-          <div className="mb-8 flex items-end justify-between">
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-signal font-display text-4xl font-bold ring-2 ring-ink">
+      <section className="flex items-center justify-center bg-paper px-6 py-14 sm:px-10 lg:min-h-screen lg:py-10">
+        <form onSubmit={enter} className="w-full max-w-[26rem] animate-rise">
+          <div className="flex items-center gap-4">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-signal font-display text-3xl font-bold ring-2 ring-ink">
               JO
             </span>
-            <ModeBadge mode={status?.aiMode ?? null} />
+            <span className="eyebrow text-cobalt">My Studio</span>
           </div>
 
-          <div className="eyebrow text-cobalt">My Studio</div>
-          <h2 className="display mt-2 text-[3.4rem]">
+          <h2 className="display mt-7 text-[clamp(2.7rem,7vw,3.6rem)] leading-[0.92]">
             Welcome back, <span className="text-cobalt">Jin</span>
           </h2>
-          <p className="editorial mt-3 text-xl text-ink-2">Your saved builds are waiting where you left them.</p>
+          <p className="editorial mt-4 text-[1.2rem] leading-snug text-ink-2 sm:text-xl">Your saved builds are waiting where you left them.</p>
 
           {status?.codeRequired && (
             <>
@@ -86,15 +89,14 @@ export function LoginView() {
 
           {error && <ErrorNote message={error} className="mt-5" />}
 
-          <Button type="submit" loading={busy} disabled={!status} className="mt-8 w-full !py-4 !text-sm">
-            {status ? "Click here to re-enter your studio →" : <Spinner />}
+          <Button type="submit" loading={busy} disabled={!status} className="mt-9 min-h-[3.25rem] w-full !px-7 !py-3.5 !text-[0.95rem] tracking-[0.08em] sm:w-auto">
+            {status ? "Enter my studio →" : <Spinner />}
           </Button>
+          <p className="mt-4 text-[0.95rem] leading-snug text-ink-2">Explore free demonstrations or unlock Live AI with an access code.</p>
 
-          <div className="mt-6 flex items-start gap-3 border-t border-ink/10 pt-4">
+          <div className="mt-10 flex items-center gap-3 border-t border-ink/10 pt-5">
             <BotMascot className="h-10 w-8 shrink-0" />
-            <p className="text-xs leading-relaxed text-ink-3">
-              Single-account studio for Jin — not a multi-user sign-in.
-            </p>
+            <p className="text-[0.85rem] leading-relaxed text-ink-2">Shared classroom studio. Projects saved here may be visible to other users.</p>
           </div>
         </form>
       </section>

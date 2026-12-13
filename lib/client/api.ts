@@ -125,6 +125,7 @@ export type DemoJourney = {
   operator: string | null;
   corrections: number;
   subtitle: string | null;
+  path: { ingredients: string[]; concepts: string[]; powerUps: string[]; result: string | null };
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */

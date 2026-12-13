@@ -312,6 +312,16 @@ export async function listJourneys(includeDrafts = false) {
       published: j.record.status === "saved",
       operator: j.v2.operator?.by ?? null,
       subtitle: j.record.data.demoSubtitle ?? null,
+      // The captured path, so Demo Mode can guide visitors step by step (names only).
+      path: (() => {
+        const first = j.v2.developments.find((d) => !d.refinedFrom && !d.inputs.baseDevelopmentId);
+        return {
+          ingredients: j.set.ingredients.map((i) => i.name),
+          concepts: first ? j.set.concepts.filter((c) => first.inputs.conceptIds.includes(c.id)).map((c) => c.name) : [],
+          powerUps: first?.inputs.powerUps ?? [],
+          result: first?.name ?? null,
+        };
+      })(),
       corrections: j.record.data.corrections?.length ?? 0,
     };
   });

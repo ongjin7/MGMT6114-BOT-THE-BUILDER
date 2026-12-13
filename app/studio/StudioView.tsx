@@ -13,7 +13,7 @@ import { GenerationStage, type StageStep } from "@/components/v3/GenerationStage
 import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
 import { BackButton, Bot, DesignScorecard, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SCORE_DIMS, SectionHead, SlimProgress, Token } from "@/components/v3/kit";
-import { api, ApiError, newest } from "@/lib/client/api";
+import { api, ApiError, newest, type DemoJourney } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { scaleNames } from "@/lib/v2/scale-names";
@@ -32,6 +32,28 @@ type SketchCtx = {
   scale: { micro: string; meso: string; macro: string };
 };
 const SkContext = createContext<SketchCtx | null>(null);
+
+/** Demo journeys: the captured path, so visitors always know the next click. */
+type GuidePath = DemoJourney["path"];
+const GuideContext = createContext<GuidePath | null>(null);
+const POWER_LABEL = Object.fromEntries(POWER_UPS.map((p) => [p.key, p.label])) as Record<string, string>;
+
+function JourneyStep({ step, children, action, onAction }: { step: number; children: React.ReactNode; action?: string; onAction?: () => void }) {
+  return (
+    <div role="note" className="mb-6 flex flex-col gap-3 rounded-2xl bg-cobalt-50 px-4 py-3.5 ring-1 ring-cobalt/20 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+      <span className="flex shrink-0 items-center gap-2 font-mono text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-cobalt">
+        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-cobalt text-[0.72rem] text-white">{step}</span>
+        Demo journey · step {step} of 4
+      </span>
+      <p className="min-w-0 flex-1 text-[0.98rem] leading-snug text-ink">{children}</p>
+      {action && onAction && (
+        <button type="button" onClick={onAction} className="min-h-11 shrink-0 rounded-full bg-ink px-5 py-2.5 text-[0.95rem] font-semibold text-paper transition hover:bg-cobalt">
+          {action} →
+        </button>
+      )}
+    </div>
+  );
+}
 const useSk = () => useContext(SkContext)!;
 
 const SHORT: Record<PowerUpKey, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
@@ -45,6 +67,7 @@ export function StudioView() {
   const [error, setError] = useState<{ message: string; retry?: Pending; ref?: string } | null>(null);
   const liveRef = useRef(false);
   const [view, setView] = useState<RoundKey | null>(null);
+  const [guide, setGuide] = useState<GuidePath | null>(null);
   const [moment, setMoment] = useState<{ m: BotMoment; seed: number; text?: string }>({ m: "welcome", seed: 0 });
   const started = useRef(false);
   const say = useCallback((m: BotMoment, text?: string) => setMoment((p) => ({ m, seed: p.seed + 1, text })), []);
@@ -158,6 +181,14 @@ export function StudioView() {
     [projectId, load],
   );
   const pv2 = project?.data.v2;
+  const journeySlot = pv2?.demoJourney;
+  useEffect(() => {
+    if (!journeySlot) return;
+    api
+      .demoJourneys()
+      .then((r) => setGuide((r.all ?? r.journeys).find((j) => j.slot === journeySlot)?.path ?? null))
+      .catch(() => {});
+  }, [journeySlot]);
   const canSketch = !!project && (project.projectMode !== "live" || project.aiMode === "live");
   useEffect(() => {
     if (!pv2 || !canSketch || pending) return;
@@ -222,6 +253,7 @@ export function StudioView() {
   return (
     <AppShell projectId={id} wide onNavigate={guardNav}>
       <SkContext.Provider value={sk}>
+      <GuideContext.Provider value={guide}>
       <div className="min-h-[calc(100vh-4rem)] bg-paper">
         <div className="page-wrap pb-28 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -297,6 +329,7 @@ export function StudioView() {
 
         </div>
       </div>
+      </GuideContext.Provider>
       </SkContext.Provider>
     </AppShell>
   );
@@ -333,6 +366,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
     page: 0,
     history: [],
   }));
+  const guide = useContext(GuideContext);
   if (!spark) return null;
   // Shuffle steps through decks of six from the same SPARK call (Live: 6 + 12 alternates), no new request.
   const decks = [spark.inspirations, ...Array.from({ length: Math.ceil(spark.alternates.length / 6) }, (_, i) => spark.alternates.slice(i * 6, i * 6 + 6))].filter((d) => d.length);
@@ -352,9 +386,32 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
     else react(next.length, ing);
   };
   const add = (ing: Ingredient) => setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 6), history: [...b.history, b.picked] }));
+  const guideIngs = (guide?.ingredients ?? []).map((n) => all.find((a) => a.name.toLowerCase() === n.toLowerCase())).filter((x): x is Ingredient => !!x);
+  const guideReady = guideIngs.length > 0 && guideIngs.length === picked.length && guideIngs.every((g) => board.picked.includes(g.id));
 
   return (
-    <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_460px]">
+    <>
+    {guideIngs.length > 0 && (
+      <div className="mt-8">
+        {guideReady ? (
+          <JourneyStep step={1} action="Blend my ideas" onAction={() => onCreate(picked)}>
+            The journey&apos;s ingredients are in the Blender. Blend them to see the three concepts BOT proposed.
+          </JourneyStep>
+        ) : (
+          <JourneyStep
+            step={1}
+            action="Use these ingredients"
+            onAction={() => {
+              push({ picked: guideIngs.map((g) => g.id) });
+              onSay("blendMany");
+            }}
+          >
+            This run blended <strong className="font-semibold">{guideIngs.map((g) => g.name).join(" + ")}</strong>. Use them to follow the journey — or explore other ingredients freely.
+          </JourneyStep>
+        )}
+      </div>
+    )}
+    <div className={`${guideIngs.length ? "mt-2" : "mt-10"} grid gap-10 lg:grid-cols-[minmax(0,1fr)_460px]`}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The ingredients</h2>
@@ -402,6 +459,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
         />
       </div>
     </div>
+    </>
   );
 }
 
@@ -756,6 +814,11 @@ function Workbench({
       ownDirection: base ? "" : ownDir.trim(),
     });
 
+  const guide = useContext(GuideContext);
+  const guideIds = (guide?.concepts ?? []).map((n) => set.concepts.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id).filter((x): x is string => !!x);
+  const guidePowers = (guide?.powerUps ?? []).filter((k): k is PowerUpKey => POWER_UPS.some((p) => p.key === k));
+  const guideOn = !base && guideIds.length > 0;
+  const guideFollowed = guideOn && guideIds.length === picked.length && guideIds.every((g) => picked.includes(g)) && guidePowers.every((k) => powers.includes(k)) && guidePowers.length === powers.length;
   const compact = selectedAny || !!base;
   // First pick: bring the workspace into view so tools and actions are visible without hunting.
   const yoursRef = useRef<HTMLElement>(null);
@@ -769,6 +832,26 @@ function Workbench({
 
   return (
     <div className="mt-8">
+      {guideOn &&
+        (guideFollowed ? (
+          <JourneyStep step={2} action="Remix my design" onAction={() => submit(true)}>
+            Selected and ready. Remix to see how {guidePowers.map((k) => POWER_LABEL[k]).join(" + ") || "the change"} transforms the design.
+          </JourneyStep>
+        ) : (
+          <JourneyStep
+            step={2}
+            action="Follow the journey"
+            onAction={() => {
+              setPicked(guideIds);
+              setPowers(guidePowers);
+              setFuseHint(false);
+              setLimitHint(false);
+            }}
+          >
+            This run selected <strong className="font-semibold">{(guide?.concepts ?? []).join(" + ")}</strong>
+            {guidePowers.length ? <> and applied <strong className="font-semibold">{guidePowers.map((k) => POWER_LABEL[k]).join(" + ")}</strong></> : null}.
+          </JourneyStep>
+        ))}
       {/* ---------------- the three directions ---------------- */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         {!base && <BackButton onClick={onBackToSpark}>Edit inspirations</BackButton>}
@@ -1057,6 +1140,7 @@ function Reveal({
 
   return (
     <div className="mt-8">
+      <RevealGuide dev={dev} onBuild={onBuild} />
       {/* evolution timeline */}
       <nav aria-label="Design evolution" className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-sm font-semibold text-ink-2">Design evolution</span>
@@ -1262,6 +1346,7 @@ function Build({
 
   return (
     <div className="mt-10">
+      <BuildGuide dev={dev} onConfirm={onConfirm} />
       <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
         {/* the drawing board */}
         <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
@@ -1478,5 +1563,25 @@ function LegacyNotice({ project }: { project: ClientProject }) {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+function RevealGuide({ dev, onBuild }: { dev: Development; onBuild: () => void }) {
+  const guide = useContext(GuideContext);
+  if (!guide?.result || guide.result.toLowerCase() !== dev.name.toLowerCase()) return null;
+  return (
+    <JourneyStep step={3} action="Continue to Build" onAction={onBuild}>
+      Before → creative action → after: this is how the journey transformed the design. Next, BOT reviews it.
+    </JourneyStep>
+  );
+}
+
+function BuildGuide({ dev, onConfirm }: { dev: Development; onConfirm: () => void }) {
+  const guide = useContext(GuideContext);
+  if (!guide?.result || guide.result.toLowerCase() !== dev.name.toLowerCase()) return null;
+  return (
+    <JourneyStep step={4} action="Bring it to life" onAction={onConfirm}>
+      Review the scorecard and design challenge, then open the gallery: concept sheet, Day, Night and Rain — all saved images, no AI cost.
+    </JourneyStep>
   );
 }
