@@ -4,6 +4,37 @@
  */
 export const SESSION_COOKIE = "bot_session";
 
+type Env = Record<string, string | undefined>;
+
+/** First non-empty value among exact names, then among names ending with a suffix (custom integration prefixes). */
+function pick(env: Env, exact: string[], suffixes: string[]): { name: string; value: string } | null {
+  for (const n of exact) if (env[n]) return { name: n, value: env[n]! };
+  for (const n of Object.keys(env).sort()) {
+    if (env[n] && suffixes.some((s) => n.endsWith(s))) return { name: n, value: env[n]! };
+  }
+  return null;
+}
+
+/**
+ * Neon connection string, however the Vercel integration named it:
+ * DATABASE_URL, POSTGRES_URL, or a prefixed variant (e.g. STORAGE_DATABASE_URL).
+ */
+export function findDatabaseUrl(env: Env = process.env) {
+  return pick(env, ["DATABASE_URL", "POSTGRES_URL"], ["_DATABASE_URL", "_POSTGRES_URL"]);
+}
+
+/**
+ * Vercel Blob credentials: a read-write token, or a store id used with
+ * Vercel's built-in OIDC credentials (newer Blob connections), possibly prefixed.
+ */
+export function findBlobCredentials(env: Env = process.env): { token: string } | { storeId: string } | null {
+  const token = pick(env, ["BLOB_READ_WRITE_TOKEN"], ["_BLOB_READ_WRITE_TOKEN"]);
+  if (token) return { token: token.value };
+  const store = pick(env, ["BLOB_STORE_ID"], ["_BLOB_STORE_ID"]);
+  if (store) return { storeId: store.value };
+  return null;
+}
+
 /**
  * Secret used to sign the session cookie, shared by the proxy and route handlers.
  *  1. SESSION_SECRET (32+ chars) if configured;
@@ -14,8 +45,9 @@ export const SESSION_COOKIE = "bot_session";
  */
 export async function resolveSessionSecret(env: Record<string, string | undefined> = process.env): Promise<string | null> {
   if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) return env.SESSION_SECRET;
-  if (env.DATABASE_URL) {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`bot-the-builder/session/v1:${env.DATABASE_URL}`));
+  const db = findDatabaseUrl(env);
+  if (db) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`bot-the-builder/session/v1:${db.value}`));
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   }
   if (!env.VERCEL) return "local-dev-only-session-secret-not-for-production-use";

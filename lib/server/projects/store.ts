@@ -4,7 +4,7 @@ import path from "node:path";
 import { neon } from "@neondatabase/serverless";
 import { put, get, copy } from "@vercel/blob";
 import type { ProjectRecord } from "@/lib/project-types";
-import { storageMode } from "../env";
+import { blobAuth, databaseUrl, storageMode } from "../env";
 
 /**
  * Durable storage behind two small interfaces.
@@ -36,7 +36,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 let schemaReady: Promise<void> | null = null;
 
 function pg() {
-  const sql = neon(process.env.DATABASE_URL!);
+  const sql = neon(databaseUrl());
   if (!schemaReady) {
     schemaReady = (async () => {
       await sql.query(`CREATE TABLE IF NOT EXISTS bot_projects (
@@ -139,6 +139,7 @@ const postgresStore: ProjectStore = {
 const blobStore: AssetStore = {
   async put(key, bytes, contentType) {
     await put(key, Buffer.from(bytes), {
+      ...blobAuth(),
       access: "private",
       contentType,
       addRandomSuffix: false,
@@ -146,17 +147,17 @@ const blobStore: AssetStore = {
     });
   },
   async get(key) {
-    const res = await get(key, { access: "private" });
+    const res = await get(key, { ...blobAuth(), access: "private" });
     if (!res || !res.stream) return null;
     return { body: res.stream, contentType: res.blob.contentType ?? "application/octet-stream" };
   },
   async getBytes(key) {
-    const res = await get(key, { access: "private" });
+    const res = await get(key, { ...blobAuth(), access: "private" });
     if (!res || !res.stream) return null;
     return new Uint8Array(await new Response(res.stream).arrayBuffer());
   },
   async copy(fromKey, toKey) {
-    await copy(fromKey, toKey, { access: "private", addRandomSuffix: false, allowOverwrite: true });
+    await copy(fromKey, toKey, { ...blobAuth(), access: "private", addRandomSuffix: false, allowOverwrite: true });
   },
 };
 

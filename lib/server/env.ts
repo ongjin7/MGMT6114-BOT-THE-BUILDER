@@ -1,5 +1,5 @@
 import "server-only";
-import { resolveSessionSecret } from "@/lib/session-token";
+import { findBlobCredentials, findDatabaseUrl, resolveSessionSecret } from "@/lib/session-token";
 
 /**
  * Server-side configuration. Secrets are read only here, only on the server.
@@ -55,15 +55,38 @@ export const isMockMode = () => aiMode() === "demo";
 
 /** Durable storage is required on Vercel; the file store is for local dev only. */
 export function storageMode(): "cloud" | "local" {
-  const hasDb = Boolean(process.env.DATABASE_URL);
-  const hasBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-  if (hasDb && hasBlob) return "cloud";
-  if (isVercel) {
+  const db = findDatabaseUrl();
+  const blob = findBlobCredentials();
+  if (db && blob) return "cloud";
+  if (process.env.VERCEL) {
+    const missing = [
+      !db && "Neon Postgres (no DATABASE_URL / POSTGRES_URL found)",
+      !blob && "a private Vercel Blob store (no BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID found)",
+    ].filter(Boolean);
+    // Names only — never values — to help diagnose integration prefixes.
+    const seen = Object.keys(process.env)
+      .filter((k) => /DATABASE|POSTGRES|BLOB|^PG/.test(k))
+      .sort();
     throw new ConfigError(
-      "Durable storage is not configured. Connect Neon Postgres (DATABASE_URL) and a private Vercel Blob store (BLOB_READ_WRITE_TOKEN).",
+      `Durable storage is not configured: missing ${missing.join(" and ")}. Connect it to this project in Vercel → Storage, then redeploy.${
+        seen.length ? ` Storage-related variables present: ${seen.join(", ")}.` : " No storage-related variables are present in this deployment."
+      }`,
     );
   }
   return "local";
+}
+
+export function databaseUrl(): string {
+  const db = findDatabaseUrl();
+  if (!db) throw new ConfigError("Neon Postgres is not connected (no DATABASE_URL / POSTGRES_URL).");
+  return db.value;
+}
+
+/** Options for @vercel/blob calls: explicit token, or store id for Vercel OIDC auth. */
+export function blobAuth(): { token: string } | { storeId: string } {
+  const b = findBlobCredentials();
+  if (!b) throw new ConfigError("Vercel Blob is not connected (no BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID).");
+  return b;
 }
 
 export class ConfigError extends Error {}
@@ -73,7 +96,7 @@ export async function sessionSecret(): Promise<string> {
   const s = await resolveSessionSecret();
   if (!s) {
     throw new ConfigError(
-      "No session secret available. Connect Neon Postgres (DATABASE_URL) or set SESSION_SECRET (32+ characters).",
+      "No session secret available. Connect Neon Postgres to this project (Vercel → Storage) and redeploy, or set SESSION_SECRET (32+ characters).",
     );
   }
   return s;
