@@ -1,0 +1,147 @@
+/** Client-safe project types shared by the API and the UI. */
+import type {
+  Brief,
+  BotReply,
+  ConceptPackage,
+  ImageKind,
+  ModelEvaluation,
+  SiteAnalysis,
+  StageId,
+  UploadKind,
+} from "./schemas";
+
+export type AssetRef = {
+  /** Storage key, e.g. "projects/<id>/site_plan-ab12.jpg". Never a public URL. */
+  key: string;
+  contentType: string;
+  bytes: number;
+  createdAt: string;
+  width?: number;
+  height?: number;
+};
+
+export type PrecedentStatus = "verified" | "unverified" | "uncertain";
+
+export type Precedent = {
+  name: string;
+  location: string | null;
+  resemblance: string;
+  difference: string;
+  status: PrecedentStatus;
+  sourceUrl: string | null;
+  sourceTitle: string | null;
+};
+
+export type Evaluation = Omit<ModelEvaluation, "precedents"> & {
+  precedents: Precedent[];
+  /** Whether a live web search actually ran for this evaluation. */
+  retrieval: "web_search" | "unavailable" | "mock";
+};
+
+export type ConversationTurn =
+  | {
+      role: "user";
+      stage: StageId;
+      action: "start" | "respond" | "keep_concept" | "refine_again" | "revisit" | "confirm";
+      selected: { id: string; title: string }[];
+      customInput: string;
+      targetStage?: StageId;
+      at: string;
+    }
+  | {
+      role: "assistant";
+      stage: StageId;
+      reply: BotReply;
+      evaluation: Evaluation | null;
+      conceptVersion: number;
+      mock: boolean;
+      at: string;
+    };
+
+export type Decision = {
+  stage: StageId;
+  selected: { id: string; title: string }[];
+  customInput: string;
+  at: string;
+  superseded: boolean;
+};
+
+export type ImageAsset = AssetRef & {
+  kind: ImageKind;
+  conceptVersion: number;
+  mock: boolean;
+};
+
+export type ConfirmedConcept = {
+  conceptVersion: number;
+  confirmedAt: string;
+  pkg: ConceptPackage;
+  evaluation: Evaluation | null;
+  humanIdeas: string[];
+  decisions: Decision[];
+  mock: boolean;
+};
+
+export type ArchivedConcept = ConfirmedConcept & {
+  archivedAt: string;
+  images: Partial<Record<ImageKind, ImageAsset>>;
+};
+
+export type ProjectData = {
+  brief: Brief;
+  uploads: Partial<Record<UploadKind, AssetRef>>;
+  siteAnalysis: SiteAnalysis | null;
+  siteAnalysisMock: boolean;
+  stage: StageId;
+  /** Increments whenever the concept changes; confirmation binds to it. */
+  conceptVersion: number;
+  turns: ConversationTurn[];
+  decisions: Decision[];
+  concept: ConfirmedConcept | null;
+  images: Partial<Record<ImageKind, ImageAsset>>;
+  /** Previously confirmed designs kept when the architect refines a saved build. */
+  archive: ArchivedConcept[];
+  /** Image kinds currently generating (with start time) for duplicate protection. */
+  pendingImages: Partial<Record<ImageKind, string>>;
+  /** Set while an ideation/concept request is running (duplicate protection). */
+  pendingRequest: string | null;
+  /** Revision number at the last explicit Save, or null if never saved. */
+  savedRevision: number | null;
+};
+
+export type ProjectStatus = "draft" | "saved";
+
+export type ProjectRecord = {
+  id: string;
+  owner: string;
+  name: string | null;
+  status: ProjectStatus;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  data: ProjectData;
+};
+
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  buildingType: string;
+  location: string;
+  updatedAt: string;
+  stage: StageId;
+  coverUrl: string | null;
+  conceptName: string | null;
+};
+
+/** What the browser receives: asset keys become authorised URLs. */
+export type ClientProject = Omit<ProjectRecord, "owner" | "data"> & {
+  data: Omit<ProjectData, "uploads" | "images" | "archive"> & {
+    uploads: Partial<Record<UploadKind, AssetRef & { url: string }>>;
+    images: Partial<Record<ImageKind, ImageAsset & { url: string }>>;
+    archive: (Omit<ArchivedConcept, "images"> & {
+      images: Partial<Record<ImageKind, ImageAsset & { url: string }>>;
+    })[];
+  };
+  unsavedChanges: boolean;
+  mockMode: boolean;
+};

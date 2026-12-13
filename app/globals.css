@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/*
+ * BOT the Builder — design system
+ * Adapted from the group report: cream paper, cobalt and navy, ink, signal
+ * yellow and the red "route" line. Barlow Condensed for display, IBM Plex Mono
+ * for technical labels, Newsreader italic for editorial voice, Plex Sans for body.
+ */
+@theme {
+  --color-paper: #f4f1e7;
+  --color-paper-2: #ece8de;
+  --color-sheet: #fbfaf6;
+  --color-cobalt: #293fd5;
+  --color-cobalt-50: #edf0fd;
+  --color-cobalt-100: #cbd1f7;
+  --color-navy: #17258f;
+  --color-ink: #1c1d24;
+  --color-ink-2: #4a4b55;
+  --color-ink-3: #7b7c86;
+  --color-line: #d6d2c4;
+  --color-signal: #f1cf54;
+  --color-signal-50: #fbf1c9;
+  --color-route: #e2402a;
+  --color-ok: #1f7a4d;
+
+  --font-display: var(--font-barlow), "Arial Narrow", sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+
+  --shadow-card: 0 1px 0 rgb(28 29 36 / 0.06), 0 8px 24px -12px rgb(23 37 143 / 0.18);
+  --shadow-lift: 0 2px 0 rgb(28 29 36 / 0.08), 0 22px 40px -18px rgb(23 37 143 / 0.35);
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pulse-ring: pulse-ring 2s ease-out infinite;
+  --animate-draw: draw 1.2s ease-out both;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(241 207 84 / 0.9); }
+  70% { box-shadow: 0 0 0 10px rgb(241 207 84 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(241 207 84 / 0); }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 400; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+html { color-scheme: light; }
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Blueprint grid — restrained, used on page backgrounds and drawing panels */
+.blueprint {
+  background-image:
+    linear-gradient(rgb(41 63 213 / 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(41 63 213 / 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.blueprint-dark {
+  background-image:
+    linear-gradient(rgb(203 209 247 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(203 209 247 / 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.display { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; letter-spacing: -0.01em; line-height: 0.9; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.editorial { font-family: var(--font-serif); font-style: italic; }
+
+/* Crop-mark corners for architectural cards */
+.crop { position: relative; }
+.crop::before, .crop::after {
+  content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none;
+  border-color: var(--color-cobalt); opacity: 0; transition: opacity .2s, transform .2s;
+}
+.crop::before { top: -5px; left: -5px; border-top: 2px solid; border-left: 2px solid; transform: translate(3px, 3px); }
+.crop::after { bottom: -5px; right: -5px; border-bottom: 2px solid; border-right: 2px solid; transform: translate(-3px, -3px); }
+.crop:hover::before, .crop:hover::after, .crop[data-active="true"]::before, .crop[data-active="true"]::after { opacity: 1; transform: none; }
+
+.shimmer { position: relative; overflow: hidden; }
+.shimmer::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: scan 1.6s infinite;
+}
+
+:focus-visible { outline: 3px solid var(--color-signal); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Range input for 1–5 priority */
+input[type="range"].priority { accent-color: var(--color-cobalt); }

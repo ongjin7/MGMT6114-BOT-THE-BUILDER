@@ -1,0 +1,80 @@
+"use client";
+import type { ClientProject, ProjectSummary } from "@/lib/project-types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+    public issues?: { path: string; message: string }[],
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), init?.timeoutMs ?? 310_000);
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal: ctrl.signal, credentials: "same-origin" });
+  } catch (e) {
+    throw new ApiError(
+      (e as Error).name === "AbortError" ? "The request timed out. Please retry." : "Network error — check your connection and retry.",
+      0,
+    );
+  } finally {
+    clearTimeout(t);
+  }
+  if (res.status === 401 && typeof window !== "undefined" && !url.includes("/auth/")) {
+    // Hard redirect: the session expired mid-request, outside any component.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code, body.issues);
+  return body as T;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+type P = { project: ClientProject };
+
+export const api = {
+  session: () =>
+    request<{ user: { displayName: string; initials: string }; demoAccount: boolean; mockMode: boolean; storage: "cloud" | "local" }>(
+      "/api/session",
+    ),
+  login: (code: string) => request<{ ok: true }>("/api/auth/login", json("POST", { code })),
+  logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
+  listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
+  createProject: (brief: unknown) => request<P>("/api/projects", json("POST", { brief })),
+  getProject: (id: string) => request<P>(`/api/projects/${id}`),
+  saveProject: (id: string, revision: number, name: string) =>
+    request<P>(`/api/projects/${id}`, json("PATCH", { action: "save", revision, name })),
+  renameProject: (id: string, revision: number, name: string) =>
+    request<P>(`/api/projects/${id}`, json("PATCH", { action: "rename", revision, name })),
+  forkProject: (id: string, revision: number) => request<P>(`/api/projects/${id}`, json("PATCH", { action: "fork", revision })),
+  upload: (id: string, kind: string, file: Blob, width: number, height: number) => {
+    const fd = new FormData();
+    fd.set("kind", kind);
+    fd.set("file", file, `${kind}.jpg`);
+    fd.set("width", String(width));
+    fd.set("height", String(height));
+    return request<P>(`/api/projects/${id}/uploads`, { method: "POST", body: fd, timeoutMs: 60_000 });
+  },
+  ideate: (body: Record<string, unknown>) => request<P>("/api/ideate", json("POST", body)),
+  concept: (projectId: string, revision: number, conceptVersion: number) =>
+    request<P>("/api/concept", json("POST", { projectId, revision, conceptVersion })),
+  image: (projectId: string, kind: string, conceptVersion: number) =>
+    request<P>("/api/images", json("POST", { projectId, kind, conceptVersion })),
+};
+
+/** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */
+export function newest(a: ClientProject | null, b: ClientProject): ClientProject {
+  return !a || a.id !== b.id || b.revision >= a.revision ? b : a;
+}

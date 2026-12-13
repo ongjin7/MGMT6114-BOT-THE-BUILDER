@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireSession } from "@/lib/server/auth";
+import { handle, HttpError, readJson } from "@/lib/server/http";
+import { ai } from "@/lib/server/ai";
+import { composeImagePrompt } from "@/lib/image-prompts";
+import { IMAGE_KINDS } from "@/lib/schemas";
+import type { ReferenceImage } from "@/lib/server/ai/types";
+import { stores } from "@/lib/server/projects/store";
+import { consumeQuota, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+
+export const maxDuration = 300;
+
+const bodySchema = z.object({
+  projectId: z.string().uuid(),
+  kind: z.enum(IMAGE_KINDS),
+  conceptVersion: z.number().int(),
+});
+
+/** Generates (or edits) one image for the confirmed concept. Existing images are never regenerated. */
+export const POST = handle(async (req: Request) => {
+  const session = await requireSession();
+  const body = bodySchema.parse(await readJson(req, 2_000));
+  const rec = await loadOwned(session, body.projectId);
+  const concept = rec.data.concept;
+  if (!concept) throw new HttpError(409, "Confirm the concept before generating images.", "not_confirmed");
+  if (concept.conceptVersion !== body.conceptVersion) {
+    throw new HttpError(409, "These images belong to an older version of the concept.", "stale");
+  }
+  if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec) });
+
+  const day = rec.data.images.day;
+  if ((body.kind === "night" || body.kind === "rain") && !day) {
+    throw new HttpError(409, "Generate the day render first; it is the reference for night and rain.", "needs_day");
+  }
+
+  // Claim the slot (duplicate protection) before spending on generation.
+  let claimed = false;
+  await mutateWithRetry(session, rec.id, (d) => {
+    if (d.images[body.kind] || isLocked(d.pendingImages[body.kind])) return null;
+    claimed = true;
+    return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: new Date().toISOString() } };
+  });
+  if (!claimed) {
+    const fresh = await loadOwned(session, rec.id);
+    if (fresh.data.images[body.kind]) return NextResponse.json({ project: toClient(fresh) });
+    throw new HttpError(409, "This image is already being generated.", "busy");
+  }
+
+  const release = () =>
+    mutateWithRetry(session, rec.id, (d) => {
+      const p = { ...d.pendingImages };
+      delete p[body.kind];
+      return { ...d, pendingImages: p };
+    }).catch(() => {});
+
+  try {
+    await consumeQuota(session, "images");
+    const references: ReferenceImage[] = [];
+    if (body.kind === "night" || body.kind === "rain") {
+      const bytes = await stores().assets.getBytes(day!.key);
+      if (!bytes) throw new HttpError(500, "The day render could not be read.");
+      references.push({ label: "day render", bytes, contentType: day!.contentType });
+    } else {
+      for (const k of ["site_plan", "location_map"] as const) {
+        const a = rec.data.uploads[k];
+        if (!a) continue;
+        const bytes = await stores().assets.getBytes(a.key);
+        if (bytes) references.push({ label: k === "site_plan" ? "site plan" : "location map", bytes, contentType: a.contentType });
+      }
+    }
+    const prompt = composeImagePrompt(body.kind, concept.pkg, rec.data.siteAnalysis, references.map((r) => r.label));
+    const provider = ai();
+    const out = await provider.image({ kind: body.kind, prompt, references, conceptName: concept.pkg.conceptName });
+    const asset = await putAsset(rec.id, body.kind, out.bytes, out.contentType);
+
+    const next = await mutateWithRetry(session, rec.id, (d) => {
+      const p = { ...d.pendingImages };
+      delete p[body.kind];
+      // Discard if the concept changed while generating.
+      if (!d.concept || d.concept.conceptVersion !== body.conceptVersion) return { ...d, pendingImages: p };
+      return {
+        ...d,
+        pendingImages: p,
+        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mock, width: 1536, height: 1024 } },
+      };
+    });
+    return NextResponse.json({ project: toClient(next) });
+  } catch (e) {
+    await release();
+    throw e;
+  }
+});
