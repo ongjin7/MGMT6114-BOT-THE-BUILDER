@@ -12,16 +12,39 @@ const K = "#1c1d24";
 const COBALT = "#293fd5";
 const YEL = "#f1cf54";
 
-/** BOT at a drafting board, assembling an isometric building block by block (loops). */
+const CYCLE = 8.4; // seconds for one full drawing, then it starts a fresh sheet
+
+/**
+ * BOT at a drafting board, drawing an isometric building: each volume's linework is
+ * pencilled in stroke by stroke, then its faces are washed in, bottom to top (loops).
+ */
 export function BotAtWork({ className = "" }: { className?: string }) {
-  // isometric block helper (top, left, right faces)
   const block = (x: number, y: number, w: number, h: number, i: number, accent = false) => {
     const d = w * 0.5;
+    const faces = [
+      { d: `M${x} ${y} v${h} l${w} ${d} v${-h}z`, fill: accent ? "#6476ea" : "#f1ede3" },
+      { d: `M${x + w} ${y + d} v${h} l${w} ${-d} v${-h}z`, fill: accent ? COBALT : "url(#gs-hatch)" },
+      { d: `M${x} ${y} l${w} ${-d} l${w} ${d} l${-w} ${d}z`, fill: accent ? "#a9b4f5" : "#ffffff" },
+    ];
+    const t0 = 0.5 + i * 0.95; // each volume starts after the previous one is drawn
     return (
-      <g key={i} style={{ animation: `assemble 4.8s ease-out ${i * 0.32}s infinite both` }}>
-        <path d={`M${x} ${y} l${w} ${-d} l${w} ${d} l${-w} ${d}z`} fill={accent ? "#a9b4f5" : "#ffffff"} stroke={K} strokeWidth="1.6" strokeLinejoin="round" />
-        <path d={`M${x} ${y} v${h} l${w} ${d} v${-h}z`} fill={accent ? "#6476ea" : "#f1ede3"} stroke={K} strokeWidth="1.6" strokeLinejoin="round" />
-        <path d={`M${x + w} ${y + d} v${h} l${w} ${-d} v${-h}z`} fill={accent ? COBALT : "url(#gs-hatch)"} stroke={K} strokeWidth="1.6" strokeLinejoin="round" />
+      <g key={i}>
+        {faces.map((f, k) => (
+          <path key={`f${k}`} d={f.d} fill={f.fill} stroke="none" style={{ animation: `gs-wash ${CYCLE}s ease-out ${t0 + 0.55}s infinite both` }} />
+        ))}
+        {faces.map((f, k) => (
+          <path
+            key={`l${k}`}
+            d={f.d}
+            fill="none"
+            stroke={K}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            pathLength={1}
+            strokeDasharray="1"
+            style={{ animation: `gs-pencil ${CYCLE}s ease-in-out ${t0 + k * 0.15}s infinite both` }}
+          />
+        ))}
       </g>
     );
   };
@@ -43,7 +66,7 @@ export function BotAtWork({ className = "" }: { className?: string }) {
         <rect x="222" y="30" width="50" height="18" fill={YEL} opacity=".55" transform="rotate(-8 247 39)" />
         {/* construction lines, sketched in a loop */}
         <path d="M232 292 L460 292 M250 300 L330 252 M430 300 L360 252" stroke={COBALT} strokeWidth=".8" strokeDasharray="3 4" opacity=".5" fill="none" />
-        <path d="M244 296 Q346 240 452 296" stroke={K} strokeWidth="1.2" fill="none" pathLength={1} strokeDasharray="1" style={{ animation: "sketchloop 4.8s ease-in-out infinite" }} />
+        <path d="M244 296 L452 296" stroke={K} strokeWidth="1.2" fill="none" pathLength={1} strokeDasharray="1" style={{ animation: `gs-pencil ${CYCLE}s ease-in-out 0s infinite both` }} />
         {/* the building, assembling */}
         {block(268, 250, 56, 34, 0)}
         {block(324, 222, 56, 34, 1)}
@@ -52,9 +75,9 @@ export function BotAtWork({ className = "" }: { className?: string }) {
         {block(356, 196, 40, 28, 4, true)}
         {block(316, 132, 26, 34, 5)}
         {[[284, 240], [300, 232], [340, 212], [372, 186], [318, 196]].map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r="4.5" fill="#86ad6e" stroke={K} strokeWidth=".8" style={{ animation: `assemble 4.8s ease-out ${2 + i * 0.12}s infinite both` }} />
+          <circle key={i} cx={x} cy={y} r="4.5" fill="#86ad6e" stroke={K} strokeWidth=".8" style={{ animation: `gs-wash ${CYCLE}s ease-out ${6.4 + i * 0.12}s infinite both` }} />
         ))}
-        <text x="392" y="92" transform="rotate(-5 392 92)" style={{ font: "22px var(--font-caveat), cursive" }} fill="#e2402a">almost…</text>
+        <text x="380" y="92" transform="rotate(-5 380 92)" style={{ font: "24px var(--font-caveat), cursive" }} fill="#e2402a">Let&apos;s build!</text>
       </g>
 
       {/* BOT */}

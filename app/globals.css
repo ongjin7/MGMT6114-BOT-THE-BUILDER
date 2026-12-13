@@ -89,6 +89,18 @@
   12%, 78% { opacity: 1; transform: none; }
   92%, 100% { opacity: 0; transform: none; }
 }
+/* Generation stage: pencil a line in, hold it, then clear for the next drawing. */
+@keyframes gs-pencil {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  7% { stroke-dashoffset: 0; }
+  86% { stroke-dashoffset: 0; opacity: 1; }
+  94%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes gs-wash {
+  0% { opacity: 0; }
+  6%, 86% { opacity: 1; }
+  94%, 100% { opacity: 0; }
+}
 @keyframes sketchloop {
   0% { stroke-dashoffset: 1; }
   45%, 80% { stroke-dashoffset: 0; }
@@ -217,7 +229,9 @@ input[type="range"].priority { accent-color: var(--color-cobalt); }
 /* Reduced motion: show the generation stage's building finished and still. */
 @media (prefers-reduced-motion: reduce) {
   svg [style*="assemble"],
-  svg [style*="sketchloop"] {
+  svg [style*="sketchloop"],
+  svg [style*="gs-pencil"],
+  svg [style*="gs-wash"] {
     animation: none !important;
     opacity: 1 !important;
     stroke-dashoffset: 0 !important;

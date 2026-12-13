@@ -73,7 +73,7 @@ export function ConceptView() {
   const [justSaved, setJustSaved] = useState(false);
   const flow = useRef(false);
   // Final reveal stage: real milestones — the concept sheet request, then the image download.
-  const [phase, setPhase] = useState<"drawing" | "loading" | "error" | null>(null);
+  const [phase, setPhase] = useState<"drawing" | "loading" | "opening" | "error" | null>(null);
 
   const accept = useCallback((p: ClientProject) => setProject((cur) => newest(cur, p)), []);
 
@@ -120,8 +120,9 @@ export function ConceptView() {
         setPhase("loading");
         const img = new Image();
         img.onload = img.onerror = () => {
-          setPhase(null);
+          setPhase("opening");
           done();
+          requestAnimationFrame(() => setPhase(null));
         };
         img.src = url;
       });
@@ -195,11 +196,21 @@ export function ConceptView() {
         <div className="mx-auto max-w-[1440px] px-5 py-10 sm:px-8">
           <GenerationStage
             title="Bringing your idea to life."
-            steps={[
-              { label: "Preparing your final concept", state: "done" },
-              { label: "Drawing your architecture", state: phase === "drawing" || phase === "error" ? "active" : "done" },
-              { label: "Preparing your gallery", state: phase === "loading" ? "active" : "pending" },
-            ]}
+            steps={
+              project.projectMode === "live"
+                ? [
+                    // Live: the concept is confirmed, the sheet is being generated, then the image is fetched.
+                    { label: "Finalising your concept", state: "done" },
+                    { label: "Generating your architectural sheet", state: phase === "drawing" || phase === "error" ? "active" : "done" },
+                    { label: "Preparing your gallery", state: phase === "loading" || phase === "opening" ? "active" : "pending" },
+                  ]
+                : [
+                    // Demo: the sheet is retrieved from the cache, loaded, then the gallery opens.
+                    { label: "Retrieving your saved concept", state: phase === "drawing" || phase === "error" ? "active" : "done" },
+                    { label: "Preparing your gallery", state: phase === "loading" ? "active" : phase === "opening" ? "done" : "pending" },
+                    { label: "Opening your design", state: phase === "opening" ? "active" : "pending" },
+                  ]
+            }
             note={project.projectMode === "live" ? undefined : "Demo Mode — pre-made content, no AI calls."}
             error={phase === "error" ? imgs.concept_sheet?.error ?? "The concept sheet could not be drawn. Your approved design is safe." : null}
             actions={

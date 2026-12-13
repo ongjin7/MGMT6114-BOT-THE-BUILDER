@@ -6,7 +6,6 @@ import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
-import { Scorecard } from "@/components/v2/parts";
 import type { BoardSubject } from "@/components/v3/Moodboard";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
 import { GenerationStage, type StageStep } from "@/components/v3/GenerationStage";
@@ -18,7 +17,7 @@ import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { scaleNames } from "@/lib/v2/scale-names";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
+import { POWER_UPS, type ConceptOption, type Development, type Evaluation2, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
@@ -1312,11 +1311,13 @@ function Build({
           )}
         </section>
 
-        {/* one last challenge + approval */}
+        {/* challenge → suggested refinements → the architect's decision → approval */}
         <section className="flex flex-col" aria-label="Key design challenge">
           <span className="text-sm font-semibold text-route">Key design challenge</span>
-          <p className="editorial mt-3 text-[1.7rem] leading-snug">“{ev.challenge}”</p>
-          <div className="mt-6 flex flex-wrap gap-2">
+          <p className="editorial mt-2 text-[1.6rem] leading-snug">“{ev.challenge}”</p>
+
+          <span className="mt-6 text-sm font-semibold text-ink-2">Suggested refinements</span>
+          <div className="mt-2 flex flex-wrap gap-2">
             {ev.refinements.map((r) => (
               <button
                 key={r.id}
@@ -1327,68 +1328,155 @@ function Build({
                 aria-pressed={choice === r.id}
                 aria-label={`${r.title}: ${r.description}`}
                 title={r.description}
-                className={`rounded-full px-4 py-2 text-sm transition ${choice === r.id ? "bg-cobalt text-white" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}
+                className={`rounded-full px-4 py-2 text-[0.95rem] transition ${choice === r.id ? "bg-cobalt text-white" : "bg-white ring-1 ring-ink/15 hover:ring-cobalt"}`}
               >
                 {r.title}
               </button>
             ))}
-            <button onClick={() => { setOwn(own === null ? "" : null); setChoice(null); }} className={`rounded-full px-4 py-2 text-sm transition ${own !== null ? "bg-signal" : "ring-1 ring-dashed ring-ink/30 hover:bg-white"}`}>
+            <button
+              onClick={() => { setOwn(own === null ? "" : null); setChoice(null); }}
+              aria-pressed={own !== null}
+              className={`rounded-full px-4 py-2 text-[0.95rem] transition ${own !== null ? "bg-signal text-ink" : "border border-dashed border-ink/30 hover:bg-white"}`}
+            >
               + My own solution
             </button>
           </div>
-          {chosen && <p className="mt-3 animate-rise text-sm text-ink-2">{chosen.description}</p>}
-          {own !== null && <input autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={300} placeholder="How would you solve it?" className="hand mt-3 animate-rise border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />}
-          {(chosen || (own && own.trim())) && (
-            <div className="mt-4 animate-rise">
-              <GhostButton onClick={() => onRefine({ refinementId: choice, ownSolution: (own ?? "").trim() })} icon={<PowerIcon k="break" className="h-4 w-4" />}>
-                Apply refinement
-              </GhostButton>
-            </div>
+          {chosen && <p className="mt-3 animate-rise text-[0.95rem] text-ink-2">{chosen.description}</p>}
+          {own !== null && (
+            <input
+              autoFocus
+              value={own}
+              onChange={(e) => setOwn(e.target.value)}
+              maxLength={300}
+              placeholder="How would you solve it?"
+              aria-label="Your own solution"
+              className="mt-3 animate-rise rounded-xl bg-white px-4 py-2.5 text-[1rem] text-ink outline-none ring-1 ring-ink/20 placeholder:text-ink-3 focus:ring-2 focus:ring-cobalt"
+            />
           )}
 
-          <div className="mt-auto border-t border-ink/10 pt-8">
-            <p className="text-sm text-ink-2">Ready? Approving this version produces the final concept sheet.</p>
-            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
-            {live && <p className="mt-2 text-xs text-ink-3">Generates 1 image (uses API credit). Other views only on request.</p>}
-            <BackButton onClick={onBack} className="mt-4">Back to Remix</BackButton>
+          {/* the architect's decision */}
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <GhostButton
+              onClick={() => onRefine({ refinementId: choice, ownSolution: (own ?? "").trim() })}
+              icon={<PowerIcon k="break" className="h-4 w-4" />}
+              disabled={!(chosen || (own && own.trim()))}
+            >
+              Apply refinement
+            </GhostButton>
+            <span className="text-[0.95rem] text-ink-2">
+              {chosen || (own && own.trim()) ? "Creates a new version, then you review it here." : "Or keep the design as it is and approve it below."}
+            </span>
           </div>
+
+          {/* final approval */}
+          <div className="mt-7 rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]">
+            <p className="text-[0.95rem] font-semibold text-ink">Approve this version</p>
+            <p className="mt-0.5 text-[0.95rem] text-ink-2">
+              Bring it to life generates the final architectural concept sheet for <span className="font-semibold text-ink">{dev.name}</span>.
+              {live ? " Uses 1 image of API credit; day, night and rain views only on request." : " Demo Mode shows pre-made images — no API cost."}
+            </p>
+            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
+          </div>
+          <BackButton onClick={onBack} className="mt-5 self-start">Back to Remix</BackButton>
         </section>
       </div>
 
-      <div className="mt-14 max-w-5xl">
-        <Disclosure title="Design assessment" meta="Indicative and preliminary — not a professional review">
-          <div className="grid gap-10 md:grid-cols-[1fr_320px]">
-            <div className="space-y-5 text-sm">
-              <p><span className="block text-sm font-semibold text-cobalt">Strongest feature</span>{ev.strongestFeature}</p>
-              <div>
-                <span className="block text-sm font-semibold text-ink-2">Design development</span>
-                <ul className="mt-1 space-y-1 text-ink-2">
-                  <li><strong>{sk.scale.micro}:</strong> {scale.micro}</li>
-                  <li><strong>{sk.scale.meso}:</strong> {scale.meso}</li>
-                  <li><strong>{sk.scale.macro}:</strong> {scale.macro}</li>
-                </ul>
-              </div>
-              <div>
-                <span className="block text-sm font-semibold text-ink-2">Novelty {ev.novelty.score}/5 · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — not verified" : "not verified"}</span>
-                <p className="mt-1 text-ink-2">{ev.novelty.reasoning}</p>
-                <ul className="mt-2 space-y-1.5">
+      <section className="mt-12" aria-label="Design scorecard">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-display text-2xl font-bold uppercase tracking-tight">Design scorecard</h3>
+          <span className="text-sm text-ink-2">Indicative and preliminary — not professional architectural or engineering validation</span>
+        </div>
+        <ScoreStrip scores={ev.scores} />
+      </section>
+
+      <div className="mt-6">
+        <Disclosure title="Detailed design review" meta="strengths, development, novelty, fit and open questions">
+          <div className="grid max-w-5xl gap-x-12 gap-y-7 text-[0.95rem] leading-relaxed md:grid-cols-2">
+            <div>
+              <h4 className="text-sm font-semibold text-cobalt">Strongest feature</h4>
+              <p className="mt-1 text-ink">{ev.strongestFeature}</p>
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-ink-2">Design development</h4>
+              <ul className="mt-1 space-y-1.5 text-ink-2">
+                <li><strong className="text-ink">{sk.scale.micro}:</strong> {scale.micro}</li>
+                <li><strong className="text-ink">{sk.scale.meso}:</strong> {scale.meso}</li>
+                <li><strong className="text-ink">{sk.scale.macro}:</strong> {scale.macro}</li>
+              </ul>
+            </div>
+            <div className="md:col-span-2">
+              <h4 className="text-sm font-semibold text-ink-2">
+                Novelty {ev.novelty.score}/5 · {ev.novelty.retrieval === "web_search" ? "checked with web search" : ev.novelty.retrieval === "demo" ? "demo — not verified" : "not verified"}
+              </h4>
+              <p className="mt-1 text-ink-2">{ev.novelty.reasoning}</p>
+              {ev.novelty.precedents.length > 0 && (
+                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                   {ev.novelty.precedents.map((p, i) => (
-                    <li key={i}>
-                      <strong>{p.name}</strong>{p.location && `, ${p.location}`} <span className="text-ink-3">({p.status})</span> — <span className="text-ink-2">{p.difference}</span>
-                      {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-cobalt underline">source ↗</a>}
+                    <li key={i} className="rounded-xl bg-white px-4 py-3 ring-1 ring-ink/[0.07]">
+                      <span className="font-semibold text-ink">{p.name}</span>
+                      {p.location && <span className="text-ink-2">, {p.location}</span>} <span className="text-sm text-ink-3">({p.status})</span>
+                      <p className="mt-1 text-ink-2">{p.difference}</p>
+                      {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-sm text-cobalt underline">Source ↗</a>}
                     </li>
                   ))}
                 </ul>
-              </div>
-              <p className="text-ink-2"><strong>Fit with practice:</strong> {ev.novelty.fit.explanation} <span className="text-ink-3">Gaps: {ev.novelty.fit.capabilityGaps}.</span></p>
-              <p className="text-ink-2"><strong>Open questions:</strong> {ev.novelty.technicalQuestions.join(" · ")}</p>
-              <p className="text-xs text-ink-3">AI assessment for early-stage ideation only. No engineering, regulatory or environmental validation is implied.</p>
+              )}
             </div>
-            <Scorecard scores={ev.scores} />
+            <div>
+              <h4 className="text-sm font-semibold text-ink-2">Fit with practice</h4>
+              <p className="mt-1 text-ink-2">{ev.novelty.fit.explanation}</p>
+              {ev.novelty.fit.capabilityGaps && <p className="mt-1 text-ink-2"><strong className="text-ink">Capability gaps:</strong> {ev.novelty.fit.capabilityGaps}</p>}
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-ink-2">Open questions and unresolved risks</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-2">
+                {ev.novelty.technicalQuestions.map((q, i) => <li key={i}>{q}</li>)}
+              </ul>
+            </div>
+            <div className="md:col-span-2">
+              <h4 className="text-sm font-semibold text-ink-2">Score notes</h4>
+              <ul className="mt-1 grid gap-x-8 gap-y-1 text-ink-2 sm:grid-cols-2">
+                {SCORE_DIMS.map(([k, label]) => <li key={k}><strong className="text-ink">{label}:</strong> {ev.scores[k].note}</li>)}
+              </ul>
+            </div>
+            <p className="text-sm text-ink-3 md:col-span-2">AI assessment for early-stage ideation only. No professional architectural, engineering, regulatory or environmental validation is implied.</p>
           </div>
         </Disclosure>
       </div>
     </div>
+  );
+}
+
+const SCORE_DIMS = [
+  ["originality", "Originality"],
+  ["interestingness", "Interestingness"],
+  ["usefulness", "Usefulness"],
+  ["integrativeDepth", "Integrative depth"],
+  ["feasibility", "Preliminary feasibility"],
+] as const;
+
+/** Compact five-dimension scorecard: name, score and five-step bar — notes live in the detailed review. */
+function ScoreStrip({ scores }: { scores: Evaluation2["scores"] }) {
+  return (
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {SCORE_DIMS.map(([k, label], i) => (
+        <li key={k} title={scores[k].note} className="rounded-2xl bg-white px-4 py-3.5 ring-1 ring-ink/[0.07]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[0.95rem] font-semibold text-ink">{label}</span>
+            <span className="font-display text-xl font-bold tabular-nums">{scores[k].score}<span className="text-sm text-ink-3">/5</span></span>
+          </div>
+          <div className="mt-2 flex gap-1" role="img" aria-label={`${label} ${scores[k].score} of 5`}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <span
+                key={n}
+                className={`h-2 flex-1 origin-left animate-[grow_.5s_ease-out_both] rounded-full ${n <= scores[k].score ? (k === "feasibility" ? "bg-route" : "bg-cobalt") : "bg-ink/10"}`}
+                style={{ animationDelay: `${i * 80 + n * 40}ms` }}
+              />
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
