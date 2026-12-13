@@ -42,6 +42,7 @@ const SPARK: SparkOut = {
     { name: "Ferrari", principle: "Precision, elegance, tuned performance", icon: "car", distance: "far" },
     { name: "Lungs", principle: "Branching surfaces that breathe", icon: "lungs", distance: "far" },
   ],
+  wildcards: [],
   siteReading: null,
 };
 

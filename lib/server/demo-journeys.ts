@@ -140,7 +140,7 @@ export function journeyProvider(js: Journey[]): StudioProvider & { replay: true 
       const filler = WILDCARDS.filter((w) => !seen.has(norm(w.name)));
       const inspirations = [...deck, ...filler.map((w) => ({ ...w, id: "", origin: "library" as const }))].slice(0, 6).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
       const alternates = filler.slice(6, 12).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
-      return { botLine: "Demo journeys are ready. Pick a captured combination — or anything, and I'll tell you.", inspirations, alternates, siteReading: null };
+      return { botLine: "Demo journeys are ready. Pick a captured combination — or anything, and I'll tell you.", inspirations, alternates, wildcards: [], siteReading: null };
     },
     async concepts(t) {
       const j = journeyFor(js, t.ingredients) ?? unsupported(js);

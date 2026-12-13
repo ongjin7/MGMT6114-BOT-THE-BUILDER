@@ -11,7 +11,7 @@ export const BOT_LINES = {
   setupSite: ["Every great building starts somewhere."],
   setupPeople: ["Who are we building for?"],
   setupVision: ["What will make this building unforgettable?"],
-  sparkLoading: ["Raiding every domain I can think of…", "Rummaging through opera houses and octopuses…"],
+  sparkLoading: ["Raiding every domain I can think of…", "Rummaging through fields nobody thinks of…"],
   weirdPick: ["That's weird. I like it.", "Now we're getting somewhere strange.", "Bold. Very bold."],
   ownIdea: ["Ooh, a human original. Into the Blender it goes.", "Your idea, your fingerprints. Noted."],
   blenderEmpty: ["Drop a few ingredients in. Two is a party, three is a blend."],

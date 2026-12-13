@@ -91,6 +91,8 @@ async function responses(req, res, raw) {
     architectInstructions: typeof body.instructions === "string" && body.instructions.startsWith("# BOT the Builder — ARCHITECT Master Prompt"),
     v2Contract: typeof body.instructions === "string" && body.instructions.includes("BORROW. BLEND. BUILD."),
     structuredState: stateText.startsWith("<studio_state>"),
+    hasLenses: /exploration_lenses[^\]]*"[a-z]/.test(stateText),
+    clicheGuard: /creativity clich/.test(JSON.stringify(body)),
     stateChars: stateText.length,
     tools: (body.tools || []).map((t) => t.type),
     hasInputImage: hasImage,
@@ -101,7 +103,7 @@ async function responses(req, res, raw) {
 
   const output = [];
   let obj;
-  if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12].map(ING), siteReading: hasImage ? SITE : null };
+  if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(ING), wildcards: [19, 20, 21, 22, 23, 24].map(ING), siteReading: hasImage ? SITE : null };
   else if (format === "concepts")
     obj = {
       botLine: "[FAKE-API] concepts",

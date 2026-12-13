@@ -118,6 +118,11 @@ export function Token({
         <span aria-hidden className="absolute inset-1 rounded-full bg-white/80 shadow-[inset_0_-6px_12px_rgba(28,29,36,.06)]" />
         {human ? (
           <span className="relative max-w-[4rem] text-center font-[family-name:var(--font-caveat)] text-[1.35rem] leading-[0.9] text-ink">&ldquo;{ing.name.split(" ").slice(0, 3).join(" ")}&rdquo;</span>
+        ) : ing.icon === "spark" && ing.origin === "ai" ? (
+          // An inspiration with no matching drawing: a designed monogram, never a wrong picture.
+          <span className="relative font-display text-[1.7rem] font-extrabold uppercase tracking-tight" style={{ color: c.deep }}>
+            {ing.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("")}
+          </span>
         ) : (
           <Illustration icon={ing.icon} className="relative h-14 w-14 drop-shadow-[0_2px_0_rgba(28,29,36,.08)]" />
         )}

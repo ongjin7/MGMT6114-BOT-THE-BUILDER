@@ -42,7 +42,7 @@ export type ConceptForModel = {
   emergentValue: string;
 };
 
-export type SparkTask = { brief: Brief; images: ReferenceImage[] };
+export type SparkTask = { brief: Brief; images: ReferenceImage[]; lenses?: string[]; recent?: string[] };
 export type ConceptsTask = { brief: Brief; site: SiteAnalysis | null; ingredients: Ingredient[] };
 export type DevelopTask = ConceptsTask & {
   selected: ConceptOption[];
@@ -113,7 +113,7 @@ Rules for every task:
 6. Do not judge feasibility too early; record open technical questions instead of discarding unconventional ideas.
 7. The creative principle must shape the whole building, not a room, façade or piece of furniture.
 8. Never invent precedents, verification or sources. No claims of engineering, regulatory or environmental validation.
-9. Make the creative thinking VISIBLE. Every concept states INSPIRATION -> PRINCIPLE -> ARCHITECTURAL APPLICATION: "principle" (3–6 words) is the transferred or blended working principle; "idea" is how it works in this building. Every concept carries a "visual" brief that the platform turns into a bespoke concept sketch: choose the drawing type that best EXPLAINS this mechanism (e.g. linked clusters -> axonometric; adaptable rooms -> cutaway; airflow -> section; modular parts -> exploded axonometric; a central system with independent modules -> relationship-diagram), say what the drawing must make obvious, what must be visible, which relationships matter, the one feature to highlight, and what would misrepresent it (e.g. a literal octopus-shaped building). You are free to propose ANY architecture; nothing in the platform's visual library limits the concept.
+9. Make the creative thinking VISIBLE. Every concept states INSPIRATION -> PRINCIPLE -> ARCHITECTURAL APPLICATION: "principle" (3–6 words) is the transferred or blended working principle; "idea" is how it works in this building. Every concept carries a "visual" brief that the platform turns into a bespoke concept sketch: choose the drawing type that best EXPLAINS this mechanism (e.g. linked clusters -> axonometric; adaptable rooms -> cutaway; airflow -> section; modular parts -> exploded axonometric; a central system with independent modules -> relationship-diagram), say what the drawing must make obvious, what must be visible, which relationships matter, the one feature to highlight, and what would misrepresent it (e.g. a literal copy of the source's shape). You are free to propose ANY architecture; nothing in the platform's visual library limits the concept.
 9b. "diagram" and "board" are internal fallbacks (a schematic family and supporting materials/experience/environment). Pick the closest; they never restrict or replace the concept.
 10. Keep ONE consistent design: name, proposition, diagram, scale-up, DNA, emergent value, review and package must all describe the current concept version, and must reflect every ingredient, power-up and human contribution actually used — nothing from other concepts.
 11. Be brief: names max 5 words, principle 3–6 words, propositions 12–20 words, each scale sentence max 12, emergent value max 15, challenge max 25. "change" says in plain English what this step changed (15–20 words).
@@ -161,8 +161,8 @@ export type TaskMessages = { task: string; state: unknown };
 export function sparkMessages(t: SparkTask): TaskMessages {
   return {
     task:
-      "TASK: SPARK (Stage 1 support). Offer six inspiration ingredients responsive to this brief: source domains, experiences, systems or identities with a transferable working principle (5–10 words). Mix conceptual distances — at least two 'far', at least one 'near' — so they can drive Analogical Thinking and Creative Blending. Then six different alternates for Shuffle. Do not propose architectural solutions yet. If site reference images are attached, fill siteReading separating observed, inferred and unknown; otherwise siteReading is null.",
-    state: { brief: briefData(t.brief, null), site_images: t.images.map((i) => i.label) },
+      "TASK: SPARK (Stage 1 support). Build a pool of inspiration ingredients for THIS brief — its site, climate, culture of the location, users, programme and ambitions — each a source domain, experience, system or identity with a transferable working principle (5–10 words). Six to show now (at least one 'near', two 'middle', two 'far'), twelve different alternates for Shuffle, and six genuinely surprising 'far' wildcards for Surprise Me. All 24 must be different from each other. Diversity rules: any examples you have seen in instructions are illustrative only, never preferred; do not default to familiar creativity clichés (octopus, beehive, opera house, mechanical watch, coral reef, origami, ant colony) unless one is genuinely specific to this brief; avoid the names in recent_ingredients unless clearly the best fit; use the exploration_lenses as optional starting points for far domains. Inspirations need not match any icon. Do not propose architectural solutions yet. If site reference images are attached, fill siteReading separating observed, inferred and unknown; otherwise siteReading is null.",
+    state: { brief: briefData(t.brief, null), site_images: t.images.map((i) => i.label), exploration_lenses: t.lenses ?? [], recent_ingredients: t.recent ?? [] },
   };
 }
 

@@ -50,13 +50,12 @@ export function SketchFrame({
       </div>
     );
   }
-  // failed
-  const preview = record.error?.startsWith("Demo preview");
-  if (preview && fallback) {
+  // failed — in Demo, an honest typographic poster (never a library picture pretending to be the design)
+  if (record.mock && fallback) {
     return (
-      <div className={`relative ${className}`}>
+      <div className={`relative overflow-hidden rounded-[16px] ${className}`}>
         {fallback}
-        <span className="absolute left-2 top-2 z-30 rounded-full bg-ink/80 px-2 py-0.5 font-mono text-[0.52rem] uppercase tracking-wider text-paper">Demo preview board</span>
+        <span className="absolute bottom-2 left-2 z-30 rounded-full bg-white/85 px-2 py-0.5 font-mono text-[0.52rem] uppercase tracking-wider text-ink-3">Demo · sketch not captured</span>
       </div>
     );
   }
@@ -69,6 +68,23 @@ export function SketchFrame({
           Retry sketch
         </button>
       )}
+    </div>
+  );
+}
+
+/** Fallback that explains a concept in words only: principle, name, inspirations. */
+export function ConceptPoster({ name, principle, icons = [] }: { name: string; principle?: string; icons?: React.ReactNode[] }) {
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#fbfaf6] p-5">
+      <div aria-hidden className="absolute inset-0 opacity-70" style={{ backgroundImage: "linear-gradient(#ebe6d9 1px, transparent 1px), linear-gradient(90deg, #ebe6d9 1px, transparent 1px)", backgroundSize: "22px 22px" }} />
+      <svg aria-hidden viewBox="0 0 200 200" className="absolute -right-6 -top-6 h-40 w-40 opacity-25">
+        <path d="M20 170 L20 80 L80 50 L140 80 L140 170 M80 50 L80 140 M20 110 L140 110" fill="none" stroke="#1c1d24" strokeWidth="2" strokeDasharray="5 6" />
+      </svg>
+      <div className="relative flex gap-1.5">{icons}</div>
+      <div className="relative">
+        {principle && <p className="font-display text-[clamp(1.4rem,2.4vw,2.1rem)] font-extrabold leading-[0.95] text-cobalt">{principle}</p>}
+        <p className="mt-2 font-display text-sm font-bold uppercase tracking-tight text-ink-2">{name}</p>
+      </div>
     </div>
   );
 }

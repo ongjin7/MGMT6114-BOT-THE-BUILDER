@@ -7,11 +7,10 @@ import { BotMascot } from "@/components/brand";
 import { Button, ButtonLink, ErrorNote } from "@/components/ui";
 import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
-import { Moodboard, Specimen, type BoardSubject } from "@/components/v3/Moodboard";
-import { SketchFrame, sketchUrl } from "@/components/v3/SketchFrame";
-import { EnvironmentArt, ExperienceArt, MATERIAL_BASE, MaterialSwatch, PrincipleArt, ToolArt } from "@/components/v3/BoardArt";
+import type { BoardSubject } from "@/components/v3/Moodboard";
+import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
+import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
-import { boardDiff, boardOf } from "@/lib/v2/board";
 import { Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject } from "@/lib/project-types";
@@ -291,14 +290,18 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
   const spark = v2.spark;
   const set = activeSet(v2);
   // Board state is client-only until the architect submits: selecting, dragging, wildcards and undo cost nothing.
-  const [board, setBoard] = useDraft<{ extras: Ingredient[]; picked: string[]; shuffled: boolean; history: string[][] }>(`bot-board3-${project.id}`, () => ({
+  const [board, setBoard] = useDraft<{ extras: Ingredient[]; picked: string[]; shuffled: boolean; page?: number; history: string[][] }>(`bot-board3-${project.id}`, () => ({
     extras: (set?.ingredients ?? []).filter((i) => i.origin !== "ai"),
     picked: (set?.ingredients ?? []).map((i) => i.id),
     shuffled: false,
+    page: 0,
     history: [],
   }));
   if (!spark) return null;
-  const deck = board.shuffled ? spark.alternates : spark.inspirations;
+  // Shuffle steps through decks of six from the same SPARK call (Live: 6 + 12 alternates), no new request.
+  const decks = [spark.inspirations, ...Array.from({ length: Math.ceil(spark.alternates.length / 6) }, (_, i) => spark.alternates.slice(i * 6, i * 6 + 6))].filter((d) => d.length);
+  const page = (board.page ?? (board.shuffled ? 1 : 0)) % decks.length;
+  const deck = decks[page];
   const all = [...spark.inspirations, ...spark.alternates, ...board.extras];
   const picked = board.picked.map((pid) => all.find((a) => a.id === pid)).filter((x): x is Ingredient => !!x);
   const visible = [...deck, ...board.extras.filter((e) => !deck.some((d) => d.id === e.id))];
@@ -321,7 +324,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
           <h2 className="font-display text-3xl font-bold uppercase tracking-tight">The ingredients</h2>
           <span className="text-sm text-ink-3">Tap or drag into the Blender</span>
           <span className="ml-auto flex gap-2">
-            <GhostButton icon={<Icon name="loom" className="h-4 w-4" />} onClick={() => { setBoard((b) => ({ ...b, shuffled: !b.shuffled })); onSay("shuffle"); }}>Shuffle</GhostButton>
+            <GhostButton icon={<Icon name="loom" className="h-4 w-4" />} onClick={() => { setBoard((b) => ({ ...b, page: (page + 1) % decks.length })); onSay("shuffle"); }}>Shuffle</GhostButton>
             <GhostButton icon={<PowerIcon k="undo" className="h-4 w-4" />} disabled={!board.history.length} onClick={() => setBoard((b) => ({ ...b, picked: b.history.at(-1) ?? b.picked, history: b.history.slice(0, -1) }))}>Undo</GhostButton>
           </span>
         </div>
@@ -331,7 +334,10 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
           ))}
           <WildcardTile
             onDraw={() => {
-              const w = drawWildcard(all.map((a) => a.name));
+              // Contextual wildcards from this project's SPARK call first (Live), then the curated library.
+              const used = new Set(all.map((a) => a.name.toLowerCase()));
+              const fresh = (spark.wildcards ?? []).filter((x) => !used.has(x.name.toLowerCase()));
+              const w = fresh.length ? { ...fresh[Math.floor(Math.random() * fresh.length)], id: `wild-${Date.now().toString(36)}` } : drawWildcard(all.map((a) => a.name));
               if (w) add(w);
               onSay("wildDraw");
             }}
@@ -603,20 +609,19 @@ function devTags(v2: V2State, dev: Development): string[] {
   const parent = parentId ? v2.developments.find((d) => d.id === parentId) : null;
   return Array.from(new Set([...(parent && parent.id !== dev.id ? devTags(v2, parent) : []), ...own])).slice(0, 4);
 }
-const VARIANT = { conventional: "editorial", hybrid: "diptych", unconventional: "collage" } as const;
 const TOOL_HINT: Record<PowerUpKey, string> = {
-  fuse: "Melt two directions into one",
-  borrow: "Steal a principle from elsewhere",
-  wild: "Take a distant, unexpected leap",
-  break: "Crack the most predictable part",
-  twist: "Add your own move",
+  fuse: "Combine two designs",
+  borrow: "Introduce a new inspiration",
+  wild: "Make it more unconventional",
+  break: "Challenge a conventional feature",
+  twist: "Add your own creative idea",
 };
 
 function IngredientDots({ tags, ingredients }: { tags: string[]; ingredients: Ingredient[] }) {
   const used = tags.map((t) => ingredients.find((i) => i.name.toLowerCase() === t.toLowerCase())).filter((x): x is Ingredient => !!x);
   if (!used.length) return null;
   return (
-    <span className="flex -space-x-2" aria-label={`Uses ${used.map((u) => u.name).join(", ")}`}>
+    <span className="flex -space-x-2" aria-label={`Inspired by ${used.map((u) => u.name).join(", ")}`}>
       {used.map((u) => (
         <span key={u.id} title={u.name} className="flex h-7 w-7 items-center justify-center rounded-full bg-white ring-2 ring-paper">
           {u.origin === "human" ? <span className="hand text-sm">“”</span> : <Illustration icon={u.icon} className="h-5 w-5" />}
@@ -625,6 +630,16 @@ function IngredientDots({ tags, ingredients }: { tags: string[]; ingredients: In
     </span>
   );
 }
+
+const posterIcons = (tags: string[], ingredients: Ingredient[]) =>
+  tags
+    .map((t) => ingredients.find((i) => i.name.toLowerCase() === t.toLowerCase()))
+    .filter((x): x is Ingredient => !!x && x.origin !== "human")
+    .map((u) => (
+      <span key={u.id} className="flex h-9 w-9 items-center justify-center rounded-full bg-white ring-1 ring-ink/10">
+        <Illustration icon={u.icon} className="h-6 w-6" />
+      </span>
+    ));
 
 function Workbench({
   v2,
@@ -642,6 +657,7 @@ function Workbench({
   onCancel?: () => void;
 }) {
   const set = activeSet(v2)!;
+  const sk = useSk();
   const [picked, setPicked] = useState<string[]>([]);
   const [powers, setPowers] = useState<PowerUpKey[]>([]);
   const [twist, setTwist] = useState("");
@@ -649,82 +665,116 @@ function Workbench({
   const [ownDir, setOwnDir] = useState("");
   const [ownOpen, setOwnOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  const [fuseHint, setFuseHint] = useState(false);
   const sayFor: Record<PowerUpKey, BotMoment> = { fuse: "powerFuse", borrow: "powerBorrow", wild: "powerWild", break: "powerBreak", twist: "powerTwist" };
 
-  type Obj = { key: string; name: string; subject?: BoardSubject; sketchId?: string };
+  type Obj = { key: string; name: string; principle?: string; tags: string[]; sketchId?: string };
   const objects: Obj[] = [
-    ...(base ? [{ key: base.id, name: base.name, subject: { name: base.name, diagram: base.diagram, board: base.board, tags: devTags(v2, base) }, sketchId: base.id }] : []),
-    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, subject: c, sketchId: c.id })),
-    ...(ownDir.trim() ? [{ key: "own", name: "Your direction" }] : []),
+    ...(base ? [{ key: base.id, name: base.name, principle: base.principle, tags: devTags(v2, base), sketchId: base.id }] : []),
+    ...set.concepts.filter((c) => picked.includes(c.id)).map((c) => ({ key: c.id, name: c.name, principle: c.principle, tags: c.tags, sketchId: c.id })),
+    ...(ownDir.trim() ? [{ key: "own", name: "Your direction", tags: [] }] : []),
   ];
   const canFuse = objects.length >= 2;
-  const fused = powers.includes("fuse") && canFuse;
   const effective = powers.filter((p) => (p === "fuse" ? canFuse : p === "twist" ? !!twist.trim() : true));
-  const canGo = objects.length > 0 && !(powers.includes("twist") && !twist.trim());
+  const selectedAny = objects.length > 0;
+  const canKeep = !base && objects.length === 1;
+  const canRemix = selectedAny && effective.length > 0 && !(powers.includes("twist") && !twist.trim());
+  const togglePick = (id: string) => {
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    setFuseHint(false);
+  };
   const toggleP = (k: PowerUpKey) => {
+    if (k === "fuse" && !canFuse && !powers.includes("fuse")) {
+      setFuseHint(true);
+      return;
+    }
     const on = powers.includes(k);
     setPowers((x) => (on ? x.filter((p) => p !== k) : [...x, k]));
     if (!on) onSay(sayFor[k]);
   };
-  const anyPicked = picked.length > 0;
-  const sk = useSk();
+  const first = objects[0]?.name ?? "your design";
+  const action: Record<PowerUpKey, string> = {
+    fuse: `Combine ${objects.map((o) => `“${o.name}”`).join(" and ")} into one design.`,
+    borrow: `Bring in a working principle from ${domain.trim() || "a new inspiration"}.`,
+    wild: `Push “${first}” somewhere far more unconventional.`,
+    break: `Challenge the most predictable part of “${first}”.`,
+    twist: twist.trim() ? `Apply your idea: “${twist.trim()}”.` : "Write your idea below.",
+  };
+  const submit = (withTools: boolean) =>
+    onDevelop({
+      conceptIds: picked,
+      baseDevelopmentId: base?.id ?? null,
+      powerUps: withTools ? effective : [],
+      twist: withTools ? twist.trim() : "",
+      borrowDomain: withTools ? domain.trim() : "",
+      ownDirection: base ? "" : ownDir.trim(),
+    });
+
+  const compact = selectedAny || !!base;
+  // First pick: bring the workspace into view so tools and actions are visible without hunting.
+  const yoursRef = useRef<HTMLElement>(null);
+  const wasSelected = useRef(false);
+  useEffect(() => {
+    if (selectedAny && !wasSelected.current) yoursRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    wasSelected.current = selectedAny;
+  }, [selectedAny]);
 
   return (
-    <div className="mt-10">
-      {!base && (
-        <>
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-            <h2 className="font-display text-3xl font-bold uppercase tracking-tight">Three directions</h2>
-            <span className="text-sm text-ink-3">Pick one, combine two, or bring your own</span>
-            <button onClick={onBackToSpark} className="ml-auto font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Change ingredients</button>
-          </div>
-          <div className="mt-8 grid gap-8 md:grid-cols-3">
-            {set.concepts.map((c, i) => {
-              const on = picked.includes(c.id);
-              return (
-                <article key={c.id} style={{ animationDelay: `${i * 110}ms` }} className={`flex animate-rise flex-col transition duration-300 ${anyPicked && !on ? "opacity-60 hover:opacity-100" : ""}`}>
-                  <button
-                    onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
-                    aria-pressed={on}
-                    aria-label={`${c.name}: ${c.idea}`}
-                    className={`group relative rounded-[22px] bg-white p-2.5 text-left outline-none transition duration-300 focus-visible:ring-4 focus-visible:ring-cobalt/30 ${
-                      on ? "-translate-y-1.5 shadow-[0_30px_60px_-30px_rgba(23,37,143,.75)] ring-2 ring-cobalt" : "shadow-[0_14px_40px_-30px_rgba(28,29,36,.6)] ring-1 ring-ink/[0.06] hover:-translate-y-1 hover:shadow-[0_26px_50px_-30px_rgba(23,37,143,.6)]"
-                    }`}
-                  >
-                    <SketchFrame
-                      record={sk.rec(c.id)}
-                      pending={sk.pending(c.id)}
-                      alt={`Concept sketch: ${c.name}`}
-                      className="aspect-[4/5] transition duration-500 group-hover:scale-[1.01]"
-                      fallback={<Moodboard subject={c} ingredients={set.ingredients} variant={VARIANT[c.logic]} />}
-                    />
-                    <div className="px-1.5 pb-1 pt-3.5">
-                      <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>
-                      <h3 className="mt-1 font-display text-[1.75rem] font-bold uppercase leading-[0.95] tracking-tight">{c.name}</h3>
-                      {/* inspiration → principle → application */}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="From inspiration to principle">
+    <div className="mt-8">
+      {/* ---------------- the three directions ---------------- */}
+      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+        <h2 className="font-display text-3xl font-bold uppercase tracking-tight">{base ? "Remix your design" : "Three directions"}</h2>
+        <span className="text-sm text-ink-3">{base ? "Add another direction to fuse, or pick your tools" : compact ? "Tap to switch, or pick two to fuse" : "Pick the one to make yours"}</span>
+        <span className="ml-auto flex gap-4">
+          {onCancel && <button onClick={onCancel} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">Cancel</button>}
+          {!base && <button onClick={onBackToSpark} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-cobalt">← Change ingredients</button>}
+        </span>
+      </div>
+
+      <div className={`mt-6 grid gap-5 ${compact ? "grid-cols-3" : "md:grid-cols-3"}`}>
+        {set.concepts.map((c, i) => {
+          const on = picked.includes(c.id);
+          const poster = <ConceptPoster name={c.name} principle={c.principle} icons={posterIcons(c.tags, set.ingredients)} />;
+          return (
+            <article key={c.id} style={{ animationDelay: `${i * 90}ms` }} className="flex min-w-0 animate-rise flex-col">
+              <button
+                onClick={() => togglePick(c.id)}
+                aria-pressed={on}
+                aria-label={`${c.name}: ${c.idea}`}
+                className={`group relative overflow-hidden rounded-[22px] bg-white text-left outline-none transition duration-300 focus-visible:ring-4 focus-visible:ring-cobalt/30 ${
+                  on ? "shadow-[0_26px_50px_-28px_rgba(23,37,143,.75)] ring-[3px] ring-cobalt" : "shadow-[0_14px_40px_-30px_rgba(28,29,36,.6)] ring-1 ring-ink/[0.06] hover:-translate-y-1 hover:shadow-[0_26px_50px_-30px_rgba(23,37,143,.6)]"
+                } ${compact && !on ? "opacity-75 hover:opacity-100" : ""}`}
+              >
+                <SketchFrame
+                  record={sk.rec(c.id)}
+                  pending={sk.pending(c.id)}
+                  alt={`Concept sketch: ${c.name}`}
+                  className={`${compact ? "aspect-[16/10]" : "aspect-square"} rounded-none transition-all duration-500`}
+                  fit="contain"
+                  fallback={poster}
+                />
+                <div className={compact ? "px-3 py-2.5" : "px-4 pb-4 pt-3.5"}>
+                  {!compact && <span className={`eyebrow ${c.logic === "unconventional" ? "text-route" : c.logic === "hybrid" ? "text-cobalt" : "text-ink-3"}`}>{LOGIC_LABEL[c.logic]}</span>}
+                  <h3 className={`font-display font-bold uppercase leading-[0.95] tracking-tight ${compact ? "truncate text-base sm:text-lg" : "mt-1 text-[1.7rem]"}`}>{c.name}</h3>
+                  {!compact && (
+                    <>
+                      <p className="mt-2 text-[1rem] leading-snug text-ink-2">{c.idea}</p>
+                      <div className="mt-3 flex items-center gap-2">
                         <IngredientDots tags={c.tags} ingredients={set.ingredients} />
-                        {c.principle && (
-                          <>
-                            <span aria-hidden className="text-ink-3">→</span>
-                            <span className="rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{c.principle}</span>
-                          </>
-                        )}
+                        {c.principle && <span className="truncate text-[0.82rem] font-semibold text-cobalt">{c.principle}</span>}
                       </div>
-                      <p className="mt-2 text-[0.95rem] leading-snug text-ink-2">{c.idea}</p>
-                    </div>
-                    <span className={`absolute right-4 top-4 z-30 flex h-8 w-8 items-center justify-center rounded-full text-sm shadow-md transition ${on ? "scale-100 bg-cobalt text-white" : "scale-75 bg-white/90 text-ink-3 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}>{on ? "✓" : "+"}</span>
-                  </button>
-                  {sk.rec(c.id)?.status === "failed" && sk.live && (
-                    <button onClick={() => sk.retry("concept", c.id, [c.id])} className="mt-2 self-start px-3 font-mono text-[0.66rem] uppercase tracking-wider text-route hover:text-ink">
-                      ↻ Retry this sketch
-                    </button>
+                    </>
                   )}
-                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-3 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
-                    {why === c.id ? "− Hide reasoning" : "+ How it works"}
+                </div>
+                <span className={`absolute right-3 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-full text-sm shadow-md transition ${on ? "bg-cobalt text-white" : "bg-white/95 text-ink-2 opacity-0 group-hover:opacity-100"}`}>{on ? "✓" : "+"}</span>
+              </button>
+              {!compact && (
+                <>
+                  <button onClick={() => setWhy(why === c.id ? null : c.id)} className="mt-2 self-start px-2 font-mono text-[0.68rem] uppercase tracking-wider text-ink-3 hover:text-cobalt" aria-expanded={why === c.id}>
+                    {why === c.id ? "− Hide reasoning" : "+ Why this works"}
                   </button>
                   {why === c.id && (
-                    <div className="animate-rise px-3 pt-1 text-sm text-ink-2">
+                    <div className="animate-rise px-2 pt-1 text-sm text-ink-2">
                       <p>{c.how}</p>
                       <p className="mt-2 text-xs text-ink-3">
                         {c.mechanism === "analogy" ? "Analogical Thinking" : c.mechanism === "blend" ? "Creative Blending" : "Analogical Thinking + Creative Blending"}
@@ -732,148 +782,118 @@ function Workbench({
                       </p>
                     </div>
                   )}
-                </article>
-              );
-            })}
-          </div>
-          <div className="mt-6 px-3">
-            {!ownOpen ? (
-              <button onClick={() => setOwnOpen(true)} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">+ None of these? Bring your own direction</button>
-            ) : (
-              <input autoFocus value={ownDir} onChange={(e) => setOwnDir(e.target.value)} maxLength={240} placeholder="Your direction, in a line" className="hand w-full max-w-xl border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />
-            )}
-          </div>
-        </>
+                </>
+              )}
+              {sk.rec(c.id)?.status === "failed" && sk.live && (
+                <button onClick={() => sk.retry("concept", c.id, [c.id])} className="mt-1.5 self-start px-2 font-mono text-[0.66rem] uppercase tracking-wider text-route hover:text-ink">↻ Retry sketch</button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      {!base && (
+        <div className="mt-4 px-1">
+          {!ownOpen ? (
+            <button onClick={() => setOwnOpen(true)} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">+ None of these? Bring your own direction</button>
+          ) : (
+            <input autoFocus value={ownDir} onChange={(e) => setOwnDir(e.target.value)} maxLength={240} placeholder="Your direction, in a line" className="hand w-full max-w-xl border-b-2 border-signal bg-transparent py-1 text-2xl outline-none" />
+          )}
+        </div>
       )}
 
-      {/* The Fusion Lab — the Blender's sibling for concepts */}
-      {(objects.length > 0 || base) && (
-        <section className="mt-14 animate-rise" aria-label="Fusion Lab">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h3 className="font-display text-3xl font-bold uppercase tracking-tight">{base ? `Remix “${base.name}”` : "The Fusion Lab"}</h3>
-            {onCancel && <button onClick={onCancel} className="font-mono text-xs uppercase tracking-wider text-ink-3 hover:text-ink">Cancel</button>}
-          </div>
-          <div className="mt-6 grid items-center gap-10 overflow-x-clip lg:grid-cols-[minmax(0,400px)_1fr]">
-            {/* the lab table */}
-            <div className="relative mx-auto h-[360px] w-[360px] shrink-0 max-sm:-my-4 max-sm:scale-[.86]">
-              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_35%,#ffffff_0%,#f6f3ea_50%,#e4ded0_100%)] shadow-[inset_0_-18px_40px_rgba(28,29,36,.12),0_30px_60px_-34px_rgba(28,29,36,.55)] ring-1 ring-ink/10" />
-              <svg viewBox="0 0 360 360" className={`absolute inset-0 ${fused ? "animate-[orbit_10s_linear_infinite]" : ""}`} aria-hidden>
-                <circle cx="180" cy="180" r="160" fill="none" stroke="#1c1d24" strokeOpacity=".18" strokeDasharray="2 8" />
-                <circle cx="180" cy="180" r="118" fill="none" stroke="#293fd5" strokeOpacity=".12" />
-                {fused && <path d="M80 180 C 130 110, 230 250, 280 180" fill="none" stroke="#f1cf54" strokeWidth="4" strokeLinecap="round" />}
-              </svg>
-              {objects.map((o, i) => {
-                const n = objects.length;
-                const spread = fused ? 34 : n > 1 ? 82 : 0;
-                const a = n > 1 ? (i / n) * Math.PI * 2 + Math.PI : 0;
-                const x = 180 + Math.cos(a) * spread;
-                const y = 170 + Math.sin(a) * spread * 0.55;
-                return (
-                  <div key={o.key} className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-700 ease-out" style={{ left: x, top: y, zIndex: 10 + i }}>
-                    <div className={`relative flex flex-col items-center ${i === 0 ? "animate-[slide-in-left_.5s_ease-out]" : "animate-[slide-in-right_.5s_ease-out]"}`}>
-                      {o.subject ? (
-                        <div className="relative">
-                          {o.sketchId && sk.rec(o.sketchId)?.asset ? (
-                            <div className={`overflow-hidden rounded-full bg-white shadow-[0_12px_28px_-16px_rgba(23,37,143,.7)] ring-4 ring-white ${n > 2 ? "h-28 w-28" : "h-36 w-36"}`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={sketchUrl(sk.rec(o.sketchId)!.asset!.key)} alt="" className="h-full w-full scale-[1.35] object-cover" />
-                            </div>
-                          ) : (
-                            <Specimen subject={o.subject} ingredients={set.ingredients} className={n > 2 ? "h-28 w-28" : "h-36 w-36"} />
-                          )}
-                          {i === 0 && powers.includes("break") && (
-                            <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 animate-pop" aria-hidden>
-                              <path d="M52 2 L44 30 L58 46 L40 70 L50 98" fill="none" stroke="#e2402a" strokeWidth="3.5" strokeLinejoin="round" />
-                            </svg>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="hand flex h-32 w-32 items-center justify-center rounded-full bg-signal-50 p-4 text-center text-xl leading-tight ring-4 ring-white">“{ownDir}”</div>
-                      )}
-                      {!fused && <span className="mt-1.5 max-w-[10rem] truncate rounded-full bg-white px-2.5 py-0.5 font-display text-[0.8rem] font-bold uppercase shadow-sm ring-1 ring-ink/10">{o.name}</span>}
-                    </div>
+      {/* ---------------- MAKE IT YOURS ---------------- */}
+      {selectedAny && (
+        <section ref={yoursRef} className="mt-10 scroll-mt-24 animate-rise" aria-label="Make it yours">
+          <h3 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase tracking-tight">Make it yours</h3>
+          <div className="mt-5 grid items-start gap-8 lg:grid-cols-[1.15fr_1fr]">
+            {/* the design(s) on the bench */}
+            <div className={`relative grid items-center gap-4 ${objects.length > 1 ? "grid-cols-2" : ""}`}>
+              {objects.map((o, i) => (
+                <figure key={o.key} className="relative min-w-0">
+                  <div className={`relative overflow-hidden rounded-[22px] bg-white ring-1 ring-ink/5 transition ${powers.length ? "ring-2 ring-signal" : ""}`}>
+                    {o.sketchId ? (
+                      <SketchFrame
+                        record={sk.rec(o.sketchId)}
+                        pending={sk.pending(o.sketchId)}
+                        alt={o.name}
+                        className={objects.length > 1 ? "aspect-[3/4] rounded-none" : "aspect-[4/3] rounded-none"}
+                        fit={objects.length > 1 ? "cover" : "contain"}
+                        fallback={<ConceptPoster name={o.name} principle={o.principle} icons={posterIcons(o.tags, set.ingredients)} />}
+                      />
+                    ) : (
+                      <div className={`hand flex items-center justify-center bg-signal-50 p-6 text-center text-2xl ${objects.length > 1 ? "aspect-[3/4]" : "aspect-[4/3]"}`}>“{ownDir}”</div>
+                    )}
+                    {/* attached tools, pinned to the design they act on */}
+                    {i === 0 && powers.length > 0 && (
+                      <div className="absolute left-3 top-3 z-30 flex flex-wrap gap-1.5">
+                        {powers.map((k) => (
+                          <span key={k} className="flex animate-pop items-center gap-1.5 rounded-full bg-ink py-1 pl-1 pr-2.5 text-signal shadow-lg">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white"><ToolArt k={k} className="h-5 w-5" /></span>
+                            <span className="font-mono text-[0.6rem] uppercase tracking-wider">{SHORT[k]}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {i === 0 && powers.includes("twist") && twist.trim() && <span className="hand absolute bottom-3 right-3 z-30 max-w-[70%] rotate-[-3deg] rounded-md bg-signal-50/95 px-2 py-0.5 text-xl leading-tight text-route shadow ring-1 ring-signal">“{twist.trim()}”</span>}
                   </div>
-                );
-              })}
-              {fused && (
-                <span className="absolute left-1/2 top-[74%] z-20 max-w-[18rem] -translate-x-1/2 animate-pop rounded-full bg-ink px-3 py-1 text-center font-display text-[0.8rem] font-bold uppercase leading-tight text-signal shadow">
-                  {objects.map((o) => o.name).join(" + ")}
+                  <figcaption className="mt-2 truncate font-display text-lg font-bold uppercase">{o.name}</figcaption>
+                </figure>
+              ))}
+              {objects.length > 1 && (
+                <span aria-hidden className={`absolute left-1/2 top-[42%] z-20 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-lg ring-4 ring-paper transition ${powers.includes("fuse") ? "bg-signal" : "bg-white"}`}>
+                  {powers.includes("fuse") ? <ToolArt k="fuse" className="h-8 w-8" /> : <span className="text-xl text-ink-3">+</span>}
                 </span>
               )}
-              {/* attached tools orbit the table */}
-              {powers.map((k, i) => {
-                const a = -Math.PI / 2 + (i - (powers.length - 1) / 2) * 0.5;
-                return (
-                  <span key={k} aria-hidden className="absolute z-30 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 animate-pop items-center justify-center rounded-full bg-white shadow-lg ring-2 ring-signal" style={{ left: 180 + Math.cos(a) * 166, top: 180 + Math.sin(a) * 166 }}>
-                    <ToolArt k={k} className="h-8 w-8" />
-                  </span>
-                );
-              })}
-              {powers.includes("borrow") && <span className="absolute bottom-6 left-1/2 z-30 -translate-x-1/2 -rotate-3 animate-pop rounded-sm bg-cobalt px-2 py-1 font-mono text-[0.6rem] uppercase tracking-wider text-white shadow">Borrowing · {domain || "a new domain"}</span>}
-              {powers.includes("twist") && twist && <span className="hand absolute bottom-14 right-2 z-30 max-w-[11rem] rotate-[-4deg] animate-pop text-xl leading-tight text-route">“{twist}”</span>}
             </div>
 
-            {/* the tool tray */}
-            <div>
-              <div role="toolbar" aria-label="Creative power-ups" className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+            {/* the tools and the request */}
+            <div className="lg:sticky lg:top-24">
+              <div role="toolbar" aria-label="Creative tools" className="grid gap-2">
                 {POWER_UPS.map((p) => {
                   const on = powers.includes(p.key);
-                  const disabled = p.key === "fuse" && !canFuse && !on;
+                  const needsTwo = p.key === "fuse" && !canFuse && !on;
                   return (
-                    <button
-                      key={p.key}
-                      onClick={() => toggleP(p.key)}
-                      disabled={disabled}
-                      aria-pressed={on}
-                      title={`${TOOL_HINT[p.key]}${disabled ? " (needs two directions)" : ""}`}
-                      aria-label={`${SHORT[p.key]}: ${p.hint}`}
-                      className={`group flex flex-col items-center gap-1.5 rounded-2xl px-2 pb-2.5 pt-3 transition duration-300 disabled:cursor-not-allowed disabled:opacity-35 ${
-                        on ? "-translate-y-1 bg-ink text-signal shadow-[0_16px_30px_-18px_rgba(28,29,36,.9)]" : "bg-white text-ink ring-1 ring-ink/[0.07] hover:-translate-y-1 hover:shadow-[0_16px_30px_-22px_rgba(23,37,143,.6)]"
-                      }`}
-                    >
-                      <span className={`flex h-12 w-12 items-center justify-center rounded-full transition duration-500 ${on ? "rotate-[-8deg] bg-white/95" : "bg-paper group-hover:rotate-[-8deg]"}`}>
-                        <ToolArt k={p.key} className="h-9 w-9" />
-                      </span>
-                      <span className="font-mono text-[0.62rem] uppercase tracking-wider">{SHORT[p.key]}</span>
-                    </button>
+                    <div key={p.key}>
+                      <button
+                        onClick={() => toggleP(p.key)}
+                        aria-pressed={on}
+                        aria-label={`${SHORT[p.key]}: ${TOOL_HINT[p.key]}`}
+                        className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition duration-200 ${on ? "bg-ink text-paper shadow-[0_14px_30px_-18px_rgba(28,29,36,.9)]" : "bg-white ring-1 ring-ink/[0.07] hover:ring-cobalt/40"}`}
+                      >
+                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${on ? "bg-white" : "bg-paper"}`}>
+                          <ToolArt k={p.key} className="h-8 w-8" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block font-display text-lg font-bold uppercase leading-none ${on ? "text-signal" : ""}`}>{SHORT[p.key]}</span>
+                          <span className={`mt-1 block text-sm ${on ? "text-paper/80" : "text-ink-2"}`}>{on ? action[p.key] : needsTwo ? "Select a second design above to fuse" : TOOL_HINT[p.key]}</span>
+                        </span>
+                        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${on ? "bg-signal text-ink" : "ring-1 ring-ink/20 text-ink-3"}`}>{on ? "✓" : "+"}</span>
+                      </button>
+                      {p.key === "fuse" && fuseHint && !canFuse && <p className="mt-1 px-3 text-sm text-route">Fusing needs two designs — tap a second direction above.</p>}
+                      {p.key === "borrow" && on && <input autoFocus value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… e.g. coral reefs (optional)" className="mt-1.5 w-full rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
+                      {p.key === "twist" && on && <input autoFocus value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your idea, in a few words" className="hand mt-1.5 w-full rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
+                    </div>
                   );
                 })}
-                <button
-                  onClick={() => setPowers([])}
-                  disabled={!powers.length}
-                  title="Clear the planned moves"
-                  className="group flex flex-col items-center gap-1.5 rounded-2xl bg-white px-2 pb-2.5 pt-3 text-ink-2 ring-1 ring-ink/[0.07] transition hover:-translate-y-1 disabled:opacity-35"
-                >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-paper"><ToolArt k="undo" className="h-9 w-9" /></span>
-                  <span className="font-mono text-[0.62rem] uppercase tracking-wider">Undo</span>
-                </button>
               </div>
-              <p className="mt-3 min-h-5 text-sm text-ink-3">
-                {powers.length ? powers.map((k) => TOOL_HINT[k]).join(" · ") : base ? "Pick the moves for this remix" : "Add tools, or develop it as it is"}
-              </p>
-              {(powers.includes("borrow") || powers.includes("twist")) && (
-                <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-                  {powers.includes("borrow") && <input value={domain} onChange={(e) => setDomain(e.target.value)} maxLength={60} placeholder="Borrow from… (optional)" className="flex-1 rounded-full bg-white px-4 py-2 text-sm outline-none ring-1 ring-ink/15 focus:ring-cobalt" />}
-                  {powers.includes("twist") && <input value={twist} onChange={(e) => setTwist(e.target.value)} maxLength={240} placeholder="Your twist, in a few words" className="hand flex-1 rounded-full bg-white px-4 py-1 text-xl outline-none ring-1 ring-signal focus:ring-2" />}
-                </div>
-              )}
-              <div className="mt-7">
-                <PrimaryCta
-                  disabled={!canGo}
-                  onClick={() =>
-                    onDevelop({
-                      conceptIds: picked,
-                      baseDevelopmentId: base?.id ?? null,
-                      powerUps: effective,
-                      twist: twist.trim(),
-                      borrowDomain: domain.trim(),
-                      ownDirection: base ? "" : ownDir.trim(),
-                    })
-                  }
-                >
-                  {effective.length || objects.length > 1 ? "Remix my design" : "Develop this concept"}
+
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                {canKeep && (
+                  <button
+                    onClick={() => submit(false)}
+                    title="Develop this concept across home, shared spaces and the whole building — no extra challenge"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-3.5 font-mono text-[0.78rem] uppercase tracking-[0.12em] ring-1 ring-ink/25 transition hover:bg-white"
+                  >
+                    Keep this concept
+                  </button>
+                )}
+                <PrimaryCta disabled={!canRemix} onClick={() => submit(true)} className="flex-1 justify-center">
+                  Remix my design
                 </PrimaryCta>
               </div>
+              <p className="mt-2 text-xs text-ink-3">
+                {canRemix ? "BOT redraws the design and develops it from the home to the whole building." : canKeep ? "Keep it as it is, or add a tool to remix it." : "Add a tool to remix."}
+              </p>
             </div>
           </div>
         </section>
@@ -910,16 +930,6 @@ function Reveal({
   const actions: PowerUpKey[] = dev.refinedFrom ? [] : dev.inputs.powerUps;
   const chain = lineage(v2, dev.id);
   const scale = effectiveScale(dev);
-  const tags = devTags(v2, dev);
-  const after: BoardSubject = { name: dev.name, diagram: dev.diagram, board: dev.board, tags };
-  const before = sources[0] ? boardOf(sources[0]) : null;
-  const diff = boardDiff(before, boardOf(after));
-  const principleChanged = !!sources[0] && JSON.stringify(sources[0].diagram) !== JSON.stringify(dev.diagram);
-  const newIngredients = new Set(tags.filter((t) => sources.length > 0 && !sources.some((s) => s.tags.includes(t))));
-  const b = boardOf(after);
-  const hero = set.ingredients.find((i) => tags[0] && i.name.toLowerCase() === tags[0].toLowerCase());
-  const dom = hero && hero.origin !== "human" ? DOMAIN[DOMAIN_OF[hero.icon] ?? "mechanism"] : DOMAIN.city;
-  const single = !parent && sources.length === 1 ? (sources[0] as ConceptOption) : null;
   const sourceIds = parent ? [parent.id] : (sources as ConceptOption[]).map((c) => c.id);
   const sk = useSk();
   const look = dev.transformation?.visibleDifferences ?? [];
@@ -946,22 +956,22 @@ function Reveal({
       </nav>
 
       {/* original → creative action → new concept */}
-      <section className="mt-8 grid items-center gap-6 lg:grid-cols-[0.8fr_auto_1.35fr]" aria-label="Transformation">
+      <section className="mt-8 grid items-start gap-5 md:grid-cols-[1fr_auto_1fr]" aria-label="Transformation">
         <div>
           <div className={`grid gap-3 ${sources.length > 1 ? "grid-cols-2" : ""}`}>
             {sources.length ? (
               sources.map((s, i) => (
-                <div key={s.name} className="rounded-[18px] bg-white p-2 ring-1 ring-ink/5">
-                  <SketchFrame record={sk.rec(sourceIds[i])} pending={sk.pending(sourceIds[i])} dim alt={`Before: ${s.name}`} className="aspect-square" fallback={<Moodboard subject={s} ingredients={set.ingredients} compact />} />
+                <div key={s.name} className="overflow-hidden rounded-[22px] bg-white ring-1 ring-ink/5">
+                  <SketchFrame record={sk.rec(sourceIds[i])} pending={sk.pending(sourceIds[i])} alt={`Before: ${s.name}`} className={`${sources.length > 1 ? "aspect-[3/4]" : "aspect-square"} rounded-none`} fallback={<ConceptPoster name={s.name} principle={(s as ConceptOption).principle} />} />
                 </div>
               ))
             ) : (
               <div className="hand flex aspect-[3/2] items-center justify-center rounded-[18px] bg-signal-50 p-6 text-center text-2xl">“{dev.inputs.ownDirection || "Your direction"}”</div>
             )}
           </div>
-          <p className="mt-2 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
+          <p className="mt-2 font-display text-lg font-bold uppercase text-ink-3">Before · {sources.map((s) => s.name).join(" + ") || "Your direction"}</p>
         </div>
-        <div className="flex flex-row items-center justify-center gap-2 lg:flex-col">
+        <div className="flex flex-row items-center justify-center gap-2 self-center md:flex-col">
           {actions.length ? (
             actions.map((k) => (
               <span key={k} className="flex animate-pop items-center gap-2 rounded-full bg-ink py-1 pl-1 pr-3 text-signal shadow-lg">
@@ -975,26 +985,18 @@ function Reveal({
           <svg viewBox="0 0 60 24" className="h-6 w-14" aria-hidden><path d="M2 12 C 20 2, 40 22, 56 12" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" /><path d="M48 6l8 6-8 6" fill="none" stroke="#e2402a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
         <div>
-          <div className="max-w-[520px] rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-1 ring-ink/5">
+          <div className="overflow-hidden rounded-[22px] bg-white shadow-[0_30px_60px_-34px_rgba(23,37,143,.7)] ring-2 ring-cobalt">
             <SketchFrame
               record={sk.rec(dev.id)}
               pending={sk.pending(dev.id)}
               alt={`After: ${dev.name}`}
-              className="aspect-square animate-pop"
+              className="aspect-square animate-pop rounded-none"
               onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
-              fallback={
-            <Moodboard
-              subject={after}
-              ingredients={set.ingredients}
-              variant={tags.length >= 2 ? "diptych" : single ? VARIANT[single.logic] : "editorial"}
-              highlight={{ ...diff, principle: principleChanged, ingredients: newIngredients }}
-              borrowed={dev.inputs.powerUps.includes("borrow") ? dev.inputs.borrowDomain || undefined : undefined}
-              twist={dev.inputs.powerUps.includes("twist") ? dev.inputs.twist || undefined : undefined}
-            />
-              }
+              fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
             />
           </div>
-          <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.2rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
+          <p className="mt-2 font-display text-lg font-bold uppercase text-cobalt">After</p>
+          <h2 className="mt-1 font-display text-[clamp(1.9rem,3.4vw,2.8rem)] font-extrabold uppercase leading-none tracking-tight">{dev.name}</h2>
           {dev.principle && <span className="mt-2 inline-block rounded-full bg-cobalt-50 px-2.5 py-0.5 text-[0.8rem] font-semibold text-cobalt">{dev.principle}</span>}
           <p className="mt-1.5 text-ink-2">{dev.proposition}</p>
           {look.length > 0 && (
@@ -1011,64 +1013,13 @@ function Reveal({
         <p className="rounded-2xl bg-ink px-6 py-5 text-paper"><span className="eyebrow block text-signal">Why it matters</span><span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{dev.emergentValue}</span></p>
       </div>
 
-      {/* whole-building scale-up: one principle, three scales */}
-      <section className="mt-16" aria-label="Whole-building scale-up">
-        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-          <h3 className="font-display text-3xl font-bold uppercase tracking-tight">One idea, three scales</h3>
-          <span className="text-sm text-ink-3">The same principle shapes every level</span>
-        </div>
-        <div className="mt-6 grid gap-6 md:grid-cols-3">
-          <ScaleItem
-            label={sk.scale.micro}
-            sub="Micro · individual experience"
-            text={scale.micro}
-            edited={!!dev.scaleEdits.micro}
-            onEdit={(v) => onEditScale(dev.id, "micro", v)}
-            art={
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl" style={{ background: dom.tint }}>
-                <ExperienceArt k={b.experience} colour={dom.accent} className="absolute inset-[6%] h-[88%] w-[70%]" />
-                <div className="absolute bottom-3 right-3 h-[42%] w-[30%] overflow-hidden rounded-lg shadow-md ring-2 ring-white"><MaterialSwatch k={b.materials[0]} className="h-full w-full" /></div>
-              </div>
-            }
-          />
-          <ScaleItem
-            label={sk.scale.meso}
-            sub="Meso · shared spaces and relationships"
-            text={scale.meso}
-            edited={!!dev.scaleEdits.meso}
-            onEdit={(v) => onEditScale(dev.id, "meso", v)}
-            art={
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-ink/5" style={{ background: `linear-gradient(160deg, #ffffff, ${dom.tint})` }}>
-                {/* a magnified detail of the principle: where neighbours meet */}
-                <div className="absolute left-[10%] top-1/2 aspect-square h-[82%] -translate-y-1/2 overflow-hidden rounded-full bg-[#fbfaf6] shadow-[0_14px_30px_-18px_rgba(28,29,36,.6)] ring-4 ring-white">
-                  <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-0 h-full w-full scale-[2.1]" />
-                </div>
-                <div className="absolute bottom-[10%] right-[7%] aspect-square h-[46%] overflow-hidden rounded-xl shadow-md ring-2 ring-white" style={{ background: b.environment === "night-glow" ? "#141a3a" : "#ffffff" }}>
-                  <EnvironmentArt k={b.environment} colour={dom.accent} className="h-full w-full" />
-                </div>
-                <div className="absolute right-[7%] top-[10%] aspect-square h-[26%] overflow-hidden rounded-lg shadow ring-2 ring-white"><MaterialSwatch k={b.materials[1] ?? b.materials[0]} className="h-full w-full" /></div>
-              </div>
-            }
-          />
-          <ScaleItem
-            label={sk.scale.macro}
-            sub="Macro · whole building and urban context"
-            text={scale.macro}
-            edited={!!dev.scaleEdits.macro}
-            onEdit={(v) => onEditScale(dev.id, "macro", v)}
-            art={
-              sk.rec(dev.id)?.asset ? (
-                <SketchFrame record={sk.rec(dev.id)} pending={false} alt={`${sk.scale.macro}: ${dev.name}`} className="aspect-[4/3] ring-1 ring-ink/5" fit="contain" />
-              ) : (
-                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#fbfaf6] ring-1 ring-ink/5">
-                  <PrincipleArt form={dev.diagram.form} accent={dev.diagram.accent} mods={dev.diagram.mods} colour={dom.accent} className="absolute inset-[6%] h-[70%] w-[88%]" />
-                  <div aria-hidden className="absolute inset-x-3 bottom-3 flex h-2.5 overflow-hidden rounded-full">
-                    {[dom.deep, dom.accent, ...b.materials.map((m) => MATERIAL_BASE[m])].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
-                  </div>
-                </div>
-              )
-            }
-          />
+      {/* whole-building scale-up: one principle, three scales (words, not stand-in pictures) */}
+      <section className="mx-auto mt-14 max-w-5xl" aria-label="Whole-building scale-up">
+        <h3 className="font-display text-2xl font-bold uppercase tracking-tight">One idea, three scales</h3>
+        <div className="mt-5 grid gap-6 border-t border-ink/10 pt-5 md:grid-cols-3">
+          <ScaleItem label={sk.scale.micro} sub="Micro · individual experience" n="01" text={scale.micro} edited={!!dev.scaleEdits.micro} onEdit={(v) => onEditScale(dev.id, "micro", v)} />
+          <ScaleItem label={sk.scale.meso} sub="Meso · shared spaces and relationships" n="02" text={scale.meso} edited={!!dev.scaleEdits.meso} onEdit={(v) => onEditScale(dev.id, "meso", v)} />
+          <ScaleItem label={sk.scale.macro} sub="Macro · whole building and urban context" n="03" text={scale.macro} edited={!!dev.scaleEdits.macro} onEdit={(v) => onEditScale(dev.id, "macro", v)} />
         </div>
       </section>
 
@@ -1094,14 +1045,14 @@ function Reveal({
   );
 }
 
-function ScaleItem({ label, sub, text, art, edited, onEdit }: { label: string; sub: string; text: string; art: React.ReactNode; edited: boolean; onEdit: (v: string) => void }) {
+function ScaleItem({ label, sub, n, text, edited, onEdit }: { label: string; sub: string; n: string; text: string; edited: boolean; onEdit: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   return (
     <article title={sub} className="flex flex-col">
-      {art}
-      <div className="mt-3 min-w-0">
-        <h4 className="font-display text-xl font-bold uppercase leading-none">{label}</h4>
+      <div className="min-w-0">
+        <span className="font-mono text-xs text-cobalt">{n}</span>
+        <h4 className="mt-1 font-display text-xl font-bold uppercase leading-none">{label}</h4>
         {editing ? (
           <div className="mt-2">
             <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={2} autoFocus className="hand w-full rounded-lg bg-white p-2 text-xl outline-none ring-1 ring-cobalt" aria-label={`Edit ${label}`} />
@@ -1153,7 +1104,7 @@ function Build({
   if (!ev) {
     return (
       <div className="mt-12 text-center">
-        <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" fallback={<Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} compact />} /></div>
+        <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" fallback={<ConceptPoster name={dev.name} principle={dev.principle} />} /></div>
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
         <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review on the drawing board</PrimaryCta></div>
@@ -1174,7 +1125,7 @@ function Build({
             className="aspect-[4/3]"
             fit="contain"
             onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
-            fallback={<Moodboard subject={{ name: dev.name, diagram: dev.diagram, board: dev.board, tags: devTags(v2, dev) }} ingredients={v2.conceptSets.find((c) => c.id === dev.inputs.conceptSetId)?.ingredients ?? []} />}
+            fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
           />
           {sk.live && dev.refinedFrom && sk.rec(dev.id)?.source === "inherited" && (
             <button onClick={() => sk.retry("dev", dev.id, [dev.id])} className="mt-2 font-mono text-[0.66rem] uppercase tracking-wider text-ink-3 hover:text-cobalt">

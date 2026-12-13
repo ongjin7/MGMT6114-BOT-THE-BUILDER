@@ -294,6 +294,28 @@ async function siteImages(data: ProjectData): Promise<ReferenceImage[]> {
   return out;
 }
 
+/** A few random lenses per SPARK call so far-domain exploration varies between sessions (no extra cost). */
+const LENSES = [
+  "textiles and tailoring", "aviation", "medicine and anatomy", "music and acoustics", "sport and play", "agriculture", "board and video games",
+  "ocean ecology", "insect societies", "astronomy", "cartography", "cooking and kitchens", "rituals and festivals", "logistics and ports",
+  "geology", "botany", "film and theatre craft", "cryptography", "weather systems", "migration", "markets and trade", "childhood",
+  "hospitality", "sailing", "archives and libraries", "mathematics", "dance", "fungal networks", "rivers and deltas", "tools and craft",
+  "transport networks", "materials science", "folklore", "photography", "sleep and circadian rhythm", "local crafts of the site's region",
+];
+function explorationLenses() {
+  const pool = [...LENSES];
+  const out: string[] = [];
+  while (out.length < 4 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
+}
+
+/** Ingredient names from the owner's recent projects, so new sessions don't repeat them by habit. */
+async function recentIngredients(session: Session) {
+  const recs = await stores().projects.listSaved(session.owner).catch(() => []);
+  const names = recs.slice(0, 6).flatMap((r) => r.data.v2?.spark?.inspirations.map((i) => i.name) ?? []);
+  return Array.from(new Set(names)).slice(0, 30);
+}
+
 async function aiAction(_session: Session, data: ProjectData, body: StudioRequest): Promise<ProjectData> {
   const v2 = data.v2!;
   const provider = await resolveProvider(v2.mode);
@@ -304,7 +326,7 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
   switch (body.action) {
     case "spark": {
       // Call 1: contextual inspirations (+ one-time vision site reading when images exist).
-      const out = await provider.spark({ brief: data.brief, images: await siteImages(data) });
+      const out = await provider.spark({ brief: data.brief, images: await siteImages(data), lenses: explorationLenses(), recent: mock ? [] : await recentIngredients(_session) });
       call("spark");
       const toIng = (x: (typeof out.inspirations)[number], i: number, p: string): Ingredient => ({
         id: `${p}${i + 1}`,
@@ -319,6 +341,7 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
         botLine: words(out.botLine, 16),
         inspirations: out.inspirations.map((x, i) => toIng(x, i, "s")),
         alternates: out.alternates.map((x, i) => toIng(x, i, "a")),
+        wildcards: (out.wildcards ?? []).map((x, i) => toIng(x, i, "w")),
         mock,
         at: now(),
       };

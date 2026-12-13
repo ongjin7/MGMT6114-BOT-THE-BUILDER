@@ -63,7 +63,7 @@ export const diagramSchema = z.object({
 const ingredientOut = z.object({
   name: z.string().describe("Inspiration source, max 3 words, e.g. 'Opera House'"),
   principle: z.string().describe("Transferable working principle, 5–8 words"),
-  icon: z.enum(ICONS),
+  icon: z.enum(ICONS).describe("Display glyph only: the closest match, or 'spark' if none fits. Never choose an inspiration because a glyph exists."),
   distance: z.enum(DISTANCES).describe("Conceptual distance from architecture"),
 });
 
@@ -82,7 +82,8 @@ export const siteReadingSchema = z.object({
 export const sparkSchema = z.object({
   botLine: z.string().describe("One short, playful sentence (max 14 words)"),
   inspirations: z.array(ingredientOut).length(6).describe("Mix of near, middle and far domains, responsive to the brief"),
-  alternates: z.array(ingredientOut).length(6).describe("Different alternatives revealed by Shuffle"),
+  alternates: z.array(ingredientOut).length(12).describe("Twelve further, different ingredients revealed by Shuffle (two more decks of six)"),
+  wildcards: z.array(ingredientOut).length(6).describe("Six 'far' and genuinely surprising ingredients for Surprise Me — unexpected but with a transferable principle relevant to this brief"),
   siteReading: siteReadingSchema.nullable().describe("Only when site images were supplied; otherwise null"),
 });
 export type SparkOut = z.infer<typeof sparkSchema>;
@@ -214,7 +215,7 @@ export type RefineOut = z.infer<typeof refineSchema>;
 
 /* ------------------------------- Stored state -------------------------------- */
 
-export type SparkResult = Omit<SparkOut, "inspirations" | "alternates"> & { inspirations: Ingredient[]; alternates: Ingredient[]; mock: boolean; at: string };
+export type SparkResult = Omit<SparkOut, "inspirations" | "alternates" | "wildcards"> & { inspirations: Ingredient[]; alternates: Ingredient[]; wildcards?: Ingredient[]; mock: boolean; at: string };
 
 export type ConceptSet = {
   id: string;
