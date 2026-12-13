@@ -9,6 +9,7 @@ import { Icon } from "@/components/v2/Icon";
 import { Scorecard } from "@/components/v2/parts";
 import type { BoardSubject } from "@/components/v3/Moodboard";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
+import { GenerationStage, type StageStep } from "@/components/v3/GenerationStage";
 import { ToolArt } from "@/components/v3/BoardArt";
 import { DOMAIN, DOMAIN_OF, Illustration } from "@/components/v3/Illustration";
 import { BackButton, Bot, Disclosure, DnaStrip, GhostButton, PowerIcon, PrimaryCta, SlimProgress, Token } from "@/components/v3/kit";
@@ -178,6 +179,28 @@ export function StudioView() {
   const busy = !!pending;
   const line = pending ? botLine(pending.moment, moment.seed) : (moment.text ?? botLine(moment.m, moment.seed));
 
+  // The generation stage: real milestones only — the text request, then the sketch it needs.
+  const activeSetNow = v2 ? activeSet(v2) : null;
+  const drawing = (sid: string) => (!!sketchPend[sid] || !!v2?.sketchPending?.[sid]) && !v2?.sketches?.[sid];
+  const sketchingSet = !busy && round === "remix" && !!activeSetNow && activeSetNow.concepts.some((c) => drawing(c.id));
+  const sketchingDev = !busy && round === "remix" && !!dev && drawing(dev.id);
+  const stage: { title: string; steps: StageStep[]; note?: string } | null = (() => {
+    const steps = (labels: string[], active: number) => labels.map((label, i) => ({ label, state: (i < active ? "done" : i === active ? "active" : "pending") as StageStep["state"] }));
+    const note = project?.projectMode === "live" ? undefined : "Demo Mode — pre-made content, no AI calls.";
+    if (sketchingSet) return { title: "Exploring the possibilities.", steps: steps(["Writing three concepts", "Sketching each concept"], 1), note };
+    if (sketchingDev) return { title: "Developing your design.", steps: steps(["Developing the design", "Drawing the new version"], 1), note };
+    if (!pending) return null;
+    const m = pending.moment;
+    if (m === "sparkLoading") return { title: "Finding inspirations.", steps: steps(["Gathering inspirations for your brief"], 0), note };
+    if (m === "conceptsLoading") return { title: "Exploring the possibilities.", steps: steps(["Writing three concepts", "Sketching each concept"], 0), note };
+    if (m === "developLoading") return { title: "Developing your design.", steps: steps(["Developing the design", "Drawing the new version"], 0), note };
+    if (m === "evaluateLoading") return { title: "Reviewing your design.", steps: steps(["Reviewing the design"], 0), note };
+    if (m === "refineLoading") return { title: "Refining your design.", steps: steps(["Applying your refinement"], 0), note };
+    if (m === "confirm") return { title: "Bringing your idea to life.", steps: steps(["Preparing your final concept", "Drawing your architecture", "Preparing your gallery"], 0), note };
+    return { title: `${pending.label}.`, steps: steps([pending.label], 0), note };
+  })();
+  const blocking = busy || !!stage;
+
   const evaluate = () => act("Reviewing the design", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })));
 
   return (
@@ -190,9 +213,11 @@ export function StudioView() {
             {v2 && round !== "build" && <DnaStrip items={designDna(v2)} className="hidden max-w-[52%] justify-end lg:flex" />}
           </div>
 
-          <div className="mt-8">
-            <Bot line={line} busy={busy} />
-          </div>
+          {!stage && (
+            <div className="mt-8">
+              <Bot line={line} busy={busy} />
+            </div>
+          )}
 
           {error && (
             <ErrorNote
@@ -201,9 +226,9 @@ export function StudioView() {
               onRetry={error.retry ? () => act(error.retry!.label, error.retry!.moment, { ...error.retry!.body, revision: project?.revision }) : load}
             />
           )}
-          {busy && <Working label={pending!.label} />}
+          {stage && <GenerationStage title={stage.title} steps={stage.steps} note={stage.note} />}
 
-          {project && v2 && !busy && round === "spark" && (
+          {project && v2 && !blocking && round === "spark" && (
             <Spark
               project={project}
               v2={v2}
@@ -211,7 +236,7 @@ export function StudioView() {
               onCreate={(ingredients) => act("Mixing your ingredients", "conceptsLoading", { ...base, action: "concepts", ingredients }, (_p, c) => say(c ? "restore" : "remixReady"))}
             />
           )}
-          {project && v2 && !busy && round === "remix" && (
+          {project && v2 && !blocking && round === "remix" && (
             <Remix
               v2={v2}
               onSay={say}
@@ -222,7 +247,7 @@ export function StudioView() {
               onBackToSpark={() => setView("spark")}
             />
           )}
-          {project && v2 && !busy && round === "build" && dev && (
+          {project && v2 && !blocking && round === "build" && dev && (
             <Build
               project={project}
               v2={v2}
@@ -245,7 +270,7 @@ export function StudioView() {
               }}
             />
           )}
-          {project && v2 && !busy && !v2.spark && !project.data.pendingRequest && (
+          {project && v2 && !blocking && !v2.spark && !project.data.pendingRequest && (
             <div className="mt-8"><PrimaryCta onClick={() => act("Gathering inspirations", "sparkLoading", { ...base, action: "spark" })}>Start with BOT</PrimaryCta></div>
           )}
 
@@ -1266,18 +1291,6 @@ function Build({
 
 /* --------------------------------- misc --------------------------------- */
 
-function Working({ label }: { label: string }) {
-  return (
-    <div className="mt-12 flex flex-col items-center" role="status" aria-live="polite">
-      <div className="relative h-40 w-40">
-        <div className="absolute inset-0 animate-[orbit_6s_linear_infinite] rounded-full border-2 border-dashed border-cobalt/30" />
-        <div className="absolute inset-6 animate-[orbit_4s_linear_infinite_reverse] rounded-full border border-signal" />
-        <BotMascot className="absolute inset-0 m-auto h-20 w-16 animate-[bob_1s_ease-in-out_infinite]" mood="thinking" />
-      </div>
-      <p className="mt-4 font-mono text-xs uppercase tracking-[0.16em] text-cobalt">{label}…</p>
-    </div>
-  );
-}
 
 function Centered({ title, body }: { title: string; body: string }) {
   return (

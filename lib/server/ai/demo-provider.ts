@@ -19,7 +19,6 @@ import type { ConceptForModel, DevelopTask, StudioProvider } from "./studio";
  * typed domain, own refinement) it records it and says so honestly.
  */
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const A = (f: DiagramForm): Archetype => ARCHETYPES[f];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -294,7 +293,6 @@ export const demoProvider: StudioProvider = {
   mode: "demo",
 
   async spark(t) {
-    await pause(450);
     return {
       ...SPARK,
       siteReading: t.images.length
@@ -314,7 +312,6 @@ export const demoProvider: StudioProvider = {
   },
 
   async concepts(t) {
-    await pause(550);
     const map = formsOf(t.ingredients);
     const forms = [...map.keys()];
     const hasHuman = t.ingredients.some((i) => i.origin === "human");
@@ -342,17 +339,14 @@ export const demoProvider: StudioProvider = {
   },
 
   async develop(t) {
-    await pause(650);
     return developDemo(t);
   },
 
   async evaluate(t) {
-    await pause(650);
     return { out: evaluationDemo(t.concept), retrieved: [], searched: false };
   },
 
   async refine(t) {
-    await pause(650);
     const c = t.concept;
     const p = A(c.diagram.form);
     const human = t.refinement.origin === "human";
@@ -388,7 +382,6 @@ export const demoProvider: StudioProvider = {
   },
 
   async image(req) {
-    await pause(500);
     const spec = req.spec ?? { form: "stacked-stages", accent: null, mods: [] };
     return { bytes: new TextEncoder().encode(demoIllustration(req.kind, req.conceptName, spec, req.scale, req.proposition)), contentType: "image/svg+xml" };
   },

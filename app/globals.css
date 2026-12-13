@@ -83,6 +83,27 @@
 @keyframes sketch {
   to { stroke-dashoffset: 0; }
 }
+/* Generation stage: BOT assembling a building */
+@keyframes assemble {
+  0% { opacity: 0; transform: translateY(-26px); }
+  12%, 78% { opacity: 1; transform: none; }
+  92%, 100% { opacity: 0; transform: none; }
+}
+@keyframes sketchloop {
+  0% { stroke-dashoffset: 1; }
+  45%, 80% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+@keyframes scribble2 {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(4px, -3px); }
+  50% { transform: translate(-2px, 2px); }
+  75% { transform: translate(3px, 1px); }
+}
+@keyframes look {
+  0%, 100% { transform: translate(0, 0); }
+  40%, 60% { transform: translate(4px, 2px); }
+}
 @keyframes fillin {
   to { fill-opacity: 1; }
 }
@@ -192,3 +213,13 @@ body {
 
 /* Range input for 1–5 priority */
 input[type="range"].priority { accent-color: var(--color-cobalt); }
+
+/* Reduced motion: show the generation stage's building finished and still. */
+@media (prefers-reduced-motion: reduce) {
+  svg [style*="assemble"],
+  svg [style*="sketchloop"] {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

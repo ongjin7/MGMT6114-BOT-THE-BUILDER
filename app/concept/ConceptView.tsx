@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 import { DecisionList, Precedents } from "@/components/studio-parts";
+import { GenerationStage } from "@/components/v3/GenerationStage";
 import { Button, ButtonLink, ErrorNote, Spinner, Tag, fmtDate } from "@/components/ui";
 import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
@@ -69,6 +70,8 @@ export function ConceptView() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const flow = useRef(false);
+  // Final reveal stage: real milestones — the concept sheet request, then the image download.
+  const [phase, setPhase] = useState<"drawing" | "loading" | "error" | null>(null);
 
   const accept = useCallback((p: ClientProject) => setProject((cur) => newest(cur, p)), []);
 
@@ -101,16 +104,35 @@ export function ConceptView() {
     [id, accept],
   );
 
-  // Reveal: after "Hard hats on", generate ONLY the concept sheet. Day/night/rain wait for an explicit request.
+  // Reveal: after "Bring it to life", generate ONLY the concept sheet. Day/night/rain wait for an explicit request.
+  const drawSheet = useCallback(
+    (p: ClientProject) => {
+      const done = () => router.replace(`/concept?id=${p.id}&revealed=1`);
+      const existing = p.data.images.concept_sheet;
+      setPhase(existing ? "loading" : "drawing");
+      const sheet = existing || p.data.pendingImages.concept_sheet ? Promise.resolve(p) : generate("concept_sheet", p.data.concept!.conceptVersion);
+      sheet.then((np) => {
+        const url = np?.data.images.concept_sheet?.url;
+        if (!np || (!url && !np.data.pendingImages.concept_sheet)) return setPhase("error");
+        if (!url) return (setPhase(null), done());
+        setPhase("loading");
+        const img = new Image();
+        img.onload = img.onerror = () => {
+          setPhase(null);
+          done();
+        };
+        img.src = url;
+      });
+    },
+    [generate, router],
+  );
   useEffect(() => {
     load().then((p) => {
       if (!p || flow.current || !reveal || !p.data.concept) return;
       flow.current = true;
-      const v = p.data.concept.conceptVersion;
-      const sheet = !p.data.images.concept_sheet && !p.data.pendingImages.concept_sheet ? generate("concept_sheet", v) : Promise.resolve(null);
-      sheet.then(() => router.replace(`/concept?id=${p.id}&revealed=1`));
+      drawSheet(p);
     });
-  }, [load, reveal, generate, router]);
+  }, [load, reveal, drawSheet]);
 
   // While another request is generating an image, check back periodically.
   const serverPending = project ? Object.keys(project.data.pendingImages).length : 0;
@@ -167,9 +189,32 @@ export function ConceptView() {
         </div>
       )}
 
-      {project && c && revealed && <Celebration />}
+      {project && c && phase && (
+        <div className="mx-auto max-w-[1440px] px-5 py-10 sm:px-8">
+          <GenerationStage
+            title="Bringing your idea to life."
+            steps={[
+              { label: "Preparing your final concept", state: "done" },
+              { label: "Drawing your architecture", state: phase === "drawing" || phase === "error" ? "active" : "done" },
+              { label: "Preparing your gallery", state: phase === "loading" ? "active" : "pending" },
+            ]}
+            note={project.projectMode === "live" ? undefined : "Demo Mode — pre-made content, no AI calls."}
+            error={phase === "error" ? imgs.concept_sheet?.error ?? "The concept sheet could not be drawn. Your approved design is safe." : null}
+            actions={
+              phase === "error" ? (
+                <>
+                  <button onClick={() => drawSheet(project)} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-cobalt">Try again</button>
+                  <button onClick={() => { setPhase(null); router.replace(`/concept?id=${project.id}&revealed=1`); }} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink ring-1 ring-ink/30 hover:bg-white">Open the gallery</button>
+                </>
+              ) : undefined
+            }
+          />
+        </div>
+      )}
 
-      {project && c && pkg && (
+      {project && c && !phase && revealed && <Celebration />}
+
+      {project && c && pkg && !phase && (
         <>
           {/* Compact editorial header */}
           <section className="bg-paper">
