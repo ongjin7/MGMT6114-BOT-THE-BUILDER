@@ -96,16 +96,28 @@ export function Dashboard() {
 
   /** Into a free Demo build (never Live AI, so no API cost): a chosen journey, or the example brief. */
   const startDemo = async (journey?: "A" | "B" | "C") => {
+    if (starting) return;
     setStarting(true);
     try {
       const brief = briefSchema.parse({ ...EXAMPLE_BRIEF, grossFloorArea: EXAMPLE_BRIEF.grossFloorArea || null });
       const { project } = await api.createProject(journey ? null : brief, journey ? { journey } : { demo: true });
       router.push(`/studio?id=${project.id}`);
+      // The page can be kept alive and restored when the visitor comes back: never leave the cards disabled.
+      setTimeout(() => setStarting(false), 4000);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not start the demo.");
       setStarting(false);
     }
   };
+  // Re-enable on return (Back, bfcache restore or a kept-alive route becoming visible again).
+  useEffect(() => {
+    const reset = () => setStarting(false);
+    window.addEventListener("pageshow", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      reset();
+    };
+  }, []);
   /** Demo Mode from Start creating: straight to Setup, or — once journeys are captured — offer them too. */
   const chooseDemo = () => (journeys && journeys.length ? setPicker((x) => !x) : router.push("/setup?mode=demo"));
   const openChooser = () => {
