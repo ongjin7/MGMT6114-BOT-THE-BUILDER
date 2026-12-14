@@ -210,6 +210,15 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
       };
     },
     async preview(t) {
+      // A captured proposition from the real Live run this blend replays — no AI, no invented content.
+      try {
+        const j = pick(t);
+        const names = new Set(t.ingredients.map((i) => norm(i.name)));
+        const best = [...j.set.concepts].sort((a, b) => b.tags.filter((x) => names.has(norm(x))).length - a.tags.filter((x) => names.has(norm(x))).length)[0];
+        if (best?.idea) return { preview: `Together, these ideas could point towards ${best.name}: ${best.idea.replace(/^./, (c) => c.toLowerCase()).replace(/\.?$/, ".")}`, ai: false };
+      } catch {
+        /* not a captured blend: fall through */
+      }
       return { preview: composePreview(t.ingredients), ai: false };
     },
     async concepts(t) {

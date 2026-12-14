@@ -122,7 +122,7 @@ async function responses(req, res, raw) {
 
   const output = [];
   let obj;
-  if (format === "preview") obj = { preview: "[FAKE-API] Your combination could create a fake emergent idea." };
+  if (format === "preview") obj = { preview: "[FAKE-API] Together, these ideas could create a fake emergent idea." };
   else if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(ING), wildcards: [19, 20, 21, 22, 23, 24].map(ING), siteReading: hasImage ? SITE : null };
   else if (format === "concepts")
     obj = {
@@ -166,7 +166,7 @@ function mirror(format, st, hasImage) {
     const ing = (n) => ({ name: `${cap(w[n % w.length])} lens ${n}`, source: w[n % w.length], principle: `Principle drawn from "${w[n % w.length]}" in this brief`, means: `A ${w[n % w.length]}-inspired feature for this ${bt.toLowerCase()}, described in plain English.`, adds: `More ${w[n % w.length]} for the ${bt.toLowerCase()}`, icon: "spark", distance: dist(n) });
     return { botLine: `Ideas for a ${bt}`, inspirations: [1, 2, 3, 4, 5, 6].map(ing), alternates: Array.from({ length: 12 }, (_, i) => ing(i + 7)), wildcards: Array.from({ length: 6 }, (_, i) => ing(i + 19)), siteReading: hasImage ? { ...SITE, observed: [`site reference for ${bt}`] } : null };
   }
-  if (format === "preview") return { preview: `Your combination could blend ${st.blender.map((x) => x.name).join(" and ")} into one idea for this ${bt.toLowerCase()}.` };
+  if (format === "preview") return { preview: `Together, these ideas could turn ${st.blender.map((x) => x.name).join(" and ")} into one new direction for this ${bt.toLowerCase()}.` };
   if (format === "concepts") {
     const names = st.blender.map((x) => x.name);
     return {

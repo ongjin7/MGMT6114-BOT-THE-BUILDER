@@ -1660,7 +1660,7 @@ function useBlendPreview(project: ClientProject, picked: Ingredient[]) {
 function composeLocal(ings: Ingredient[]): string {
   const lc = (s: string) => s.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
   if (ings.length === 1) return ings[0].adds || (ings[0].origin === "human" ? "BOT will translate your idea into architecture when you blend." : ings[0].means || ings[0].principle);
-  const adds = ings.map((i) => (i.adds ? lc(i.adds) : i.origin === "human" ? `your own idea, “${i.name}”` : lc(i.principle || i.name)));
-  const list = adds.length > 2 ? `${adds.slice(0, -1).join("; ")}; and ${adds.at(-1)}` : adds.join(", and ");
-  return `Your combination could bring ${list} — BOT will look for an idea none of them gives alone.`;
+  const pics = ings.map((i) => (i.means ? lc(i.means) : i.origin === "human" ? `your own idea, “${i.name}”, takes shape` : lc(i.principle || i.name)));
+  const scene = pics.length > 2 ? `${pics.slice(0, -1).join("; ")}; and ${pics.at(-1)}` : pics.join(", while ");
+  return `Together, these ideas could shape one building where ${scene}.`;
 }
