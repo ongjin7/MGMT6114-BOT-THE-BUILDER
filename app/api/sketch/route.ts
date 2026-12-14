@@ -11,6 +11,7 @@ import { editPrompt, singlePrompt, type SketchSubject } from "@/lib/server/ai/sk
 import { journeySketch, loadJourneys } from "@/lib/server/demo-journeys";
 import { stores } from "@/lib/server/projects/store";
 import { isLocked, loadOwned, mutateWithRetry, newAssetKey, putAsset, toClient } from "@/lib/server/projects/service";
+import { loadRecovered, newGenerationId, persistResult, savedForLater, sketchReceipt } from "@/lib/server/projects/recovery";
 import type { SketchRecord, V2State } from "@/lib/v2/types";
 
 /** REMIX sketches: one landscape 3:2 image per concept / version, the largest landscape size available. */
@@ -41,7 +42,8 @@ const now = () => new Date().toISOString();
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = bodySchema.parse(await readJson(req, 2_000));
-  const rec = await loadOwned(session, body.projectId);
+  // Attach sketches an earlier request drew but couldn't save (never draw them twice).
+  const rec = await loadRecovered(session, body.projectId);
   tagTrace({ projectId: rec.id, mode: rec.data.v2?.mode });
   const v2 = rec.data.v2;
   if (!v2) throw new HttpError(400, "This build has no creative studio state.");
@@ -61,6 +63,7 @@ export const POST = handle(async (req: Request) => {
   // Claim every target first (duplicate protection) before any spending.
   let claimed = false;
   let alreadyDone = false;
+  const lockedAt = now();
   await mutateWithRetry(session, rec.id, (d) => {
     // Decided afresh on every attempt: a retry after a lost race must see the winner's lock — or its result.
     claimed = false;
@@ -68,7 +71,7 @@ export const POST = handle(async (req: Request) => {
     alreadyDone = !body.redraw && targets.every((t) => v.sketches?.[t]?.status === "ready");
     if (alreadyDone || targets.some((t) => isLocked(v.sketchPending?.[t]))) return null;
     claimed = true;
-    return { ...d, v2: { ...v, sketchPending: { ...(v.sketchPending ?? {}), ...Object.fromEntries(targets.map((t) => [t, now()])) } } };
+    return { ...d, v2: { ...v, sketchPending: { ...(v.sketchPending ?? {}), ...Object.fromEntries(targets.map((t) => [t, lockedAt])) } } };
   });
   if (alreadyDone) return NextResponse.json({ project: toClient(await loadOwned(session, rec.id), session), cached: true });
   if (!claimed) throw new HttpError(409, "BOT is already sketching this.", "busy");
@@ -83,12 +86,25 @@ export const POST = handle(async (req: Request) => {
   }
 
   const usage = takeUsage();
-  const next = await mutateWithRetry(session, rec.id, (d) => {
-    const v = d.v2!;
-    const pending = { ...(v.sketchPending ?? {}) };
-    for (const t of targets) delete pending[t];
-    return { ...d, aiUsage: [...(d.aiUsage ?? []), ...usage], v2: { ...v, sketchPending: pending, sketches: { ...(v.sketches ?? {}), ...results } } };
-  });
+  // Finished drawings get a receipt each (usage on the first), so a failed save is recovered, never redrawn.
+  const ready = targets.filter((t) => results[t]?.status === "ready");
+  for (const [i, t] of ready.entries()) {
+    results[t] = { ...results[t], generationId: newGenerationId() };
+    await sketchReceipt({ generationId: results[t].generationId!, projectId: rec.id, slot: t, lockedAt, record: results[t], usage: i === 0 ? usage : [] }).catch(() => {});
+  }
+  let next;
+  try {
+    next = await persistResult(session, rec.id, (d) => {
+      const v = d.v2!;
+      const pending = { ...(v.sketchPending ?? {}) };
+      for (const t of targets) delete pending[t];
+      return { ...d, aiUsage: [...(d.aiUsage ?? []), ...usage], v2: { ...v, sketchPending: pending, sketches: { ...(v.sketches ?? {}), ...results } } };
+    });
+  } catch (e) {
+    // Keep the locks as pointers to the receipts; the next read of the project attaches the drawings.
+    if (ready.length && !(e instanceof HttpError && e.status === 409)) throw savedForLater();
+    throw e;
+  }
   return NextResponse.json({ project: toClient(next, session) });
 });
 

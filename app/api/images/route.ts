@@ -11,6 +11,7 @@ import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
 import { appendUsage, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+import { imageReceipt, loadRecovered, newGenerationId, persistResult, savedForLater } from "@/lib/server/projects/recovery";
 
 export const maxDuration = 300;
 
@@ -35,7 +36,8 @@ const fileOf = (key: string) => key.split("/").pop() ?? "";
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const body = bodySchema.parse(await readJson(req, 2_000));
-  const rec = await loadOwned(session, body.projectId);
+  // Attach anything an earlier request generated but couldn't save (never generate it twice).
+  const rec = await loadRecovered(session, body.projectId);
   const concept = rec.data.concept;
   if (!concept) throw new HttpError(409, "Confirm the concept before generating images.", "not_confirmed");
   if (concept.conceptVersion !== body.conceptVersion) {
@@ -62,13 +64,14 @@ export const POST = handle(async (req: Request) => {
 
   // Claim the slot (duplicate protection) before spending on generation.
   let claimed = false;
+  const lockedAt = new Date().toISOString();
   await mutateWithRetry(session, rec.id, (d) => {
     // Decided afresh on every attempt: a retry after a lost race must see the winner's lock.
     claimed = false;
     if ((d.images[body.kind] && !regen) || isLocked(d.pendingImages[body.kind])) return null;
     if (regen && fileOf(d.images[body.kind]?.key ?? "") !== body.replaces) return null;
     claimed = true;
-    return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: new Date().toISOString() } };
+    return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: lockedAt } };
   });
   if (!claimed) {
     const fresh = await loadOwned(session, rec.id);
@@ -83,6 +86,7 @@ export const POST = handle(async (req: Request) => {
       return { ...d, pendingImages: p };
     }).catch(() => {});
 
+  let generated = false;
   try {
     const references: ReferenceImage[] = [];
     if (body.kind === "night" || body.kind === "rain") {
@@ -130,7 +134,12 @@ export const POST = handle(async (req: Request) => {
     const asset = await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
 
     const usage = takeUsage();
-    const next = await mutateWithRetry(session, rec.id, (d) => {
+    const generationId = newGenerationId();
+    const record = { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: w, height: h, generationId };
+    // From here the image exists and is paid for: a receipt lets a failed save be recovered, never regenerated.
+    if (!regen) await imageReceipt({ generationId, projectId: rec.id, slot: body.kind, lockedAt, record, usage }).catch(() => {});
+    generated = !regen;
+    const next = await persistResult(session, rec.id, (d) => {
       const p = { ...d.pendingImages };
       delete p[body.kind];
       const aiUsage = [...(d.aiUsage ?? []), ...usage];
@@ -143,11 +152,13 @@ export const POST = handle(async (req: Request) => {
         pendingImages: p,
         // A regeneration keeps the previous view at full quality as a backup.
         ...(regen && prev ? { imageHistory: [...(d.imageHistory ?? []), { kind: body.kind, asset: prev, replacedAt: new Date().toISOString(), reason: `Showcase regeneration (${size}, ${body.quality ?? "high"} quality)` }] } : {}),
-        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: w, height: h } },
+        images: { ...d.images, [body.kind]: record },
       };
     });
     return NextResponse.json({ project: toClient(next, session) });
   } catch (e) {
+    // Generated and stored, but the project couldn't be updated: keep the lock as the pointer to the receipt.
+    if (generated && !(e instanceof HttpError && e.status === 409)) throw savedForLater();
     await release();
     await appendUsage(session, rec.id, takeUsage());
     throw e;

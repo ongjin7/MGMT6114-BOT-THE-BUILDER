@@ -216,6 +216,18 @@ function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * TEST HOOK (local development store only — this store is refused on Vercel): `.data/faults.json`
+ * {"failWrites": n} makes the next n project writes throw, simulating a database outage.
+ */
+async function simulatedOutage() {
+  const file = path.join(DATA_DIR, "faults.json");
+  const f = await readJsonFile<{ failWrites?: number }>(file).catch(() => null);
+  if (!f?.failWrites || f.failWrites <= 0) return;
+  await fs.writeFile(file, JSON.stringify({ failWrites: f.failWrites - 1 }));
+  throw new Error("Simulated database outage (local test hook)");
+}
+
 const localStore: ProjectStore = {
   async insert(rec) {
     await writeAtomic(projectFile(rec.id), JSON.stringify(rec));
@@ -225,6 +237,7 @@ const localStore: ProjectStore = {
     return rec && rec.owner === owner ? rec : null;
   },
   async update(rec, expectedRevision) {
+    await simulatedOutage();
     // Serialise read-compare-write per project so the revision check is atomic (single dev process).
     return withLock(rec.id, async () => {
       const cur = await readJsonFile<ProjectRecord>(projectFile(rec.id));

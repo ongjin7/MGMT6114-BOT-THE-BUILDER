@@ -74,6 +74,8 @@ export type ImageAsset = AssetRef & {
   kind: ImageKind;
   conceptVersion: number;
   mock: boolean;
+  /** Id of the generation that produced it (kept through recovery after a failed save). */
+  generationId?: string;
 };
 
 export type ConfirmedConcept = {

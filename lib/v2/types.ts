@@ -313,6 +313,8 @@ export type JourneyEvent = {
 /** A bespoke concept sketch (Live) or a captured demo sketch, stored per concept/version. */
 export type SketchRecord = {
   status: "ready" | "failed";
+  /** Id of the generation that produced it (kept through recovery after a failed save). */
+  generationId?: string;
   asset?: { key: string; contentType: string; bytes: number; createdAt: string; width?: number; height?: number };
   source: "sheet" | "single" | "edit" | "inherited" | "demo";
   error?: string;

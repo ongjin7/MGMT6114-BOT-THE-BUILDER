@@ -4,12 +4,14 @@ import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
 import { assertRevision, commit, duplicateProject, emptyData, isLocked, loadOwned, toClient } from "@/lib/server/projects/service";
 import { stores } from "@/lib/server/projects/store";
+import { loadRecovered } from "@/lib/server/projects/recovery";
 import { aiModeFor } from "@/lib/server/env";
 import { emptyV2 } from "@/lib/v2/logic";
 
 export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
   const session = await requireSession();
-  const rec = await loadOwned(session, (await ctx.params).id);
+  // Reading a project also attaches any finished image whose save failed earlier (page polling recovers it).
+  const rec = await loadRecovered(session, (await ctx.params).id);
   return NextResponse.json({ project: toClient(rec, session) });
 });
 

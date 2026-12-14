@@ -166,6 +166,22 @@ await click("/^Try again$/");
 ok(await waitNoText(/Something interrupted BOT\.|Bringing your idea to life\./, 30_000), "Try again draws only the sheet and opens the gallery");
 ok((await imgCalls()) === 1 && (await fake("/__requests")).filter((e) => e.path === "/v1/responses").length === 0, "…one image call, and no text step re-run");
 
+console.log("\n6b. Database down after the sheet is generated — the gallery waits, then opens with that same image");
+const P4 = await newProject();
+await approve(P4.id);
+await fake("/__delay?ms=5000");
+await fake("/__reset");
+await go(`/concept?id=${P4.id}&reveal=1`);
+await sleep(2000);
+fs.writeFileSync(path.join(process.cwd(), ".data", "faults.json"), JSON.stringify({ failWrites: 1000 }));
+await sleep(20_000); // generation finishes, every save attempt fails (~15 s of retries)
+ok(/Bringing your idea to life\./.test(await text()) && !/Something interrupted BOT/.test(await text()), "during the outage: still 'Bringing your idea to life', not a failure");
+fs.writeFileSync(path.join(process.cwd(), ".data", "faults.json"), JSON.stringify({ failWrites: 0 }));
+ok(await waitNoText(/Bringing your idea to life\./, 30_000), "database back: the gallery opens by itself");
+p = await get(P4.id);
+ok(!!p.data.images.concept_sheet?.generationId && (await imgCalls()) === 1, "with the recovered sheet — one paid generation, none repeated");
+await fake("/__delay?ms=0");
+
 console.log("\n7. Demo Mode: BUILD → gallery → Back (zero AI calls, no frozen screen)");
 await call("/api/auth/live", { method: "DELETE" });
 await cdp("Network.clearBrowserCookies");
