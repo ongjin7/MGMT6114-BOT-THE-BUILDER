@@ -98,7 +98,17 @@ export function newAssetKey(projectId: string, label: string, contentType: strin
 
 export async function putAsset(projectId: string, label: string, bytes: Uint8Array, contentType: string): Promise<AssetRef> {
   const key = newAssetKey(projectId, label, contentType);
-  await stores().assets.put(key, bytes, contentType);
+  // The bytes are often a paid generation: retry the upload (same key, so a repeat is harmless)
+  // instead of failing the request and making the architect pay to generate it again.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await stores().assets.put(key, bytes, contentType);
+      break;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, attempt * 1500));
+    }
+  }
   return { key, contentType, bytes: bytes.byteLength, createdAt: new Date().toISOString() };
 }
 

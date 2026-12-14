@@ -116,6 +116,28 @@ export function ConceptView() {
     }
   }, [id, accept]);
 
+  // While this page is shown: background waits stop when it is hidden or left (route kept alive).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  /** The server is still drawing this view (lost reply, refresh, another tab): wait for it — never pay twice. */
+  const waitForImage = useCallback(
+    async (kind: ImageKind): Promise<ClientProject | null> => {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 5000));
+        if (!alive.current) return null;
+        const p = await load();
+        if (!p) continue; // offline or a hiccup: keep checking while the page is open
+        if (p.data.images[kind] || !p.data.pendingImages[kind]) return p; // finished, or the server gave up (lock expired)
+      }
+    },
+    [load],
+  );
+
   const generate = useCallback(
     async (kind: ImageKind, conceptVersion: number) => {
       setImgs((s) => ({ ...s, [kind]: { status: "running", startedAt: Date.now() } }));
@@ -127,11 +149,20 @@ export function ConceptView() {
       } catch (e) {
         setImgs((s) => ({ ...s, [kind]: { status: "error", error: e instanceof ApiError ? `${e.message}${e.ref ? ` (reference ${e.ref})` : ""}` : "Image generation failed." } }));
         // The server may have finished (or still be finishing) after this page stopped waiting.
-        await load();
+        let p = await load();
+        if (p && !p.data.images[kind] && p.data.pendingImages[kind]) {
+          setImgs((s) => ({ ...s, [kind]: { status: "running", startedAt: Date.now() } }));
+          p = await waitForImage(kind);
+          if (!p?.data.images[kind]) setImgs((s) => ({ ...s, [kind]: { status: "error", error: "The drawing didn't finish. Your confirmed concept is saved — try again." } }));
+        }
+        if (p?.data.images[kind]) {
+          setImgs((s) => ({ ...s, [kind]: { status: "idle" } }));
+          return p;
+        }
         return null;
       }
     },
-    [id, accept, load],
+    [id, accept, load, waitForImage],
   );
 
   // Reveal: after "Bring it to life", generate ONLY the concept sheet. Day/night/rain wait for an explicit request.
@@ -140,7 +171,12 @@ export function ConceptView() {
       const done = () => router.replace(`/concept?id=${p.id}&revealed=1`);
       const existing = p.data.images.concept_sheet;
       setPhase(existing ? "loading" : "drawing");
-      const sheet = existing || p.data.pendingImages.concept_sheet ? Promise.resolve(p) : generate("concept_sheet", p.data.concept!.conceptVersion);
+      // Already drawing on the server (refresh, another tab): wait for that drawing instead of starting another.
+      const sheet = existing
+        ? Promise.resolve(p)
+        : p.data.pendingImages.concept_sheet
+          ? waitForImage("concept_sheet")
+          : generate("concept_sheet", p.data.concept!.conceptVersion);
       sheet.then((np) => {
         const url = np?.data.images.concept_sheet?.url;
         // Demo path without a captured sheet: open the gallery's preview board, not an error.
@@ -163,7 +199,7 @@ export function ConceptView() {
         img.src = url;
       });
     },
-    [generate, router],
+    [generate, router, waitForImage],
   );
   useEffect(() => {
     load().then((p) => {
@@ -176,19 +212,29 @@ export function ConceptView() {
   // Demo builds (guided journeys and free play) load the captured Day/Night/Rain too — copies of saved
   // images, no AI call. If none were captured, the request fails quietly and the view says so.
   const journeyViews = useRef(false);
+  const [preparingViews, setPreparingViews] = useState(false);
   useEffect(() => {
     if (!project || journeyViews.current || reveal || phase) return;
     if (project.projectMode === "live" || !project.data.concept?.conceptVersion) return;
     journeyViews.current = true;
     const v = project.data.concept.conceptVersion;
+    const missing = (["day", "night", "rain"] as const).filter((k) => !project.data.images[k] && !project.data.pendingImages[k]);
+    if (!missing.length) return;
+    setPreparingViews(true);
     (async () => {
-      for (const k of ["day", "night", "rain"] as const) {
-        if (project.data.images[k] || project.data.pendingImages[k]) continue;
+      for (const k of missing) {
         if (!(await generate(k, v))) break; // night and rain are edits of day: stop if one is missing
       }
+      setPreparingViews(false);
     })();
   }, [project, reveal, phase, generate]);
 
+  // Connection back after a drop: catch up with whatever the server finished meanwhile.
+  useEffect(() => {
+    const back = () => void load();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [load]);
   // While another request is generating an image, check back periodically.
   const serverPending = project ? Object.keys(project.data.pendingImages).length : 0;
   useEffect(() => {
@@ -244,27 +290,74 @@ export function ConceptView() {
         </div>
       )}
 
+      {!project && !loadError && id && (
+        <div className="page-wrap py-10">
+          <GenerationStage
+            annotation="Almost there!"
+            title="Preparing your architectural showcase."
+            steps={[
+              { label: "Organising your final concept", state: "active" },
+              { label: "Preparing your architectural perspectives", state: "pending" },
+              { label: "Completing your design presentation", state: "pending" },
+            ]}
+            expectMs={20_000}
+            slowText="Taking a little longer than expected to open this build. BOT is still loading it — check your connection if this continues."
+            slowActions={<button onClick={load} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-cobalt">Try again</button>}
+          />
+        </div>
+      )}
+
+      {project && c && !phase && preparingViews && (
+        <div className="page-wrap py-10">
+          <GenerationStage
+            annotation="Almost there!"
+            title="Preparing your architectural showcase."
+            steps={[
+              { label: "Organising your final concept", state: "done" },
+              { label: "Preparing your architectural perspectives", state: "active", variants: ["Retrieving your day, night and rain views"] },
+              { label: "Completing your design presentation", state: "pending" },
+            ]}
+            note="Demo Mode — saved views from a real Live run, no AI calls."
+            expectMs={15_000}
+            slowText="The saved views are taking a moment longer to load. You can open the gallery now — they'll appear as they arrive."
+            slowActions={<button onClick={() => setPreparingViews(false)} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-cobalt">Open the gallery now →</button>}
+          />
+        </div>
+      )}
+
       {project && c && phase && (
         <div className="page-wrap py-10">
           <GenerationStage
+            annotation="Let's build!"
             title="Bringing your idea to life."
             steps={
               project.projectMode === "live"
                 ? [
-                    // Live: the concept is confirmed, the sheet is being generated, then the image is fetched.
-                    { label: "Finalising your concept", state: "done" },
-                    { label: "Generating your architectural sheet", state: phase === "drawing" || phase === "error" ? "active" : "done" },
-                    { label: "Preparing your gallery", state: phase === "loading" || phase === "opening" ? "active" : "pending" },
+                    // Live: the concept was confirmed in BUILD; the sheet is being drawn, then the image is fetched.
+                    { label: "Preparing your final concept", state: "done" },
+                    { label: "Developing your architecture", state: phase === "drawing" || phase === "error" ? "active" : "done", variants: phase === "drawing" ? ["Drawing your architectural concept sheet"] : undefined },
+                    { label: "Preparing your architectural presentation", state: phase === "loading" || phase === "opening" ? "active" : "pending" },
                   ]
                 : [
-                    // Demo: the sheet is retrieved from the cache, loaded, then the gallery opens.
-                    { label: "Retrieving your saved concept", state: phase === "drawing" || phase === "error" ? "active" : "done" },
-                    { label: "Preparing your gallery", state: phase === "loading" ? "active" : phase === "opening" ? "done" : "pending" },
-                    { label: "Opening your design", state: phase === "opening" ? "active" : "pending" },
+                    // Demo: the saved sheet is retrieved, loaded, then the gallery opens.
+                    { label: "Preparing your final concept", state: "done" },
+                    { label: "Retrieving your saved drawings", state: phase === "drawing" || phase === "error" ? "active" : "done" },
+                    { label: "Opening your design", state: phase === "loading" || phase === "opening" ? "active" : "pending" },
                   ]
             }
             note={project.projectMode === "live" ? undefined : "Demo Mode — pre-made content, no AI calls."}
-            error={phase === "error" ? imgs.concept_sheet?.error ?? "The concept sheet could not be drawn. Your approved design is safe." : null}
+            expectMs={project.projectMode === "live" && phase === "drawing" ? 150_000 : 15_000}
+            slowText={
+              phase === "drawing" && project.projectMode === "live"
+                ? "Taking a little longer than expected. BOT is still drawing your architectural concept — high-quality sheets can take a few minutes. You can open the gallery now; the sheet appears there when it's ready."
+                : undefined
+            }
+            slowActions={
+              phase === "drawing" ? (
+                <button onClick={() => { setPhase(null); router.replace(`/concept?id=${project.id}&revealed=1`); }} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink ring-1 ring-ink/30 hover:bg-white">Open the gallery now</button>
+              ) : undefined
+            }
+            error={phase === "error" ? `${imgs.concept_sheet?.error ? `${imgs.concept_sheet.error} ` : "Something interrupted the drawing. "}Your confirmed concept is saved — try again, or open the gallery and draw it from there.` : null}
             actions={
               phase === "error" ? (
                 <>
@@ -279,7 +372,7 @@ export function ConceptView() {
 
       {project && c && !phase && revealed && <Celebration />}
 
-      {project && c && pkg && !phase && (
+      {project && c && pkg && !phase && !preparingViews && (
         <>
           {/* Compact editorial header */}
           <section className="bg-paper">

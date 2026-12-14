@@ -21,7 +21,7 @@ import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } fro
 import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
-type Pending = { label: string; moment: BotMoment; body: Record<string, unknown> } | null;
+type Pending = { label: string; moment: BotMoment; body: Record<string, unknown>; confirmed?: boolean } | null;
 
 /** Sketch state for the whole studio: records come from the server, pending is local + server lock. */
 type SketchCtx = {
@@ -70,6 +70,7 @@ export function StudioView() {
   const [project, setProject] = useState<ClientProject | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  useEffect(() => () => setPending(null), []);
   const [error, setError] = useState<{ message: string; retry?: Pending; ref?: string } | null>(null);
   const liveRef = useRef(false);
   const [view, setView] = useState<RoundKey | null>(null);
@@ -96,6 +97,12 @@ export function StudioView() {
   }, [project?.projectMode]);
   // The server is still finishing a request this page stopped waiting for (time-out, refresh, second tab):
   // check back until it settles, instead of leaving the screen idle or stuck.
+  // Connection back after a drop: catch up with whatever the server finished meanwhile.
+  useEffect(() => {
+    const back = () => void load();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [load]);
   const serverBusy = !!project?.data.pendingRequest && !pending;
   useEffect(() => {
     if (!serverBusy) return;
@@ -113,7 +120,15 @@ export function StudioView() {
         setView(null);
         after?.(r.project, !!r.cached);
       } catch (e) {
-        await load(); // the server may have advanced the revision (request lock)
+        const p = await load(); // the server may have advanced the revision (request lock)
+        const sent = typeof body.revision === "number" ? body.revision : null;
+        if (p && p.data.pendingRequest) return; // still running on the server: the "still working" stage takes over and polls
+        if (p && sent !== null && p.revision > sent && !(e instanceof ApiError && e.status === 409)) {
+          // The server finished; only the reply was lost. Use the saved result — never pay for it twice.
+          setView(null);
+          after?.(p, false);
+          return;
+        }
         say("error");
         setError({
           message: e instanceof ApiError ? e.message : "Something went wrong.",
@@ -209,6 +224,13 @@ export function StudioView() {
       void drawSketch("dev", d.id, [d.id]);
     }
   }, [pv2, canSketch, pending, drawSketch]);
+  const serverSketching =
+    !!pv2?.sketchPending && Object.keys(pv2.sketchPending).some((sid) => !sketchPend[sid] && !pv2.sketches?.[sid]);
+  useEffect(() => {
+    if (!serverSketching) return;
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [serverSketching, load]);
   const sk: SketchCtx = {
     rec: (sid) => pv2?.sketches?.[sid],
     pending: (sid) => !!sketchPend[sid] || !!pv2?.sketchPending?.[sid],
@@ -239,20 +261,54 @@ export function StudioView() {
   const drawing = (sid: string) => (!!sketchPend[sid] || !!v2?.sketchPending?.[sid]) && !v2?.sketches?.[sid];
   const sketchingSet = !busy && round === "remix" && !!activeSetNow && activeSetNow.concepts.some((c) => drawing(c.id));
   const sketchingDev = !busy && round === "remix" && !!dev && drawing(dev.id);
-  const stage: { title: string; steps: StageStep[]; note?: string } | null = (() => {
-    const steps = (labels: string[], active: number) => labels.map((label, i) => ({ label, state: (i < active ? "done" : i === active ? "active" : "pending") as StageStep["state"] }));
-    const note = project?.projectMode === "live" ? undefined : "Demo Mode — pre-made content, no AI calls.";
-    if (sketchingSet) return { title: "Exploring the possibilities.", steps: steps(["Writing three concepts", "Sketching each concept"], 1), note };
-    if (sketchingDev) return { title: "Developing your design.", steps: steps(["Developing the design", "Drawing the new version"], 1), note };
-    if (!pending) return null;
+  const live = project?.projectMode === "live";
+  // Expected durations: after these an honest "still working" note appears (never a fake failure).
+  const exp = (liveMs: number) => (live ? liveMs : 12_000);
+  type Stage = { title: string; steps: StageStep[]; note?: string; annotation: string; expectMs: number; slowText?: string; slowActions?: React.ReactNode };
+  const stage: Stage | null = (() => {
+    const steps = (labels: (string | [string, string[]])[], active: number) =>
+      labels.map((l, i) => {
+        const [label, variants] = typeof l === "string" ? [l, undefined] : l;
+        return { label, variants: i === active ? variants : undefined, state: (i < active ? "done" : i === active ? "active" : "pending") as StageStep["state"] };
+      });
+    const note = live ? undefined : "Demo Mode — pre-made content, no AI calls.";
+    const SPARK = { annotation: "Let's explore!", title: "Finding unexpected inspiration." };
+    const REMIX = { annotation: "What if...?", title: "Exploring new possibilities." };
+    const BUILD = { annotation: "Let's build!" };
+    const concepts: [string, string[]] = ["Combining your selected ideas", ["Exploring unexpected directions", "Writing three different concepts"]];
+    const develop: [string, string[]] = ["Developing your architectural transformation", ["Combining creative directions", "Exploring your selected concepts"]];
+    if (sketchingSet) return { ...REMIX, steps: steps([concepts[0], ["Sketching each concept", ["Drawing three architectural sketches"]]], 1), note, expectMs: exp(150_000) };
+    if (sketchingDev) return { ...REMIX, steps: steps([develop[0], ["Drawing the new version", ["Sketching your transformed design"]]], 1), note, expectMs: exp(150_000) };
+    if (!pending) {
+      if (!serverBusy) return null;
+      // A request this page stopped waiting for (refresh, time-out, another tab) is still running on the server.
+      const r = v2?.round ?? "spark";
+      return {
+        ...(r === "spark" ? SPARK : r === "remix" ? REMIX : { ...BUILD, title: "Developing your design." }),
+        steps: steps([["Finishing your last step", ["BOT is still working on the server"]]], 0),
+        note: "This page checks back by itself and updates when it's done. Your earlier work is saved.",
+        expectMs: exp(120_000),
+        slowText: "Taking longer than expected. BOT is still working on the server — if it can't finish, the step unlocks within a few minutes so you can try again. Your earlier work is saved.",
+      };
+    }
     const m = pending.moment;
-    if (m === "sparkLoading") return { title: "Finding inspirations.", steps: steps(["Gathering inspirations for your brief"], 0), note };
-    if (m === "conceptsLoading") return { title: "Exploring the possibilities.", steps: steps(["Writing three concepts", "Sketching each concept"], 0), note };
-    if (m === "developLoading") return { title: "Developing your design.", steps: steps(["Developing the design", "Drawing the new version"], 0), note };
-    if (m === "evaluateLoading") return { title: "Reviewing your design.", steps: steps(["Reviewing the design"], 0), note };
-    if (m === "refineLoading") return { title: "Refining your design.", steps: steps(["Applying your refinement"], 0), note };
-    if (m === "confirm") return { title: "Bringing your idea to life.", steps: steps(["Preparing your final concept", "Drawing your architecture", "Preparing your gallery"], 0), note };
-    return { title: `${pending.label}.`, steps: steps([pending.label], 0), note };
+    if (m === "sparkLoading") return { ...SPARK, steps: steps([["Exploring your architectural brief", ["Discovering unexpected connections", "Preparing your creative ingredients"]]], 0), note, expectMs: exp(60_000) };
+    if (m === "conceptsLoading") return { ...REMIX, steps: steps([concepts, "Sketching each concept"], 0), note, expectMs: exp(90_000) };
+    if (m === "developLoading") return { ...REMIX, steps: steps([develop, "Drawing the new version"], 0), note, expectMs: exp(100_000) };
+    if (m === "evaluateLoading") return { ...BUILD, title: "Reviewing your design.", steps: steps([["Assessing your concept", ["Checking it against your brief", "Comparing it with built precedents"]]], 0), note, expectMs: exp(120_000) };
+    if (m === "refineLoading") return { ...BUILD, title: "Refining your design.", steps: steps([["Applying your refinement", ["Updating your design review"]]], 0), note, expectMs: exp(100_000) };
+    if (m === "confirm")
+      return {
+        ...BUILD,
+        title: "Bringing your idea to life.",
+        // Same milestones the gallery continues with: the confirmation, then the drawing, then the presentation.
+        steps: steps(live ? ["Preparing your final concept", "Developing your architecture", "Preparing your architectural presentation"] : ["Preparing your final concept", "Retrieving your saved drawings", "Opening your design"], pending.confirmed ? 1 : 0),
+        note,
+        expectMs: pending.confirmed ? 10_000 : 20_000,
+        slowText: pending.confirmed ? "Your concept is confirmed and saved. Opening the gallery is taking a moment longer than usual." : undefined,
+        slowActions: pending.confirmed && project ? <ButtonLink href={`/concept?id=${project.id}&reveal=1`}>Open the gallery →</ButtonLink> : undefined,
+      };
+    return { ...BUILD, title: `${pending.label}.`, steps: steps([pending.label], 0), note, expectMs: exp(90_000) };
   })();
   const blocking = busy || !!stage;
 
@@ -282,12 +338,17 @@ export function StudioView() {
               onRetry={error.retry ? () => act(error.retry!.label, error.retry!.moment, { ...error.retry!.body, revision: project?.revision }) : load}
             />
           )}
-          {serverBusy && !stage && (
-            <p role="status" className="mt-6 rounded-xl bg-cobalt-50 px-4 py-3 text-[0.95rem] text-ink">
-              BOT is still finishing your last request on the server. This page updates by itself when it&apos;s done — your earlier work is safe.
-            </p>
+          {stage && (
+            <GenerationStage
+              title={stage.title}
+              steps={stage.steps}
+              note={stage.note}
+              annotation={stage.annotation}
+              expectMs={stage.expectMs}
+              slowText={stage.slowText}
+              slowActions={stage.slowActions}
+            />
           )}
-          {stage && <GenerationStage title={stage.title} steps={stage.steps} note={stage.note} />}
 
           {project && v2 && !blocking && round === "spark" && (
             <Spark
@@ -322,6 +383,8 @@ export function StudioView() {
                 setPending({ label: "Bringing it to life", moment: "confirm", body: {} });
                 try {
                   const { project: p } = await api.confirm(project.id, project.revision, dev.id);
+                  // Confirmed and saved: step 1 is done; the gallery continues with the drawing.
+                  setPending((x) => (x ? { ...x, confirmed: true } : x));
                   router.push(`/concept?id=${p.id}&reveal=1`);
                 } catch (e) {
                   await load();

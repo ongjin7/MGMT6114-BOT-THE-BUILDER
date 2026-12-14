@@ -6,7 +6,11 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
-export type StageStep = { label: string; state: "done" | "active" | "pending" };
+/**
+ * One real operation (or milestone) of a generation. `variants` are alternative descriptions of the SAME
+ * running operation, shown in turn while it is active — never as separate completed steps.
+ */
+export type StageStep = { label: string; state: "done" | "active" | "pending"; variants?: string[] };
 
 const K = "#1c1d24";
 const COBALT = "#293fd5";
@@ -18,7 +22,7 @@ const CYCLE = 8.4; // seconds for one full drawing, then it starts a fresh sheet
  * BOT at a drafting board, drawing an isometric building: each volume's linework is
  * pencilled in stroke by stroke, then its faces are washed in, bottom to top (loops).
  */
-export function BotAtWork({ className = "" }: { className?: string }) {
+export function BotAtWork({ className = "", annotation = "Let's build!" }: { className?: string; annotation?: string }) {
   const block = (x: number, y: number, w: number, h: number, i: number, accent = false) => {
     const d = w * 0.5;
     const faces = [
@@ -77,7 +81,7 @@ export function BotAtWork({ className = "" }: { className?: string }) {
         {[[284, 240], [300, 232], [340, 212], [372, 186], [318, 196]].map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r="4.5" fill="#86ad6e" stroke={K} strokeWidth=".8" style={{ animation: `gs-wash ${CYCLE}s ease-out ${6.4 + i * 0.12}s infinite both` }} />
         ))}
-        <text x="380" y="92" transform="rotate(-5 380 92)" style={{ font: "24px var(--font-caveat), cursive" }} fill="#e2402a">Let&apos;s build!</text>
+        <text x="380" y="92" transform="rotate(-5 380 92)" style={{ font: "24px var(--font-caveat), cursive" }} fill="#e2402a">{annotation}</text>
       </g>
 
       {/* BOT */}
@@ -123,27 +127,59 @@ export function GenerationStage({
   note,
   error,
   actions,
+  annotation,
+  expectMs = 60_000,
+  slowText,
+  slowActions,
 }: {
   title: string;
   steps: StageStep[];
   note?: string;
   error?: string | null;
   actions?: ReactNode;
+  /** Handwritten note on BOT's drawing board — one per stage. */
+  annotation?: string;
+  /** When the active step should normally be done; after that an honest "still working" note appears. */
+  expectMs?: number;
+  slowText?: string;
+  /** Recovery actions offered once the active step runs long (never shown sooner). */
+  slowActions?: ReactNode;
 }) {
   // An honest "still working" note when a step runs long — no fake progress.
-  const active = steps.find((st) => st.state === "active")?.label ?? "";
+  const activeStep = steps.find((st) => st.state === "active");
+  const active = activeStep?.label ?? "";
   const [slow, setSlow] = useState<string | null>(null);
   useEffect(() => {
     if (error) return;
-    const t = setTimeout(() => setSlow(active), 60_000);
+    const t = setTimeout(() => setSlow(active), expectMs);
     return () => clearTimeout(t);
-  }, [active, error]);
+  }, [active, error, expectMs]);
   const isSlow = !error && slow === active && !!active;
+  // Rotate descriptions of the running operation (all true of it), gently.
+  const variants = activeStep?.variants?.length ? [activeStep.label, ...activeStep.variants] : null;
+  const [vi, setVi] = useState(0);
+  useEffect(() => {
+    if (!variants || error) return;
+    const t = setInterval(() => setVi((n) => n + 1), 5200);
+    return () => clearInterval(t);
+  }, [variants?.length, error]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The browser lost its connection: say so instead of looking frozen. Work already sent keeps running on the server.
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const sync = () => setOffline(typeof navigator !== "undefined" && navigator.onLine === false);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
   return (
     <section className="mx-auto mt-4 grid min-h-[62vh] max-w-6xl items-center gap-8 md:grid-cols-[1.35fr_1fr]" role="status" aria-live="polite">
-      <BotAtWork className="mx-auto w-full max-w-[680px]" />
+      <BotAtWork className="mx-auto w-full max-w-[680px]" annotation={annotation} />
       <div>
-        <h2 className="font-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-extrabold leading-[0.95] tracking-[-0.01em]">{error ? "Something went wrong." : title}</h2>
+        <h2 className="font-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-extrabold leading-[0.95] tracking-[-0.01em]">{error ? "Something interrupted BOT." : title}</h2>
         <ol className="mt-6 space-y-3">
           {steps.map((s) => (
             <li key={s.label} className="flex items-center gap-3 text-[1.15rem]">
@@ -155,19 +191,27 @@ export function GenerationStage({
               >
                 {s.state === "done" ? "✓" : s.state === "active" ? (error ? "!" : <span className="h-2.5 w-2.5 animate-ping rounded-full bg-ink" />) : null}
               </span>
-              <span className={s.state === "pending" ? "text-ink-3" : s.state === "active" ? "font-semibold text-ink" : "text-ink-2"}>{s.label}</span>
+              <span className={s.state === "pending" ? "text-ink-3" : s.state === "active" ? "font-semibold text-ink" : "text-ink-2"}>
+                {s.state === "active" && variants ? (
+                  <span key={vi} className="animate-rise inline-block">{variants[vi % variants.length]}</span>
+                ) : (
+                  s.label
+                )}
+              </span>
               <span className="sr-only">{s.state === "done" ? "(done)" : s.state === "active" ? (error ? "(failed)" : "(in progress)") : "(next)"}</span>
             </li>
           ))}
         </ol>
         {error ? (
           <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">{error}</p>
+        ) : offline ? (
+          <p className="mt-5 max-w-md rounded-xl bg-[#fde7e2] px-4 py-3 text-[0.98rem] text-ink">You&apos;re offline. Anything BOT already started keeps going on the server — this page will catch up when your connection returns.</p>
         ) : isSlow ? (
-          <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">This step is taking longer than usual. BOT is still working — high-quality drawings can take a few minutes. If it can&apos;t finish, you&apos;ll see an error with a retry, and your earlier work stays safe.</p>
+          <p className="mt-5 max-w-md text-[0.98rem] text-ink-2">{slowText ?? "Taking a little longer than expected. BOT is still working — if it can't finish, you'll see what happened and how to continue. Your earlier work is saved."}</p>
         ) : note ? (
           <p className="mt-5 text-sm text-ink-2">{note}</p>
         ) : null}
-        {actions && <div className="mt-6 flex flex-wrap gap-3">{actions}</div>}
+        {(actions || (isSlow && slowActions)) && <div className="mt-6 flex flex-wrap gap-3">{actions}{isSlow && slowActions}</div>}
       </div>
     </section>
   );
