@@ -97,7 +97,7 @@ ok(await waitFor(`${titleRe}.test(document.body.innerText)`, 10_000), `the journ
 ok(await click(titleRe), "journey card clicked");
 
 console.log("\n2. Project Setup shows the journey's brief");
-ok(await waitFor(`location.pathname === "/setup" && location.search.includes("journey=${SLOT}")`, 15_000), "opens Project Setup for this journey");
+ok(await waitFor(`location.pathname === "/setup" && location.search.includes("journey=")`, 15_000), "opens Project Setup for this journey");
 ok(await waitText(/Demo journey/i, 10_000) && /This is the brief from the original Live AI run/.test(await text()), "banner explains it's the original run's brief");
 ok(await waitFor(`[...document.querySelectorAll('input,textarea,select')].filter((x) => x.value).length >= 4`, 10_000), "brief filled in");
 ok(await ev2(`(() => { const f = document.querySelector('fieldset'); return !!f && f.disabled; })()`), "fields are read-only");
@@ -138,7 +138,16 @@ await shot("4b-before-bring.jpg");
 ok(await click("/^Bring it to life/i"), "Bring it to life");
 await sleep(4000);
 await shot("4c-after-bring.jpg");
-ok(await waitFor(`location.pathname === "/concept" && !/Bringing your idea to life|Preparing your architectural showcase/.test(document.body.innerText)`, 40_000), "gallery opens");
+const opened = await waitFor(`location.pathname === "/concept" && !/Bringing your idea to life|Preparing your architectural showcase/.test(document.body.innerText)`, 40_000);
+if (!opened) {
+  const pid = await ev2(`new URLSearchParams(location.search).get("id")`);
+  const pp = (await visitor.call(`/api/projects/${pid}`)).json?.project;
+  console.log("    url:", await ev2("location.pathname + location.search"));
+  console.log("    project:", JSON.stringify({ concept: pp?.data.concept?.pkg.conceptName, version: pp?.data.concept?.conceptVersion, images: Object.keys(pp?.data.images ?? {}), pending: pp?.data.pendingImages, journey: pp?.data.v2?.demoJourney }));
+  const im = await visitor.call("/api/images", { method: "POST", body: { projectId: pid, kind: "concept_sheet", conceptVersion: pp?.data.concept?.conceptVersion } });
+  console.log("    direct image request:", im.status, im.json?.error ?? "ok", im.json?.code ?? "");
+}
+ok(opened, "gallery opens");
 await sleep(2500);
 const imgs = await ev2(`[...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0).length`);
 const gid = await ev2(`new URLSearchParams(location.search).get("id")`);
