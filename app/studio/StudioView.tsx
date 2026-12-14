@@ -474,10 +474,15 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
   const add = (ing: Ingredient) => setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 6), history: [...b.history, b.picked] }));
   // The journey's own ingredients — including the architect's own ideas, which aren't BOT cards: those come
   // back as "My own idea" cards with their original words, so the blend matches the captured run exactly.
-  const guideIngs = (guide?.ingredients ?? []).map(
-    (n, i): Ingredient =>
-      all.find((a) => a.name.toLowerCase() === n.toLowerCase()) ?? { id: `own-guide-${i}`, name: n, principle: "", icon: "spark", distance: "middle", origin: "human" },
-  );
+  // BOT's Surprise Me wildcards count as BOT's cards, never as the architect's.
+  const guideIngs = (guide?.ingredients ?? []).map((n, i): Ingredient => {
+    const same = (a: Ingredient) => a.name.toLowerCase() === n.toLowerCase();
+    const card = guide?.ingredientCards?.find(same);
+    return (
+      [...all, ...(spark.wildcards ?? [])].find(same) ??
+      (card ? { ...card, id: `guide-${i}-${card.id}` } : { id: `own-guide-${i}`, name: n, principle: "", icon: "spark", distance: "middle", origin: "human" })
+    );
+  });
   const guideReady = guideIngs.length > 0 && guideIngs.length === picked.length && guideIngs.every((g) => board.picked.includes(g.id));
 
   return (

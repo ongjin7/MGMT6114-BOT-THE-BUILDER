@@ -433,6 +433,8 @@ export async function listJourneys(includeDrafts = false) {
         const first = j.v2.developments.find((d) => !d.refinedFrom && !d.inputs.baseDevelopmentId);
         return {
           ingredients: j.set.ingredients.map((i) => i.name),
+          // Each ingredient's full card, so a replay keeps who it came from (BOT card, BOT wildcard, or the architect).
+          ingredientCards: j.set.ingredients,
           concepts: first ? j.set.concepts.filter((c) => first.inputs.conceptIds.includes(c.id)).map((c) => c.name) : [],
           powerUps: first?.inputs.powerUps ?? [],
           // The architect's own words for "My twist" / "Borrow it", so following the journey fills them in.

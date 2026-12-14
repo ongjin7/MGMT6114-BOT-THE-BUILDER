@@ -109,6 +109,14 @@ console.log("\n3. SPARK: the run's ingredients, including the architect's own id
 ok(await waitFor(`location.pathname === "/studio"`, 15_000) && await waitText(/Step 1 of 4/i, 20_000), "studio opens on step 1");
 ok(await click("/^Use these ingredients/i") || /Blend them to see/.test(await text()), "Use these ingredients");
 ok(await waitText(/Blend them to see/i, 5000), "all of the run's ingredients are in the Blender (own ideas included)");
+{
+  const jl = (await visitor.call("/api/demo-journeys")).json;
+  const jj = (jl.all ?? jl.journeys).find((x) => new RegExp(JOURNEY_TITLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(x.name));
+  const cards = jj?.path.ingredientCards ?? [];
+  const human = cards.filter((c) => c.origin === "human").length;
+  const yours = await ev2(`[...document.querySelectorAll('main span')].filter((e) => e.innerText.trim().toLowerCase() === "yours").length`);
+  ok(cards.length > 0 && yours === human, `only the architect's own ideas are marked Yours (${yours} of ${cards.length}; run had ${human})`);
+}
 if (!PROD) ok(await waitText(/heritage accents on buildings/i, 5000) && await waitText(/3 in the mix/i, 5000), "the own idea is in the Blender with the BOT ingredients (3 in the mix)");
 await shot("2-spark.jpg");
 ok(await click("/^Blend my ideas/i"), "Blend my ideas");

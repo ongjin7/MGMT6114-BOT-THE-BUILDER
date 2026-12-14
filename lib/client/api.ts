@@ -1,5 +1,6 @@
 "use client";
 import type { ClientProject, ProjectSummary } from "@/lib/project-types";
+import type { Ingredient } from "@/lib/v2/types";
 
 export class ApiError extends Error {
   constructor(
@@ -130,7 +131,7 @@ export type DemoJourney = {
   subtitle: string | null;
   brief: Record<string, unknown>;
   siteReferences: number;
-  path: { ingredients: string[]; concepts: string[]; powerUps: string[]; twist?: string | null; borrowDomain?: string | null; result: string | null; refinement?: string | null; refined?: string | null };
+  path: { ingredients: string[]; ingredientCards?: Ingredient[]; concepts: string[]; powerUps: string[]; twist?: string | null; borrowDomain?: string | null; result: string | null; refinement?: string | null; refined?: string | null };
 };
 
 /** Keeps whichever project snapshot is newest (parallel requests can resolve out of order). */
