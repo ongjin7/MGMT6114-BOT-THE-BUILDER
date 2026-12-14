@@ -150,7 +150,7 @@ export const developmentSchema = z.object({
     .min(1)
     .max(3),
   transformations: z.array(z.string()).max(3).describe("Meaningful architectural transformations, max 14 words each"),
-  emergentValue: z.string().describe("What makes it special: the new architectural value, max 15 words"),
+  emergentValue: z.string().describe("Why it matters, max ~25 words: what the design achieves and the concrete benefit its features give the people using it — specific to this building, no generic phrases ('highly legible', 'distinctive spatial sequence', 'innovative expression')"),
 });
 export type DevelopmentOut = z.infer<typeof developmentSchema>;
 

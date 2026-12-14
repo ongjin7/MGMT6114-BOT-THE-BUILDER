@@ -685,44 +685,93 @@ function SaveDialog({ project, onClose, onSaved }: { project: ClientProject; onC
 }
 
 function ReturnDialog({ project, onClose, onDone }: { project: ClientProject; onClose: () => void; onDone: (id: string) => void }) {
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const [busy, setBusy] = useState<null | "draft" | "save">(null);
   const [error, setError] = useState<string | null>(null);
+  /** Shown only when this build has changes made since it was last saved. */
+  const [unsaved, setUnsaved] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
+  const home = () => router.push("/");
+  const option = "crop w-full border bg-white p-4 text-left transition hover:shadow-[var(--shadow-lift)] disabled:opacity-60";
   return (
-    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(92vw,560px)] border-2 border-ink bg-paper p-0 backdrop:bg-ink/60">
-      <div className="p-6">
-        <div className="eyebrow text-cobalt">Return to Studio</div>
-        <h2 className="display mt-1 text-4xl">Keep refining</h2>
-        <p className="mt-2 text-sm text-ink-2">Your saved build won&apos;t be silently overwritten. Choose how to continue:</p>
-        <div className="mt-5 grid gap-3">
-          <button
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                const { project: copy } = await api.forkProject(project.id, project.revision);
-                onDone(copy.id);
-              } catch (e) {
-                setError(e instanceof ApiError ? e.message : "Could not create a copy.");
-                setBusy(false);
-              }
-            }}
-            className="crop border border-cobalt bg-white p-4 text-left hover:shadow-[var(--shadow-lift)]"
-          >
-            <span className="font-display text-xl font-bold uppercase">Refine a copy</span> <Tag>Recommended</Tag>
-            <span className="mt-1 block text-sm text-ink-2">Opens a new draft with everything so far. “{project.name}” stays exactly as saved.</span>
-          </button>
-          <button disabled={busy} onClick={() => onDone(project.id)} className="crop border border-ink/20 bg-white p-4 text-left hover:shadow-[var(--shadow-lift)]">
-            <span className="font-display text-xl font-bold uppercase">Continue in this build</span>
-            <span className="mt-1 block text-sm text-ink-2">If you change the concept, the current confirmed package and images move to this build&apos;s history.</span>
-          </button>
-        </div>
-        {busy && <p className="eyebrow mt-3 text-cobalt">Copying build…</p>}
+    <dialog ref={ref} onClose={onClose} aria-labelledby="return-title" className="m-auto max-h-[92vh] w-[min(94vw,580px)] overflow-y-auto border-2 border-ink bg-paper p-0 backdrop:bg-ink/60">
+      <div className="p-5 sm:p-6">
+        {!unsaved ? (
+          <>
+            <h2 id="return-title" className="display text-[clamp(1.8rem,5vw,2.4rem)] leading-none">What would you like to do next?</h2>
+            <p className="mt-2 text-[0.95rem] text-ink-2">Your saved build is safe. Choose how you&apos;d like to continue.</p>
+            <div className="mt-5 grid gap-3">
+              <button disabled={!!busy} onClick={() => (project.unsavedChanges ? setUnsaved(true) : home())} className={`${option} border-cobalt ring-2 ring-cobalt/30`} autoFocus>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-xl font-bold uppercase text-cobalt">Return to My Studio</span>
+                  <Tag>Recommended</Tag>
+                </span>
+                <span className="mt-1 block text-[0.92rem] text-ink-2">Leave this project and return to your main studio. Your existing saved build remains unchanged.</span>
+              </button>
+              <button
+                disabled={!!busy}
+                onClick={async () => {
+                  setBusy("draft");
+                  setError(null);
+                  try {
+                    const { project: copy } = await api.forkProject(project.id, project.revision);
+                    onDone(copy.id);
+                  } catch (e) {
+                    setError(e instanceof ApiError ? e.message : "Could not create the draft.");
+                    setBusy(null);
+                  }
+                }}
+                className={`${option} border-ink/15`}
+              >
+                <span className="font-display text-lg font-bold uppercase">Start a new draft</span>
+                <span className="mt-1 block text-[0.92rem] text-ink-2">Create a separate copy of your current design to explore another architectural direction. Your existing saved build stays untouched.</span>
+              </button>
+              <button disabled={!!busy} onClick={() => onDone(project.id)} className={`${option} border-ink/15`}>
+                <span className="font-display text-lg font-bold uppercase">Continue editing this build</span>
+                <span className="mt-1 block text-[0.92rem] text-ink-2">Stay in this project and continue developing your design. Your previous approved versions remain available in Version History.</span>
+              </button>
+            </div>
+            {busy === "draft" && <p className="eyebrow mt-3 text-cobalt">Creating your draft…</p>}
+          </>
+        ) : (
+          <>
+            <h2 id="return-title" className="display text-[clamp(1.8rem,5vw,2.4rem)] leading-none">Save your changes first?</h2>
+            <p className="mt-2 text-[0.95rem] text-ink-2">
+              You have changes since “{project.name}” was last saved. Would you like to save them before returning to My Studio?
+            </p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr]">
+              <Button
+                loading={busy === "save"}
+                disabled={!!busy}
+                onClick={async () => {
+                  setBusy("save");
+                  setError(null);
+                  try {
+                    await api.saveProject(project.id, project.revision, project.name ?? project.data.concept?.pkg.conceptName ?? "Untitled build");
+                    home();
+                  } catch (e) {
+                    setError(e instanceof ApiError ? e.message : "Could not save. Nothing was lost — try again.");
+                    setBusy(null);
+                  }
+                }}
+              >
+                Save and return
+              </Button>
+              <Button variant="ghost" disabled={!!busy} onClick={home}>Return without saving</Button>
+            </div>
+            <p className="mt-3 text-[0.85rem] text-ink-2">Returning without saving keeps this build as it is now, but it won&apos;t be marked as saved until you save it.</p>
+            <div className="mt-4">
+              <Button variant="ghost" disabled={!!busy} onClick={() => ref.current?.close()}>Stay here</Button>
+            </div>
+          </>
+        )}
         {error && <ErrorNote message={error} className="mt-3" />}
-        <div className="mt-5 text-right">
-          <Button variant="ghost" onClick={() => ref.current?.close()}>Cancel</Button>
-        </div>
+        {!unsaved && (
+          <div className="mt-5 text-right">
+            <Button variant="ghost" onClick={() => ref.current?.close()}>Cancel</Button>
+          </div>
+        )}
       </div>
     </dialog>
   );
@@ -838,13 +887,15 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
       </section>
 
       {/* 03 — Why it matters: one statement */}
-      <section aria-label="Why it matters" className="mt-20 grid items-baseline gap-x-10 gap-y-3 border-t border-ink/10 pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
+      <section aria-label="Why it matters" className="mt-14 grid items-baseline gap-x-10 gap-y-2 border-t border-ink/10 pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
         <SectionHead n="03" title="Why it matters" />
-        <p className="pl-11 font-display text-[clamp(1.35rem,2.1vw,1.85rem)] font-bold leading-snug text-ink lg:pl-0">{x.emergentValue}</p>
+        <p className="max-w-[52rem] pl-11 font-display text-[clamp(1.2rem,1.65vw,1.5rem)] font-semibold leading-snug text-ink lg:pl-0">
+          {editorialCopy(c.pkg.conceptName, project.data.brief.buildingType)?.whyItMatters ?? x.emergentValue}
+        </p>
       </section>
 
       {/* 04 — Design record: everything, collapsed */}
-      <section aria-label="Design record" className="mt-20 border-t border-ink/10 pt-10">
+      <section aria-label="Design record" className="mt-12 border-t border-ink/10 pt-8">
         <SectionHead n="04" title="Your design scorecard" aside={<span className="text-sm text-ink-2">Indicative AI assessment — not professional architectural, engineering or regulatory validation</span>} />
         <DesignScorecard scores={ev.scores} className="mt-6" />
 

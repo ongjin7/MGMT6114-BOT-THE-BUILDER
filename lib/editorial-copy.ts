@@ -14,6 +14,8 @@ export type EditorialCopy = {
   description: string;
   /** Two-line site-context summary (the full qualifications stay behind Read more). */
   siteSummary?: string;
+  /** "Why it matters": what the design achieves and what it gives the people using it (one sentence). */
+  whyItMatters?: string;
 };
 
 const COPY: { concept: string; type: RegExp; copy: EditorialCopy }[] = [
@@ -36,6 +38,7 @@ const COPY: { concept: string; type: RegExp; copy: EditorialCopy }[] = [
         "A resort organised as a sequence of staggered garden courts. Angled guest wings look onto landscaped courts, while a lifted guest promenade and a hidden service spine keep guests, visitors and service on separate routes.",
       siteSummary:
         "Conceptual redevelopment of the inland Singapore Oceanarium site. Surrounding context is indicative; exact development boundaries and planning restrictions remain unverified.",
+      whyItMatters: "Garden courts give guests a changing sequence of views, while separate routes keep guests, visitors and hotel service from crossing paths.",
     },
   },
   {
@@ -46,6 +49,7 @@ const COPY: { concept: string; type: RegExp; copy: EditorialCopy }[] = [
         "The school's courtyard logic becomes a set of residential neighbourhoods. Wide planted verandahs serve as streets, meeting places and shade, so residents pass from street to verandah to court before reaching a quieter home.",
       siteSummary:
         "Conceptual residential transformation of the Lee Kong Chian School of Business on Stamford Road. Surrounding context is indicative; the existing structure, exact boundaries and planning restrictions remain unverified.",
+      whyItMatters: "Shared courts and planted verandahs give residents a place to meet, shade from the tropical sun and a quieter, more private route to their own front door.",
     },
   },
 ];
