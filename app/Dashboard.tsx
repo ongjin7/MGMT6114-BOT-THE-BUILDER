@@ -124,7 +124,8 @@ export function Dashboard() {
     };
   }, []);
   /** Demo Mode from Start creating: straight to Setup, or — once journeys are captured — offer them too. */
-  const chooseDemo = () => (journeys && journeys.length ? setPicker((x) => !x) : router.push("/setup?mode=demo"));
+  // While the journey list is still loading, open the picker (it fills in) rather than skipping the journeys.
+  const chooseDemo = () => (journeys === null || journeys.length ? setPicker((x) => !x) : router.push("/setup?mode=demo"));
   const openChooser = () => {
     setChoose(true);
     setPicker(false);
@@ -192,7 +193,7 @@ export function Dashboard() {
               </div>
             )}
             <UnlockLiveModal open={unlock} onClose={() => setUnlock(false)} onUnlocked={() => router.push("/setup?mode=live")} />
-            {choose && picker && journeys && journeys.length > 0 && (
+            {choose && picker && (journeys === null || journeys.length > 0) && (
               <div className="mt-4 max-w-2xl animate-rise" role="dialog" aria-label="Choose a demo">
                 <p className="text-[0.95rem] font-semibold text-ink">Demo Mode — free, no AI calls</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -206,7 +207,8 @@ export function Dashboard() {
                       <span className="block text-sm text-ink-2">Edit a sample brief in Project Setup</span>
                     </span>
                   </button>
-                  {journeys.map((j) => (
+                  {journeys === null && <div className="shimmer h-20 rounded-2xl bg-paper-2" aria-label="Loading demo journeys" />}
+                  {(journeys ?? []).map((j) => (
                     <button
                       key={j.slot}
                       onClick={() => router.push(`/setup?mode=demo&journey=${j.slot}`)}
