@@ -295,6 +295,39 @@ export async function correctJourney(session: Session, slot: Slot) {
   return { slot, status: rec.status, journey: { applied: j.applied.length, notFound: j.notFound, operatorSet: j.operatorSet, siteNoteSet: j.siteNoteSet }, sources };
 }
 
+/**
+ * Copy the Day/Night/Rain views of the journey's source Live project into the journey (after an
+ * approved regeneration). The journey keeps its title, subtitle, status and everything else; its
+ * previous views stay in its image history. No AI call.
+ */
+export async function syncJourneyImages(session: Session, slot: Slot, sourceId: string) {
+  const src = await loadOwned(session, sourceId);
+  const { projects, assets } = stores();
+  const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
+  if (!rec) throw new HttpError(404, "That demo journey doesn't exist.");
+  if (src.data.concept?.pkg.conceptName !== rec.data.concept?.pkg.conceptName) throw new HttpError(409, "That project is not this journey's source.");
+  const id = SLOT_ID[slot];
+  const images = { ...rec.data.images };
+  const history = [...(rec.data.imageHistory ?? [])];
+  const now = new Date().toISOString();
+  const copied: string[] = [];
+  for (const kind of ["day", "night", "rain"] as const) {
+    const s = src.data.images[kind];
+    const cur = images[kind];
+    if (!s || (cur && cur.key.split("/").pop() === s.key.split("/").pop())) continue;
+    const key = `projects/${id}/${s.key.split("/").pop()}`;
+    await assets.copy(s.key, key);
+    if (cur) history.push({ kind, asset: cur, replacedAt: now, reason: "Replaced by the source project's regenerated view" });
+    images[kind] = { ...s, key };
+    copied.push(kind);
+  }
+  if (!copied.length) return { slot, copied };
+  const next = { ...rec, data: { ...rec.data, images, imageHistory: history }, revision: rec.revision + 1, updatedAt: now };
+  if (!(await projects.update(next, rec.revision))) throw new HttpError(409, "The journey changed meanwhile — refresh and try again.");
+  cache = null;
+  return { slot, copied };
+}
+
 export async function listJourneys(includeDrafts = false) {
   return (await loadJourneys(includeDrafts)).map((j) => {
     const img = j.record.data.images.concept_sheet ?? j.record.data.images.day;

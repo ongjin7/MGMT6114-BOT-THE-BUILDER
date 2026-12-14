@@ -24,6 +24,11 @@ export function textCost(model: string, input?: number | null, output?: number |
 }
 
 export function imageCost(model: string, size: string, quality: string): number | null {
-  const per = IMAGE_PER_IMAGE[model]?.[size]?.[quality === "auto" ? "medium" : quality];
-  return per ?? null;
+  const q = quality === "auto" ? "medium" : quality;
+  const listed = IMAGE_PER_IMAGE[model]?.[size]?.[q];
+  if (listed != null) return listed;
+  // Custom sizes (gpt-image-2): scale the listed 1536x1024 price by pixel count — an estimate, not a list price.
+  const base = IMAGE_PER_IMAGE[model]?.["1536x1024"]?.[q];
+  const m = /^(\d+)x(\d+)$/.exec(size);
+  return base != null && m ? (base * Number(m[1]) * Number(m[2])) / (1536 * 1024) : null;
 }

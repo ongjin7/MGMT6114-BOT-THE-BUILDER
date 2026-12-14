@@ -27,6 +27,9 @@ export type ImageRequest = {
   spec?: DiagramSpec;
   proposition?: string;
   scale?: { micro: string; meso: string; macro: string };
+  /** Overrides for an explicitly approved showcase regeneration (defaults: 1536x1024, configured quality). */
+  size?: `${number}x${number}`;
+  quality?: "medium" | "high";
 };
 
 export type ConceptForModel = {

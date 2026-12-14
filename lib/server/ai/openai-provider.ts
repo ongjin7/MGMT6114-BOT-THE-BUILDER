@@ -209,9 +209,9 @@ export const openAIProvider: StudioProvider = {
   },
 
   async image(req: ImageRequest) {
-    const size = "1536x1024" as const;
+    const size = req.size ?? ("1536x1024" as const);
     const output_format = req.kind === "concept_sheet" ? ("png" as const) : ("jpeg" as const);
-    const quality = req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality;
+    const quality = req.quality ?? (req.kind === "concept_sheet" ? config.sheetQuality : config.imageQuality);
     const started = Date.now();
     try {
       let b64: string | undefined;

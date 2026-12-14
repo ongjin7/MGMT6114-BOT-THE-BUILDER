@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
 import { resolveProvider } from "@/lib/server/ai";
 import { aiModeFor } from "@/lib/server/env";
-import { composeImagePrompt } from "@/lib/image-prompts";
+import { composeImagePrompt, SHOWCASE } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
@@ -18,7 +18,15 @@ const bodySchema = z.object({
   projectId: z.string().uuid(),
   kind: z.enum(IMAGE_KINDS),
   conceptVersion: z.number().int(),
+  /** Approved showcase regeneration of an existing Day/Night/Rain view (Live builds, Live AI unlocked). */
+  regenerate: z.literal(true).optional(),
+  size: z.enum(["1536x1024", "2160x1440"]).optional(),
+  quality: z.enum(["medium", "high"]).optional(),
+  /** The file this regeneration replaces: if it is already gone, nothing is generated (no double charge). */
+  replaces: z.string().max(120).optional(),
 });
+const REGEN_KINDS = ["day", "night", "rain"] as const;
+const fileOf = (key: string) => key.split("/").pop() ?? "";
 
 /**
  * Generates (or edits) ONE image for the confirmed concept, only on request.
@@ -33,7 +41,14 @@ export const POST = handle(async (req: Request) => {
   if (concept.conceptVersion !== body.conceptVersion) {
     throw new HttpError(409, "These images belong to an older version of the concept.", "stale");
   }
-  if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec, session), cached: true });
+  const regen = !!body.regenerate;
+  if (regen) {
+    if (!(REGEN_KINDS as readonly string[]).includes(body.kind)) throw new HttpError(400, "Only Day, Night and Rain can be regenerated.");
+    if (rec.data.v2?.mode !== "live" || aiModeFor(session) !== "live") throw new HttpError(403, "Regeneration is for Live AI builds with Live AI unlocked.", "live_locked");
+    if (!rec.data.images[body.kind]) throw new HttpError(409, "There is no existing view to regenerate — generate it normally.");
+    if (!body.replaces) throw new HttpError(400, "Say which image this regeneration replaces.");
+    if (fileOf(rec.data.images[body.kind]!.key) !== body.replaces) return NextResponse.json({ project: toClient(rec, session), cached: true });
+  } else if (rec.data.images[body.kind]) return NextResponse.json({ project: toClient(rec, session), cached: true });
   const mode = rec.data.v2?.mode ?? aiModeFor(session); // legacy builds follow the session mode
   tagTrace({ projectId: rec.id, mode });
   if (mode === "live" && aiModeFor(session) !== "live") {
@@ -50,13 +65,14 @@ export const POST = handle(async (req: Request) => {
   await mutateWithRetry(session, rec.id, (d) => {
     // Decided afresh on every attempt: a retry after a lost race must see the winner's lock.
     claimed = false;
-    if (d.images[body.kind] || isLocked(d.pendingImages[body.kind])) return null;
+    if ((d.images[body.kind] && !regen) || isLocked(d.pendingImages[body.kind])) return null;
+    if (regen && fileOf(d.images[body.kind]?.key ?? "") !== body.replaces) return null;
     claimed = true;
     return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: new Date().toISOString() } };
   });
   if (!claimed) {
     const fresh = await loadOwned(session, rec.id);
-    if (fresh.data.images[body.kind]) return NextResponse.json({ project: toClient(fresh, session) });
+    if (fresh.data.images[body.kind] && (!regen || fileOf(fresh.data.images[body.kind]!.key) !== body.replaces)) return NextResponse.json({ project: toClient(fresh, session), cached: true });
     throw new HttpError(409, "This image is already being generated.", "busy");
   }
 
@@ -96,7 +112,10 @@ export const POST = handle(async (req: Request) => {
       ? { ...concept.pkg, designSpecification: `${concept.pkg.designSpecification} Scale-up — micro: ${scale.micro} Meso: ${scale.meso} Macro: ${scale.macro}` }
       : concept.pkg;
     const features = (concept.v2?.dna ?? []).filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint")).map((d) => d.label);
-    const prompt = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label), { visual: concept.v2?.visual, features });
+    const base = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label), { visual: concept.v2?.visual, features });
+    const prompt = regen && SHOWCASE[body.kind] ? `${base}\n\n${SHOWCASE[body.kind]}` : base;
+    const size = (regen && body.size) || "1536x1024";
+    const [w, h] = size.split("x").map(Number);
     const provider = await resolveProvider(mode, rec.data.v2?.demoJourney);
     const out = await provider.image({
       kind: body.kind,
@@ -106,6 +125,7 @@ export const POST = handle(async (req: Request) => {
       spec: concept.v2?.diagram,
       proposition: concept.v2?.proposition,
       scale: concept.v2?.scale,
+      ...(regen ? { size, quality: body.quality ?? "high" } : {}),
     });
     const asset = await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
 
@@ -116,11 +136,14 @@ export const POST = handle(async (req: Request) => {
       const aiUsage = [...(d.aiUsage ?? []), ...usage];
       // Discard if the concept changed while generating.
       if (!d.concept || d.concept.conceptVersion !== body.conceptVersion) return { ...d, pendingImages: p, aiUsage };
+      const prev = d.images[body.kind];
       return {
         ...d,
         aiUsage,
         pendingImages: p,
-        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: 1536, height: 1024 } },
+        // A regeneration keeps the previous view at full quality as a backup.
+        ...(regen && prev ? { imageHistory: [...(d.imageHistory ?? []), { kind: body.kind, asset: prev, replacedAt: new Date().toISOString(), reason: `Showcase regeneration (${size}, ${body.quality ?? "high"} quality)` }] } : {}),
+        images: { ...d.images, [body.kind]: { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: w, height: h } },
       };
     });
     return NextResponse.json({ project: toClient(next, session) });

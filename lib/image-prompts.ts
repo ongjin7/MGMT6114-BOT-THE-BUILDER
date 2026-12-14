@@ -81,3 +81,13 @@ export function composeImagePrompt(
     .filter(Boolean)
     .join("\n\n");
 }
+
+/**
+ * Extra direction for an approved showcase regeneration of Day / Night / Rain (high quality, larger size).
+ * Generic to any project: the building, site and landmarks come from the concept package and site reading.
+ */
+export const SHOWCASE: Partial<Record<ImageKind, string>> = {
+  day: "SHOWCASE QUALITY: a photorealistic architectural visualisation of competition standard, landscape 3:2, professional eye-level or slightly elevated camera with a natural lens. Show the completed building within its ACTUAL surroundings from the site context: the real neighbouring buildings and identifiable landmarks named there, a believable streetscape or resort setting, people at human scale. Emphasise massing, façade articulation, material fidelity and texture, balconies or guest rooms, sky gardens and terraces, pools or communal spaces where the design has them, and mature landscaping. Natural daylight, accurate shadows, realistic glass reflections, atmospheric depth. Avoid generic skyscrapers, stock-resort imagery, cartoon or toy-like geometry, distorted proportions and over-detailed AI artefacts.",
+  night: "SHOWCASE QUALITY: the SAME building, SAME camera position, lens and composition as the attached day render — identical massing, number of floors, façade design, features, materials, landscaping and surroundings. Change only the time of day: dusk-to-night sky, warm architectural lighting, illuminated interiors and balconies or guest rooms, lit terraces, communal spaces, pools and water features, tropical landscape lighting and realistic surrounding city or resort lighting. Photorealistic, competition standard.",
+  rain: "SHOWCASE QUALITY: the SAME building, SAME camera position, lens and composition as the attached day render — identical massing, number of floors, façade design, features, materials, landscaping and surroundings. Change only the weather: heavy tropical rainfall, overcast sky, wet surfaces, puddles and reflections, people using covered walkways and sheltered spaces, rain on terraces and planting, the building visibly working in the rain. Photorealistic, competition standard.",
+};
