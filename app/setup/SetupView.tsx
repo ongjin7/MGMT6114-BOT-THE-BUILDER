@@ -221,7 +221,7 @@ export function SetupView() {
           </nav>
         </aside>
 
-        <div className="min-w-0">
+        <div className="min-w-0 [&>section:first-of-type]:pt-9">
           <header className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="text-sm font-medium text-ink-2">Project setup</span>
@@ -266,12 +266,12 @@ export function SetupView() {
             />
             </div>
           </header>
-          <p className="mt-4 max-w-2xl text-[0.95rem] text-ink-2">
+          <p className="mt-3 text-[0.95rem] text-ink-2">
             Fields marked <span className="font-semibold text-cobalt">*</span> are needed to start. Everything else is optional — leave
             it open and BOT will explore it with you.
           </p>
           {buildMode === "demo" && (
-            <p className="mt-2 max-w-2xl text-sm text-ink-2">
+            <p className="mt-1 text-sm text-ink-2">
               <span className="font-semibold text-route">Demo Mode</span> · builds started here use pre-generated demonstration content,
               whatever the brief says. Live AI reads your own brief.
             </p>
