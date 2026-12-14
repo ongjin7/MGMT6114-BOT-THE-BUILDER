@@ -72,7 +72,8 @@ export function Token({
   onToggle: () => void;
   index?: number;
 }) {
-  const tip = `${ing.name} — ${ing.principle || "your idea"} · ${ORIGIN_META[ing.origin].label}${ing.origin === "human" ? "" : ` · ${ing.distance} domain`}`;
+  const line = ing.means || ing.principle;
+  const tip = `${ing.name} — ${line || "your idea"}${ing.adds ? ` · Adds: ${ing.adds}` : ""} · ${ORIGIN_META[ing.origin].label}${ing.origin === "human" ? "" : ` · ${ing.distance} domain`}`;
   const human = ing.origin === "human";
   const dom = DOMAIN[DOMAIN_OF[ing.icon] ?? "mechanism"];
   const c = human ? { tint: "#fdf3cf", accent: "#f1cf54", deep: "#b88a0c" } : dom;
@@ -129,7 +130,11 @@ export function Token({
         {selected && <span className="absolute -right-1 -top-0.5 flex h-6 w-6 animate-pop items-center justify-center rounded-full text-xs text-white" style={{ background: c.deep }}>✓</span>}
       </span>
       <span className="mt-2 font-display text-[1.15rem] font-bold uppercase leading-none tracking-tight">{ing.name}</span>
-      {ing.principle && <span className="mt-1 line-clamp-2 max-w-[14rem] text-[0.8rem] leading-snug text-ink-2">{ing.principle}</span>}
+      {line ? (
+        <span className="mt-1 line-clamp-3 max-w-[15rem] text-[0.8rem] leading-snug text-ink-2">{line}</span>
+      ) : ing.origin === "human" ? (
+        <span className="mt-1 line-clamp-2 max-w-[14rem] text-[0.8rem] leading-snug text-ink-2">Your idea — BOT translates it when you blend</span>
+      ) : null}
     </button>
   );
 }

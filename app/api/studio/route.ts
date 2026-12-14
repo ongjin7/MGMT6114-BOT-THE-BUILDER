@@ -157,7 +157,9 @@ function sanitiseIngredients(v2: V2State, list: Extract<StudioRequest, { action:
           : "human";
     // Human ideas are kept verbatim (already length-capped by the request schema).
     const human = origin === "human";
-    return { id: i.id, name: human ? i.name : words(i.name, 6), principle: human ? i.principle : words(i.principle, 16), icon: i.icon, distance: i.distance, origin };
+    // Plain-English copy travels with BOT's suggestions (never invented for the architect's own words).
+    const copy = !human ? { ...(i.means ? { means: words(i.means, 30) } : {}), ...(i.adds ? { adds: words(i.adds, 14) } : {}), ...(i.source ? { source: words(i.source, 6) } : {}) } : {};
+    return { id: i.id, name: human ? i.name : words(i.name, 6), principle: human ? i.principle : words(i.principle, 16), icon: i.icon, distance: i.distance, origin, ...copy };
   });
 }
 
@@ -345,6 +347,9 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
         icon: x.icon,
         distance: x.distance,
         origin: "ai",
+        ...(x.means ? { means: words(x.means, 30) } : {}),
+        ...(x.adds ? { adds: words(x.adds, 14) } : {}),
+        ...(x.source ? { source: words(x.source, 6) } : {}),
       });
       v2.spark = {
         ...out,

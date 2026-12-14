@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { ARCHITECT_PROMPT } from "@/lib/server/generated/architect-prompt";
 import type { Brief, ImageKind, SiteAnalysis } from "@/lib/schemas";
 import { AESTHETIC_LEVELS, FUNCTION_LEVELS, levelOf } from "@/lib/brief-guide";
@@ -79,6 +80,22 @@ export type SketchRequest = {
   purpose: "sheet" | "single" | "edit" | "revise";
 };
 
+export type PreviewTask = { brief: Brief; ingredients: Ingredient[] };
+export const previewSchema = z.object({
+  preview: z
+    .string()
+    .describe("One plain-English sentence, 18–32 words, starting 'Your combination could…': the new architectural idea that could emerge when these ingredients' principles interact in THIS building, and what it would give its users. A possibility, not a promise."),
+});
+
+/** Plain-English "what could this blend become?" — composed from saved copy (no AI). */
+export function composePreview(ings: Ingredient[]): string {
+  const lc = (s: string) => s.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
+  const adds = ings.map((i) => (i.adds ? lc(i.adds) : i.origin === "human" ? `your own idea, “${i.name}”` : lc(i.principle || i.name)));
+  if (ings.length === 1) return ings[0].adds || (ings[0].origin === "human" ? "BOT will translate your idea into architecture when you blend." : ings[0].means || ings[0].principle);
+  const list = adds.length > 2 ? `${adds.slice(0, -1).join("; ")}; and ${adds.at(-1)}` : adds.join(", and ");
+  return `Your combination could bring ${list} — BOT will look for an idea none of them gives alone.`;
+}
+
 export interface StudioProvider {
   mode: "demo" | "live";
   /** True when Demo Mode replays a captured Live journey (its verified sources stay verified). */
@@ -89,6 +106,8 @@ export interface StudioProvider {
   evaluate(t: EvaluateTask): Promise<{ out: EvaluationOut; retrieved: { url: string; title?: string | null }[]; searched: boolean }>;
   refine(t: RefineTask): Promise<RefineOut>;
   image(req: ImageRequest): Promise<{ bytes: Uint8Array; contentType: string }>;
+  /** Before blending: what these ingredients could become together (Live: light model; Demo: composed). */
+  preview(t: PreviewTask): Promise<{ preview: string; ai: boolean }>;
   /** Bespoke REMIX concept sketch (Live). Demo serves captured journey sketches instead. */
   sketch(req: SketchRequest): Promise<{ bytes: Uint8Array; contentType: string }>;
 }
@@ -184,7 +203,7 @@ export function briefData(brief: Brief, site: SiteAnalysis | null) {
   };
 }
 
-const ing = (i: Ingredient) => ({ name: i.name, principle: i.principle, origin: i.origin, distance: i.distance });
+const ing = (i: Ingredient) => ({ name: i.name, principle: i.principle, origin: i.origin, distance: i.distance, ...(i.means ? { means: i.means } : {}), ...(i.adds ? { adds: i.adds } : {}) });
 
 const POWER_UP_TASKS: Record<PowerUpKey, (t: DevelopTask) => string> = {
   fuse: () => "FUSE IT (Creative Blending): integrate the selected concepts into one direction with a genuinely emergent architectural property.",
@@ -200,7 +219,7 @@ export type TaskMessages = { task: string; state: unknown };
 export function sparkMessages(t: SparkTask): TaskMessages {
   return {
     task:
-      "TASK: SPARK (Stage 1 support). Build a pool of inspiration ingredients for THIS brief — its site, climate, culture of the location, users, programme and ambitions — each a source domain, experience, system or identity with a transferable working principle (5–10 words). Six to show now (at least one 'near', two 'middle', two 'far'), twelve different alternates for Shuffle, and six genuinely surprising 'far' wildcards for Surprise Me. All 24 must be different from each other. Diversity rules: any examples you have seen in instructions are illustrative only, never preferred; do not default to familiar creativity clichés (octopus, beehive, opera house, mechanical watch, coral reef, origami, ant colony) unless one is genuinely specific to this brief; avoid the names in recent_ingredients unless clearly the best fit; use the exploration_lenses as optional starting points for far domains. Inspirations need not match any icon. Do not propose architectural solutions yet. If site reference images are attached, fill siteReading separating observed, inferred and unknown; otherwise siteReading is null.",
+      "TASK: SPARK (Stage 1 support). Build a pool of inspiration ingredients generated from THIS brief — building type, location and its climate and culture, site context and any site images, users, requirements, design priorities, preferences, both sliders and constraints. A luxury resort and an urban condominium must get genuinely different ingredients. Each ingredient borrows a real place, object, system or experience (source) and carries a transferable working principle, but it is written for a non-architect: a short, memorable name; 'means' says in plain English what it would physically be in THIS building so anyone can picture it (e.g. not 'Compress then release visitor movement' but 'A sheltered entrance that gathers visitors before opening into a generous arrival space'); 'adds' says what it would give the people using it ('A clearer, more welcoming arrival'). Avoid jargon (no 'porous', 'stratigraphy', 'threshold', 'programme', 'massing' on the card) unless unavoidable. Every ingredient must lead clearly from source → principle → architectural application → outcome; nothing that only sounds clever. Distances: 'near' = familiar architecture and places (courtyards, arcades, terraces); 'middle' = other environments, objects or systems (theatre seating, market streets, forest canopy); 'far' = unexpected domains (instruments, folding, ecosystems) — for far ones, 'means' must explain the transferable idea, never just name the reference. Six to show now (at least one near, two middle, two far), twelve different alternates for Shuffle, and six relevant-but-unexpected far wildcards for Surprise Me. All 24 different. Diversity rules: examples in these instructions are illustrative only, never preferred; do not default to familiar creativity clichés (octopus, beehive, opera house, mechanical watch, coral reef, origami, ant colony) unless genuinely specific to this brief; avoid names in recent_ingredients unless clearly best; use exploration_lenses as optional starting points for far domains. Inspirations need not match any icon. Do not design the building yet. If site reference images are attached, fill siteReading separating observed, inferred and unknown; otherwise siteReading is null.",
     state: {
       brief: briefData(t.brief, null),
       site_images: t.images.map((i) => i.label),
@@ -208,6 +227,14 @@ export function sparkMessages(t: SparkTask): TaskMessages {
       recent_ingredients: t.recent ?? [],
       reach: `Aesthetic Ambition ${t.brief.aestheticLevel}/5: the higher it is, the further and more surprising the 'far' domains may reach; Function ${t.brief.functionalLevel}/5: include some ingredients whose working principle helps use space well when it is high.`,
     },
+  };
+}
+
+export function previewMessages(t: PreviewTask): TaskMessages {
+  return {
+    task:
+      "TASK: BLEND PREVIEW (Stage 1 → 2, Creative Blending teaser). The architect has put these ingredients in the Blender but not blended yet. In ONE plain-English sentence starting 'Your combination could…', describe a new architectural idea that could emerge when their underlying principles interact — not the features placed side by side — in this building, and what it would give the people who use it. An ingredient with origin 'human' is the architect's own words: interpret what they mean and use it. Specific, vivid, no jargon, no promise that the final design will contain it.",
+    state: { brief: briefData(t.brief, null), blender: t.ingredients.map(ing) },
   };
 }
 

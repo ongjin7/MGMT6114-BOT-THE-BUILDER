@@ -3,10 +3,11 @@ import type { Session } from "@/lib/server/auth";
 import type { ProjectData, ProjectRecord } from "@/lib/project-types";
 import { loadOwned, mutateWithRetry, referencedKeys } from "@/lib/server/projects/service";
 import { applyCorrectionSet, correctionSetFor } from "@/lib/server/demo-corrections";
+import { ingredientCopy } from "@/lib/ingredient-copy";
 import { stores } from "@/lib/server/projects/store";
 import { HttpError } from "@/lib/server/http";
 import type { ConceptSet, Development, EvaluationOut, Ingredient, SketchRecord, StudioRequest, V2State } from "@/lib/v2/types";
-import type { DevelopTask, StudioProvider } from "./ai/studio";
+import { composePreview, type DevelopTask, type StudioProvider } from "./ai/studio";
 import { assetUrl } from "@/lib/server/projects/service";
 
 /**
@@ -88,6 +89,12 @@ export function playJourney(js: Journey[], ingredients: { name: string }[], buil
   return pool[stableHash(ingredientKey(ingredients)) % pool.length];
 }
 
+/** A captured ingredient with plain-English copy: its own if the Live run produced it, else reviewed demo copy. */
+const withCopy = (i: Ingredient) => {
+  const c = ingredientCopy(i.name);
+  return { name: i.name, principle: i.principle, icon: i.icon, distance: i.distance, source: i.source ?? i.name, means: i.means ?? c?.means ?? i.principle, adds: i.adds ?? c?.adds ?? "" };
+};
+
 const shuffle = <T,>(xs: T[]) => xs.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 const parentOf = (v2: V2State, d: Development) => {
@@ -166,7 +173,7 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
     async spark() {
       const one = slot ? js[0] : null;
       if (one?.v2.spark) {
-        const strip = (i: Ingredient) => ({ name: i.name, principle: i.principle, icon: i.icon, distance: i.distance });
+        const strip = withCopy;
         return {
           botLine: one.v2.spark.botLine,
           inspirations: one.v2.spark.inspirations.map(strip),
@@ -185,7 +192,7 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
             pool.push(i);
           }
       const wild = js.flatMap((j) => j.v2.spark?.wildcards ?? []).filter((w) => !seen.has(norm(w.name)));
-      const out = ({ name, principle, icon, distance }: Ingredient) => ({ name, principle, icon, distance });
+      const out = withCopy;
       // One of each distance first, so every deck spans near, middle and far.
       const mixed = shuffle(pool);
       const first: Ingredient[] = [];
@@ -201,6 +208,9 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
         wildcards: shuffle(wild).map(out),
         siteReading: null,
       };
+    },
+    async preview(t) {
+      return { preview: composePreview(t.ingredients), ai: false };
     },
     async concepts(t) {
       const j = pick(t);

@@ -375,6 +375,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
     history: [],
   }));
   const guide = useContext(GuideContext);
+  const blendPreview = useBlendPreview(project, spark ? board.picked.map((pid) => [...spark.inspirations, ...spark.alternates, ...(spark.wildcards ?? []), ...board.extras].find((x) => x.id === pid)).filter((x): x is Ingredient => !!x) : []);
   if (!spark) return null;
   // Shuffle steps through decks of six from the same SPARK call (Live: 6 + 12 alternates), no new request.
   const decks = [spark.inspirations, ...Array.from({ length: Math.ceil(spark.alternates.length / 6) }, (_, i) => spark.alternates.slice(i * 6, i * 6 + 6))].filter((d) => d.length);
@@ -438,7 +439,10 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
               // Live: this brief's contextual wildcards, then its unseen far-distance alternates; the curated library only when both run out.
               const used = new Set([...deck, ...board.extras].map((a) => a.name.toLowerCase()));
               const fresh = [...(spark.wildcards ?? []), ...(spark.mock ? [] : spark.alternates.filter((x) => x.distance === "far"))].filter((x) => !used.has(x.name.toLowerCase()));
-              const w = fresh.length ? { ...fresh[Math.floor(Math.random() * fresh.length)], id: `wild-${Date.now().toString(36)}` } : drawWildcard(all.map((a) => a.name));
+              // Live: only BOT's brief-specific surprises, recycled once all are on the table — never the curated list.
+              const recycled = spark.mock ? [] : (spark.wildcards ?? []).filter((x) => !board.picked.some((pid) => all.find((a) => a.id === pid)?.name.toLowerCase() === x.name.toLowerCase()));
+              const pool = fresh.length ? fresh : recycled;
+              const w = pool.length ? { ...pool[Math.floor(Math.random() * pool.length)], id: `wild-${Date.now().toString(36)}` } : spark.mock ? drawWildcard(all.map((a) => a.name)) : null;
               if (w) add(w);
               onSay("wildDraw");
             }}
@@ -455,6 +459,7 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
       <div className="lg:sticky lg:top-24 lg:self-start">
         <Blender
           items={picked}
+          preview={blendPreview}
           onDrop={(did) => {
             const ing = all.find((a) => a.id === did);
             if (ing && !board.picked.includes(did)) toggle(ing);
@@ -563,7 +568,7 @@ function OwnIdeaTile({ onAdd }: { onAdd: (text: string) => void }) {
 
 const colourOf = (i: Ingredient) => (i.origin === "human" ? "#f1cf54" : DOMAIN[DOMAIN_OF[i.icon] ?? "mechanism"].accent);
 
-function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; onDrop: (id: string) => void; onRemove: (id: string) => void; onCreate: () => void }) {
+function Blender({ items, onDrop, onRemove, onCreate, preview }: { items: Ingredient[]; onDrop: (id: string) => void; onRemove: (id: string) => void; onCreate: () => void; preview?: { text: string; loading: boolean } | null }) {
   const [over, setOver] = useState(false);
   // A splash each time something lands in the bowl (a pure CSS animation).
   const [splash, setSplash] = useState(0);
@@ -653,7 +658,12 @@ function Blender({ items, onDrop, onRemove, onCreate }: { items: Ingredient[]; o
           </div>
         )}
       </div>
-      <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-6">
+      {items.length > 0 && preview && (
+        <p aria-live="polite" className={`mx-auto mt-4 max-w-[26rem] text-center text-[0.95rem] leading-snug text-ink-2 transition-opacity ${preview.loading ? "opacity-50" : ""}`}>
+          {preview.loading && !preview.text ? "BOT is imagining what this mix could become…" : preview.text}
+        </p>
+      )}
+      <PrimaryCta onClick={onCreate} disabled={!items.length} className="mt-5">
         {items.length >= 2 ? "Blend my ideas" : "Let's create"}
       </PrimaryCta>
       {!items.length && <p className="mt-2 text-xs text-ink-3">One inspiration is enough to start</p>}
@@ -1611,4 +1621,47 @@ function BuildGuide({ dev, onConfirm }: { dev: Development; onConfirm: () => voi
       Review the scorecard and design challenge, then open the gallery: concept sheet, Day, Night and Rain — all saved images, no AI cost.
     </JourneyStep>
   );
+}
+
+/**
+ * "Your combination could…" for the ingredients in the Blender. One ingredient: its own "adds" line.
+ * Two or more: Live asks the light model (debounced, cached per combination, capped per session);
+ * Demo composes it from the saved copy. Never blocks blending.
+ */
+const PREVIEW_CAP = 15;
+function useBlendPreview(project: ClientProject, picked: Ingredient[]) {
+  const asked = useRef(0);
+  const [cache, setCache] = useState<Record<string, string>>({});
+  const key = picked.map((i) => `${i.origin}:${i.name.toLowerCase()}`).sort().join("|");
+  const cached = cache[key];
+  useEffect(() => {
+    if (picked.length < 2 || cached) return;
+    const local = composeLocal(picked);
+    const t = setTimeout(async () => {
+      if (asked.current >= PREVIEW_CAP) {
+        setCache((c) => ({ ...c, [key]: local }));
+        return;
+      }
+      asked.current += 1;
+      let text = local;
+      try {
+        text = (await api.blendPreview(project.id, picked)).preview;
+      } catch {
+        /* keep the composed sentence */
+      }
+      setCache((c) => ({ ...c, [key]: text }));
+    }, 900);
+    return () => clearTimeout(t);
+  }, [key, cached]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!picked.length) return null;
+  if (picked.length === 1) return { text: composeLocal(picked), loading: false };
+  return cached ? { text: cached, loading: false } : { text: "", loading: true };
+}
+
+function composeLocal(ings: Ingredient[]): string {
+  const lc = (s: string) => s.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
+  if (ings.length === 1) return ings[0].adds || (ings[0].origin === "human" ? "BOT will translate your idea into architecture when you blend." : ings[0].means || ings[0].principle);
+  const adds = ings.map((i) => (i.adds ? lc(i.adds) : i.origin === "human" ? `your own idea, “${i.name}”` : lc(i.principle || i.name)));
+  const list = adds.length > 2 ? `${adds.slice(0, -1).join("; ")}; and ${adds.at(-1)}` : adds.join(", and ");
+  return `Your combination could bring ${list} — BOT will look for an idea none of them gives alone.`;
 }

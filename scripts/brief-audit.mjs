@@ -139,9 +139,11 @@ function checkRun(label, brief, x, refs) {
   ok(new Set(x.set.concepts.map((c) => c.logic)).size === 3, "three concepts with different logics");
 
   // 6. Sketches get the concept + brief.
-  const sheet = imgs.find((e) => /THREE equal-width/.test(e.prompt || ""));
-  ok(!!sheet && x.set.concepts.every((c) => sheet.prompt.includes(c.visual.centralIdea)) && sheet.prompt.includes(brief.buildingType) && sheet.prompt.includes(brief.userRequirements), "exploration sheet prompt = the three concepts' visual briefs + this brief's type and users");
-  ok(x.set.concepts.every((c) => c.tags.every((t) => sheet.prompt.includes(t))), "…and names the inspirations each concept translates");
+  // One full-size sketch per concept (no cropped three-panel sheet): each prompt carries its own concept.
+  const singles = x.set.concepts.map((c) => imgs.find((e) => (e.prompt || "").includes(c.visual.centralIdea)));
+  const sheet = { prompt: singles.map((e) => e?.prompt ?? "").join("\n") };
+  ok(singles.every((e) => e && e.prompt.includes(brief.buildingType) && e.prompt.includes(brief.userRequirements) && /SERIES/.test(e.prompt)), "three sketch prompts, each = its concept's visual brief + this brief's type and users (same series style)");
+  ok(x.set.concepts.every((c, i) => c.tags.every((t) => singles[i].prompt.includes(t))), "…and each names the inspirations its concept translates");
   ok(refs.length ? /read from the architect's site references/.test(sheet.prompt) && sheet.prompt.includes(`site reference for ${brief.buildingType}`) : !/read from the architect's site references/.test(sheet.prompt), refs.length ? "…and the site reading from the uploaded map (footprint, roads, neighbours)" : "…and no site reading when no map was uploaded");
   ok(/17\. Existing buildings/.test(byKind.spark.instructions) && /18\. Site references are the primary evidence/.test(byKind.spark.instructions), "every call carries the existing-building (reuse / rebuild / hybrid) and site-evidence rules");
   const edit = imgs.find((e) => e.path.endsWith("edits") && (e.prompt || "").includes(x.d1.visual.centralIdea));

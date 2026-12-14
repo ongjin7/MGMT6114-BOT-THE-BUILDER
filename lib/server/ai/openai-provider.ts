@@ -20,6 +20,8 @@ import {
   type SketchRequest,
   type StudioProvider,
   type TaskMessages,
+  previewMessages,
+  previewSchema,
 } from "./studio";
 
 /**
@@ -164,6 +166,11 @@ export const openAIProvider: StudioProvider = {
 
   async spark(t) {
     return (await run(sparkMessages(t), sparkSchema, "spark", "light", { images: t.images })).parsed;
+  },
+
+  async preview(t) {
+    // Light model, no web search, one sentence: about a tenth of a cent per preview.
+    return { preview: (await run(previewMessages(t), previewSchema, "preview", "light")).parsed.preview, ai: true };
   },
 
   async concepts(t) {

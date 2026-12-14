@@ -39,6 +39,12 @@ export type Ingredient = {
   icon: IconKey;
   distance: Distance;
   origin: Origin; // human = architect's own; ai = BOT suggestion; library = curated wildcard
+  /** Plain English: what this idea would physically be in the building (shown on the card). */
+  means?: string;
+  /** Plain English: what it would add to the design. */
+  adds?: string;
+  /** Where the idea comes from (e.g. "theatre seating"), when it differs from the name. */
+  source?: string;
 };
 
 export const POWER_UPS = [
@@ -61,8 +67,13 @@ export const diagramSchema = z.object({
 });
 
 const ingredientOut = z.object({
-  name: z.string().describe("Inspiration source, max 3 words, e.g. 'Opera House'"),
-  principle: z.string().describe("Transferable working principle, 5–8 words"),
+  name: z.string().describe("Short, memorable, curiosity-making name a non-architect understands, max 3 words"),
+  source: z.string().describe("Where the idea comes from — the place, object, system or experience borrowed, 1–5 words"),
+  principle: z.string().describe("Transferable working principle (for the design team), 5–8 words"),
+  means: z
+    .string()
+    .describe("PLAIN ENGLISH, 10–22 words: what this would physically be in THIS building — the feature, arrangement or mechanism — so anyone can picture it. No jargon."),
+  adds: z.string().describe("PLAIN ENGLISH, 4–10 words: what it would add to this design for the people using it (e.g. 'A clearer, more welcoming arrival')"),
   icon: z.enum(ICONS).describe("Display glyph only: the closest match, or 'spark' if none fits. Never choose an inspiration because a glyph exists."),
   distance: z.enum(DISTANCES).describe("Conceptual distance from architecture"),
 });
@@ -343,6 +354,9 @@ const ingredientIn = z.object({
   icon: z.enum(ICONS).default("spark"),
   distance: z.enum(DISTANCES).default("middle"),
   origin: z.enum(["human", "ai", "library"]),
+  means: z.string().trim().max(240).optional(),
+  adds: z.string().trim().max(120).optional(),
+  source: z.string().trim().max(60).optional(),
 });
 
 const base = { projectId: z.string().uuid(), revision: z.number().int() };

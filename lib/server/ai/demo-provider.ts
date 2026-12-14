@@ -5,7 +5,7 @@ import "server-only";
 import type { DiagramForm, DiagramMod } from "@/lib/diagrams";
 import type { ConceptOption, DevelopmentOut, EvaluationOut, Ingredient, SparkOut } from "@/lib/v2/types";
 import { ARCHETYPES, INGREDIENT_FORM, type Archetype } from "./demo-archetypes";
-import type { ConceptForModel, DevelopTask, StudioProvider } from "./studio";
+import { composePreview, type ConceptForModel, type DevelopTask, type StudioProvider } from "./studio";
 
 /**
  * DEMO MODE implementation — no network calls of any kind.
@@ -25,20 +25,20 @@ const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const SPARK: SparkOut = {
   botLine: "Inspiration can come from anywhere.",
   inspirations: [
-    { name: "Opera House", principle: "Life staged as performance", icon: "theatre", distance: "near" },
-    { name: "Vineyard", principle: "Productive, terraced landscapes", icon: "leaf", distance: "middle" },
-    { name: "Beehive", principle: "Interconnected cells, one community", icon: "hive", distance: "far" },
-    { name: "Mechanical Watch", principle: "Interdependent parts in precise harmony", icon: "gear", distance: "far" },
-    { name: "Italian Hill Town", principle: "Vertical neighbourhoods around piazzas", icon: "hill", distance: "near" },
-    { name: "Octopus", principle: "Distributed, adaptable reaching arms", icon: "octopus", distance: "far" },
+    { name: "Opera House", principle: "Life staged as performance", icon: "theatre", distance: "near", source: "opera house", means: "Balconies and terraces arranged like opera boxes, so everyday life overlooks shared spaces.", adds: "Lively shared spaces with a sense of occasion." },
+    { name: "Vineyard", principle: "Productive, terraced landscapes", icon: "leaf", distance: "middle", source: "vineyard terraces", means: "Planted terraces stepping across the building, with gardens residents can grow and share.", adds: "Greenery and productive gardens on every level." },
+    { name: "Beehive", principle: "Interconnected cells, one community", icon: "hive", distance: "far", source: "honeycomb", means: "Many small, similar homes grouped into one connected whole, like cells in a honeycomb.", adds: "A strong community from simple repetition." },
+    { name: "Mechanical Watch", principle: "Interdependent parts in precise harmony", icon: "gear", distance: "far", source: "watch movement", means: "Parts of the building that fit and work together precisely, like the gears in a watch.", adds: "Efficient, carefully coordinated spaces." },
+    { name: "Italian Hill Town", principle: "Vertical neighbourhoods around piazzas", icon: "hill", distance: "near", source: "Italian hill town", means: "Homes stacked into small neighbourhoods, each gathered around its own raised piazza.", adds: "Village-like communities within a tall building." },
+    { name: "Octopus", principle: "Distributed, adaptable reaching arms", icon: "octopus", distance: "far", source: "octopus", means: "Wings that reach out from a central core in different directions, each with its own views.", adds: "More outlook and light for every home." },
   ],
   alternates: [
-    { name: "Venetian Canal", principle: "Routes that double as front doors", icon: "water", distance: "middle" },
-    { name: "Sartoria", principle: "Bespoke layers fitted to each person", icon: "loom", distance: "far" },
-    { name: "Murano Glass", principle: "Light shaped by craft", icon: "light", distance: "far" },
-    { name: "Roman Aqueduct", principle: "Infrastructure that is also landmark", icon: "bridge", distance: "near" },
-    { name: "Ferrari", principle: "Precision, elegance, tuned performance", icon: "car", distance: "far" },
-    { name: "Lungs", principle: "Branching surfaces that breathe", icon: "lungs", distance: "far" },
+    { name: "Venetian Canal", principle: "Routes that double as front doors", icon: "water", distance: "middle", source: "Venetian canals", means: "Shared walkways that double as front doors and meeting places, like Venice’s canals.", adds: "Corridors that become lively streets." },
+    { name: "Sartoria", principle: "Bespoke layers fitted to each person", icon: "loom", distance: "far", source: "tailor’s workshop", means: "Homes fitted out in layers that can be tailored to each resident, like a bespoke suit.", adds: "More personal, adaptable homes." },
+    { name: "Murano Glass", principle: "Light shaped by craft", icon: "light", distance: "far", source: "Murano glass", means: "Crafted glass and screens that colour and shape daylight inside the building.", adds: "Beautiful, changing light indoors." },
+    { name: "Roman Aqueduct", principle: "Infrastructure that is also landmark", icon: "bridge", distance: "near", source: "Roman aqueduct", means: "Structure and services expressed as bold arches that also become a landmark.", adds: "A memorable identity from the structure itself." },
+    { name: "Ferrari", principle: "Precision, elegance, tuned performance", icon: "car", distance: "far", source: "sports car design", means: "Sleek, precisely detailed façades and fittings tuned for performance.", adds: "A refined, high-performance finish." },
+    { name: "Lungs", principle: "Branching surfaces that breathe", icon: "lungs", distance: "far", source: "lungs", means: "Branching open spaces that let air flow through the whole building, like breathing lungs.", adds: "Natural airflow and fresher spaces." },
   ],
   wildcards: [],
   siteReading: null,
@@ -298,6 +298,9 @@ function packageFor(c: ConceptForModel, p: Archetype, q: Archetype | null): Eval
 export const demoProvider: StudioProvider = {
   mode: "demo",
 
+  async preview(t) {
+    return { preview: composePreview(t.ingredients), ai: false };
+  },
   async spark(t) {
     return {
       ...SPARK,

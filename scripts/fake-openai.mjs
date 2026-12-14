@@ -29,7 +29,7 @@ const send = (res, status, body) => {
 };
 
 const VIS = (i) => ({ format: ["axonometric", "section", "relationship-diagram"][i % 3], centralIdea: `FAKE-VISUAL-${i}`, mustShow: ["fake element a", "fake element b"], relationships: ["fake relationship"], highlight: "fake highlight", avoid: ["fake misreading"] });
-const ING = (n) => ({ name: `Fake Source ${n}`, principle: `Fake transferable principle number ${n}`, icon: "spark", distance: n % 3 === 0 ? "far" : n % 2 ? "near" : "middle" });
+const ING = (n) => ({ name: `Fake Source ${n}`, source: `fake source ${n}`, principle: `Fake transferable principle number ${n}`, means: `A plain-English description of fake idea ${n} in this building.`, adds: `Fake benefit ${n}`, icon: "spark", distance: n % 3 === 0 ? "far" : n % 2 ? "near" : "middle" });
 const DEV = (extra = "") => ({
   botLine: "[FAKE-API] developed",
   name: `Fake Living Opera${extra}`,
@@ -122,7 +122,8 @@ async function responses(req, res, raw) {
 
   const output = [];
   let obj;
-  if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(ING), wildcards: [19, 20, 21, 22, 23, 24].map(ING), siteReading: hasImage ? SITE : null };
+  if (format === "preview") obj = { preview: "[FAKE-API] Your combination could create a fake emergent idea." };
+  else if (format === "spark") obj = { botLine: "[FAKE-API] spark", inspirations: [1, 2, 3, 4, 5, 6].map(ING), alternates: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(ING), wildcards: [19, 20, 21, 22, 23, 24].map(ING), siteReading: hasImage ? SITE : null };
   else if (format === "concepts")
     obj = {
       botLine: "[FAKE-API] concepts",
@@ -162,9 +163,10 @@ function mirror(format, st, hasImage) {
   const vis = (name, i) => ({ format: ["axonometric", "section", "relationship-diagram"][i % 3], centralIdea: `${name} for a ${bt}`, mustShow: [`the ${bt.toLowerCase()} as a whole`, `${name} spaces`], relationships: [`how ${name} organises the plan`], highlight: name, avoid: ["a literal copy of the source"] });
   if (format === "spark") {
     const w = briefWords(b);
-    const ing = (n) => ({ name: `${cap(w[n % w.length])} lens ${n}`, principle: `Principle drawn from "${w[n % w.length]}" in this brief`, icon: "spark", distance: dist(n) });
+    const ing = (n) => ({ name: `${cap(w[n % w.length])} lens ${n}`, source: w[n % w.length], principle: `Principle drawn from "${w[n % w.length]}" in this brief`, means: `A ${w[n % w.length]}-inspired feature for this ${bt.toLowerCase()}, described in plain English.`, adds: `More ${w[n % w.length]} for the ${bt.toLowerCase()}`, icon: "spark", distance: dist(n) });
     return { botLine: `Ideas for a ${bt}`, inspirations: [1, 2, 3, 4, 5, 6].map(ing), alternates: Array.from({ length: 12 }, (_, i) => ing(i + 7)), wildcards: Array.from({ length: 6 }, (_, i) => ing(i + 19)), siteReading: hasImage ? { ...SITE, observed: [`site reference for ${bt}`] } : null };
   }
+  if (format === "preview") return { preview: `Your combination could blend ${st.blender.map((x) => x.name).join(" and ")} into one idea for this ${bt.toLowerCase()}.` };
   if (format === "concepts") {
     const names = st.blender.map((x) => x.name);
     return {

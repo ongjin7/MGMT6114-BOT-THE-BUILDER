@@ -2,7 +2,7 @@
 // Free-play Demo Mode: random, non-captured choices at every step → complete journey, zero AI calls.
 const B = process.argv[2], F = process.argv[3]; const SETUP = process.argv[4] === "setup"; const jar = {};
 const call = async (path, { method = "GET", body } = {}) => { const r = await fetch(B + path, { method, headers: { "content-type": "application/json", cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ") }, body: body ? JSON.stringify(body) : undefined }); for (const c of r.headers.getSetCookie?.() ?? []) { const [kv] = c.split(";"); const [k, v] = kv.split("="); jar[k] = v; } return { status: r.status, json: await r.json().catch(() => null) }; };
-let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? "  ✓" : "  ✗ FAIL", m); };
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log(c ? "  ✓" : "  ✗ FAIL", m); };
 const rnd = (xs) => xs[Math.floor(Math.random() * xs.length)];
 await call("/api/auth/login", { method: "POST", body: {} });
 if (SETUP) {

@@ -92,6 +92,9 @@ export const api = {
   },
   /** V2 studio actions. Returns cached:true when no AI call was needed. */
   studio: (body: Record<string, unknown>, live = false) => request<P & { cached?: boolean }>("/api/studio", { ...json("POST", body), timeoutMs: live ? TIMEOUT.live : TIMEOUT.quick }),
+  /** Before blending: one sentence on what the selected ingredients could become (Live: light model). */
+  blendPreview: (projectId: string, ingredients: unknown[]) =>
+    request<{ preview: string; ai: boolean }>("/api/blend-preview", { ...json("POST", { projectId, ingredients }), timeoutMs: 45_000 }),
   /** Final confirmation — no AI call; builds the package from the BUILD review. */
   confirm: (projectId: string, revision: number, developmentId: string) =>
     request<P>("/api/concept", json("POST", { projectId, revision, developmentId })),
