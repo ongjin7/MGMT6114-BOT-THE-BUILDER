@@ -89,11 +89,14 @@ console.log("\n1. My Studio → Demo Mode → the journey card");
 await cdp("Page.navigate", { url: B + "/" });
 await waitText(/What shall we build today/, 20_000);
 await sleep(2500); // the journey list loads with the page
+await shot("0-studio.jpg");
 ok(await click("/^Start creating/i"), "Start creating");
 await sleep(600);
 ok(await click("/^Demo Mode/i"), "Demo Mode");
 const titleRe = `/${JOURNEY_TITLE.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/i`;
 ok(await waitFor(`${titleRe}.test(document.body.innerText)`, 10_000), `the journey "${JOURNEY_TITLE}" is offered`);
+await sleep(1500);
+await shot("0b-choose.jpg");
 ok(await click(titleRe), "journey card clicked");
 
 console.log("\n2. Project Setup shows the journey's brief");
@@ -102,7 +105,7 @@ ok(await waitText(/Demo journey/i, 10_000) && /This is the brief from the origin
 ok(await waitFor(`[...document.querySelectorAll('input,textarea,select')].filter((x) => x.value).length >= 4`, 10_000), "brief filled in");
 ok(await ev2(`(() => { const f = document.querySelector('fieldset'); return !!f && f.disabled; })()`), "fields are read-only");
 ok(!/Load a sample brief|Clear all|Switch to Live/.test(await text()), "no sample/clear/mode switch on a journey");
-await shot("1-setup.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("1-setup.jpg");
 ok(await click("/Let's spark something/i"), "Let's spark something");
 
 console.log("\n3. SPARK: the run's ingredients, including the architect's own idea");
@@ -118,12 +121,14 @@ ok(await waitText(/Blend them to see/i, 5000), "all of the run's ingredients are
   ok(cards.length > 0 && yours === human, `only the architect's own ideas are marked Yours (${yours} of ${cards.length}; run had ${human})`);
 }
 if (!PROD) ok(await waitText(/heritage accents on buildings/i, 5000) && await waitText(/3 in the mix/i, 5000), "the own idea is in the Blender with the BOT ingredients (3 in the mix)");
-await shot("2-spark.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("2-spark.jpg");
 ok(await click("/^Blend my ideas/i"), "Blend my ideas");
 ok(await waitText(/Explore the possibilities/i, 30_000) && !/isn.t in the demo|Something went wrong/i.test(await text()), "REMIX opens — no 'not in the demo' error");
 
 console.log("\n4. REMIX: follow the journey, with the run's own twist");
 await waitFor(`!/Sketching each concept/.test(document.body.innerText)`, 30_000);
+await waitFor(`(() => { const im = [...document.querySelectorAll('main img')].filter((i) => i.offsetParent !== null); return im.length >= 3 && im.every((i) => i.complete && i.naturalWidth > 0); })()`, 20_000);
+await shot("2b-concepts.jpg");
 ok(await click("/^Follow the journey/i"), "Follow the journey");
 await sleep(500);
 if (process.env.PROD_TWIST !== "none") ok(await ev2(`[...document.querySelectorAll('input,textarea')].some((x) => x.value === ${JSON.stringify(process.env.PROD_TWIST || "add an internal water feature")})`), "the twist is filled in with the architect's words");
@@ -135,7 +140,7 @@ ok(await waitText(/Continue to Build|Step 3 of 4/i, 40_000), "the transformation
   if (!allIn) console.log("    imgs:", JSON.stringify(await ev2(`[...document.querySelectorAll('main img')].map((i) => ({ src: i.currentSrc.split('/').pop(), done: i.complete, w: i.naturalWidth, top: i.getBoundingClientRect().top | 0 }))`)));
   ok(allIn, `REMIX before/after sketches load (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
-await shot("3-remix.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("3-remix.jpg");
 
 console.log("\n5. BUILD: review, the run's refinement, then bring it to life");
 await waitFor(`!/Drawing the new version/.test(document.body.innerText)`, 30_000);
@@ -143,14 +148,14 @@ ok(await click("/^Continue to Build/i"), "Continue to Build");
 const hasRef = process.env.PROD_REFINE !== "none";
 if (hasRef) {
 ok(await waitText(/Apply this refinement/i, 30_000), "step 4 asks to apply the run's refinement");
-await shot("4-build.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("4-build.jpg");
 ok(await ev2(`![...document.querySelectorAll('main button')].some((b) => /^\\s*Bring it to life/i.test(b.innerText))`), "before the refinement, no 'Bring it to life' (the demo images belong to the refined version)");
 ok(await ev2(`[...document.querySelectorAll('main button')].some((b) => /^Apply (?!this refinement|refinement)/i.test(b.innerText.trim()))`), "the approve card offers to apply the run's refinement instead");
 ok(await click("/^Apply this refinement/i"), "Apply this refinement");
 }
 ok(await waitText(new RegExp(finalName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), 30_000) && await waitText(/Bring it to life/i, 30_000), `the refined version "${finalName}" is ready to bring to life`);
 await waitFor(`!/Drawing the new version/.test(document.body.innerText)`, 30_000);
-await shot("4b-before-bring.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("4b-before-bring.jpg");
 ok(await click("/^Bring it to life/i"), "Bring it to life");
 await sleep(4000);
 await shot("4c-after-bring.jpg");
@@ -173,7 +178,7 @@ const imgs = await ev2(`[...document.querySelectorAll('img')].filter((i) => i.co
 ok(["concept_sheet", "day", "night", "rain"].every((k) => g.data.images[k]) && imgs >= 4, `concept sheet + day/night/rain all there (${imgs} images loaded)`);
 ok(g.data.concept.pkg.conceptName === finalName, `the gallery shows the run's final design (${finalName})`);
 ok(/aren.t saved to Your Projects/.test(await text()), "Demo gallery: not saved to Your Projects");
-await shot("5-gallery.jpg");
+await ev2("scrollTo(0, 0)"); await sleep(400); await shot("5-gallery.jpg");
 ok((g.data.aiUsage ?? []).length === 0 && (await fake("/__requests")).length === 0, "the whole visitor journey made ZERO AI calls");
 if (PROD) await visitor.call(`/api/projects/${gid}`, { method: "DELETE" });
 

@@ -170,6 +170,9 @@ export function Dashboard() {
                 Start creating
                 <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-signal text-ink transition group-hover:translate-x-1">→</span>
               </button>
+              <Link href="/guide" className="px-2 py-3 text-[0.95rem] font-medium text-ink-2 underline decoration-ink/25 underline-offset-4 transition hover:text-cobalt hover:decoration-cobalt">
+                New here? How to use BOT
+              </Link>
             </div>
             {choose && (
               <div className="mt-6 grid max-w-2xl animate-rise gap-3 sm:grid-cols-2" role="dialog" aria-label="Choose how to build">

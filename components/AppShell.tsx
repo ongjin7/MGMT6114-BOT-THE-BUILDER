@@ -83,6 +83,14 @@ export function AppShell({
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3" ref={menuRef}>
+            <Link
+              href="/guide"
+              onClick={(e) => onNavigate && !onNavigate("/guide") && e.preventDefault()}
+              aria-current={pathname === "/guide" ? "page" : undefined}
+              className={`hidden text-sm font-medium transition hover:text-cobalt sm:inline ${pathname === "/guide" ? "text-cobalt" : "text-ink-2"}`}
+            >
+              How to use
+            </Link>
             <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} buildDemo={buildMode === "demo" && session?.aiMode === "live"} />
             <button
               onClick={() => setMenu((m) => !m)}
@@ -98,6 +106,17 @@ export function AppShell({
                   <div className="font-display text-xl font-bold uppercase">{session?.user.displayName}</div>
                   <div className="eyebrow mt-1 text-ink-3">Protected single-account access</div>
                 </div>
+                <Link
+                  role="menuitem"
+                  href="/guide"
+                  onClick={(e) => {
+                    if (onNavigate && !onNavigate("/guide")) return e.preventDefault();
+                    setMenu(false);
+                  }}
+                  className="mt-1 block w-full rounded-[3px] px-3 py-2 text-left text-sm hover:bg-cobalt-50 hover:text-cobalt"
+                >
+                  How to use BOT
+                </Link>
                 <button
                   role="menuitem"
                   onClick={async () => {
