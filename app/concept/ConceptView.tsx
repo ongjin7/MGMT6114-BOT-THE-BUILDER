@@ -173,11 +173,12 @@ export function ConceptView() {
     });
   }, [load, reveal, drawSheet]);
 
-  // A demo journey replays its captured Day/Night/Rain too (copies of saved images — no AI call).
+  // Demo builds (guided journeys and free play) load the captured Day/Night/Rain too — copies of saved
+  // images, no AI call. If none were captured, the request fails quietly and the view says so.
   const journeyViews = useRef(false);
   useEffect(() => {
     if (!project || journeyViews.current || reveal || phase) return;
-    if (project.projectMode === "live" || !project.data.v2?.demoJourney || !project.data.concept?.conceptVersion) return;
+    if (project.projectMode === "live" || !project.data.concept?.conceptVersion) return;
     journeyViews.current = true;
     const v = project.data.concept.conceptVersion;
     (async () => {
