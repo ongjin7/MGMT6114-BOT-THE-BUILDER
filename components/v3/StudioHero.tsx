@@ -22,7 +22,7 @@ const TOKENS: { icon: IconKey; x: string; y: string; d: string; s: string }[] = 
 export function StudioHero() {
   const line = { stroke: K, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
   return (
-    <div className="relative mx-auto aspect-[640/520] w-full max-w-[640px] select-none" aria-hidden>
+    <div className="relative mx-auto aspect-[640/520] w-full max-w-[min(640px,calc((100svh-21rem)*1.23))] min-w-[18rem] select-none" aria-hidden>
       <svg viewBox="0 0 640 520" className="absolute inset-0 h-full w-full">
         <defs>
           <pattern id="sh-grid" width="14" height="14" patternUnits="userSpaceOnUse">

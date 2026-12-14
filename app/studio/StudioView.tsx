@@ -326,7 +326,7 @@ export function StudioView() {
           </div>
 
           {!stage && (
-            <div className="mt-8">
+            <div className="mt-6">
               <Bot line={line} busy={busy} />
             </div>
           )}
@@ -956,7 +956,7 @@ function Workbench({
           <p className="mt-1.5 text-[0.98rem] text-ink-2">{base ? "Pick your tools — or add another concept to fuse." : "Select one concept or combine two."}</p>
         </div>
         {!base && sketchesReady > 0 && (
-          <button type="button" onClick={() => setContactSheet(true)} className="rounded-full px-4 py-2 text-[0.92rem] font-semibold text-ink ring-1 ring-ink/25 transition hover:ring-cobalt">
+          <button type="button" onClick={() => setContactSheet(true)} className="rounded-full px-4 py-2 sm:ml-auto text-[0.92rem] font-semibold text-ink ring-1 ring-ink/25 transition hover:ring-cobalt">
             View sketches full size
           </button>
         )}

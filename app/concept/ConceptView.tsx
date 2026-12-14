@@ -423,7 +423,6 @@ export function ConceptView() {
             </div>
           </section>
 
-          {project.projectMode === "live" && project.aiMode === "live" && <CaptureJourney projectId={project.id} />}
 
           {justSaved && (
             <div role="status" className="page-wrap animate-rise">
@@ -488,6 +487,8 @@ export function ConceptView() {
               return <SiteContext project={project} summary={ed?.siteSummary ?? c.v2?.siteSummary} note={c.v2?.siteNote} setting={ed?.siteSetting} architecture={ed?.siteArchitecture} />;
             })()}
           </section>
+          {/* Owner tool: below the artwork, so the concept sheet is the first thing on screen. */}
+          {project.projectMode === "live" && project.aiMode === "live" && <div className="pt-4"><CaptureJourney projectId={project.id} /></div>}
 
           {/* Editorial content */}
           {c.v2 ? (

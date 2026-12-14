@@ -147,16 +147,16 @@ export function Dashboard() {
     <AppShell>
       {/* ---------------------------- hero ---------------------------- */}
       <section className="relative overflow-x-clip">
-        <div className="page-wrap grid items-center gap-8 pb-10 pt-12 lg:grid-cols-[1fr_1.05fr] lg:pb-16 lg:pt-16">
+        <div className="page-wrap grid items-center gap-8 pb-10 pt-12 lg:grid-cols-[1fr_1.05fr] lg:pb-4 lg:pt-8">
           <div className="animate-rise">
             <h1 className="max-w-[13ch] font-display text-[clamp(2.8rem,6vw,5.4rem)] font-extrabold leading-[0.92] tracking-[-0.02em]">
               What shall we build today, <span className="text-cobalt">{name}</span>?
             </h1>
-            <p className="mt-8 font-display text-[clamp(1.25rem,2.1vw,1.7rem)] font-extrabold uppercase tracking-[0.08em]">
+            <p className="mt-8 font-display text-[clamp(1.25rem,2.1vw,1.7rem)] lg:mt-6 font-extrabold uppercase tracking-[0.08em]">
               Borrow. Blend. <span className="text-cobalt">Build.</span>
             </p>
             <p className="editorial mt-2 text-[clamp(1.2rem,1.7vw,1.45rem)] leading-snug text-ink-2">Where architectural creativity meets play.</p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
+            <div className="mt-9 flex flex-wrap items-center gap-3 lg:mt-7">
               <button
                 id="start"
                 onClick={() => {
@@ -245,7 +245,7 @@ export function Dashboard() {
       </section>
 
       {/* ------------------------- your projects ------------------------- */}
-      <section id="projects" className="page-wrap pb-24">
+      <section id="projects" className="page-wrap scroll-mt-20 pb-24 pt-2">
         <div className="flex items-baseline gap-3">
           <h2 className="font-display text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold uppercase tracking-tight">Your projects</h2>
           {projects && projects.length > 0 && <span className="font-mono text-sm text-ink-3">{String(projects.length).padStart(2, "0")}</span>}
@@ -255,7 +255,7 @@ export function Dashboard() {
 
         {!projects && !error && (
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => <div key={i} className="shimmer aspect-[4/3] rounded-[28px] bg-paper-2" />)}
+            {[0, 1, 2].map((i) => <div key={i} className="shimmer aspect-[3/2] rounded-[28px] bg-paper-2" />)}
           </div>
         )}
 
@@ -269,11 +269,11 @@ export function Dashboard() {
         )}
 
         {projects && projects.length > 0 && (
-          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((p, i) => (
               <li key={p.id} className="group/card relative min-w-0 animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
                 <Link href={`/concept?id=${p.id}`} className="block overflow-hidden rounded-[28px] bg-white shadow-[0_24px_60px_-40px_rgba(28,29,36,.6)] transition duration-500 hover:shadow-[0_30px_70px_-34px_rgba(23,37,143,.55)]">
-                  <div className="relative aspect-[4/3] overflow-hidden bg-[#121319]">
+                  <div className="relative aspect-[3/2] overflow-hidden bg-[#121319]">
                     {p.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={thumb(p.coverUrl, 960)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover/card:scale-[1.04]" />
