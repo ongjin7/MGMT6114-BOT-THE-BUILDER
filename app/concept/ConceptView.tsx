@@ -303,9 +303,20 @@ export function ConceptView() {
                 })()}
               </div>
               <div className="flex flex-wrap items-center gap-3 lg:justify-end lg:pb-1">
-                <button onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))} className="inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-wider text-ink-2 hover:text-cobalt">
-                  ← Return to Studio
-                </button>
+                {project.status === "saved" ? (
+                  // Saved build: leaving the project — the dialog offers My Studio, a new draft or continuing.
+                  <button onClick={() => setReturnOpen(true)} className="inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-wider text-ink-2 hover:text-cobalt">
+                    ← Return to Studio
+                  </button>
+                ) : (
+                  // Still in the creative process: a step back within this build, styled as a secondary action.
+                  <button
+                    onClick={() => router.push(`/studio?id=${id}`)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-ink/25 transition hover:ring-cobalt hover:text-cobalt"
+                  >
+                    <span aria-hidden>←</span> Back to Creative Studio
+                  </button>
+                )}
                 <button onClick={() => setSaveOpen(true)} className="group inline-flex items-center gap-3 rounded-full bg-ink px-6 py-3 font-mono text-xs uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
                   {project.status === "saved" ? "Update saved build" : "Save project build"}
                   <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-ink">✓</span>
