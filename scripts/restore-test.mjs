@@ -1,0 +1,37 @@
+// Restore a demo journey into Your Projects + delete protection. BASE_URL=http://localhost:3200 OWNER_CODE=... node scripts/restore-test.mjs
+const B = process.env.BASE_URL ?? "http://localhost:3200";
+const mk = () => { let cookie = ""; return async (p, { method = "GET", body } = {}) => {
+  const r = await fetch(B + p, { method, headers: { "content-type": "application/json", cookie }, body: body ? JSON.stringify(body) : undefined });
+  const sc = r.headers.getSetCookie?.() ?? [];
+  if (sc.length) cookie = [...new Map([...cookie.split("; ").filter(Boolean), ...sc.map((c) => c.split(";")[0])].map((kv) => [kv.split("=")[0], kv])).values()].join("; ");
+  return { status: r.status, json: await r.json().catch(() => null) };
+}; };
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? "  ✓" : "  ✗ FAIL", m); };
+const visitor = mk(), owner = mk();
+await visitor("/api/auth/login", { method: "POST", body: {} });
+await owner("/api/auth/login", { method: "POST", body: {} });
+await owner("/api/auth/live", { method: "POST", body: { code: process.env.OWNER_CODE ?? "owner-local-test" } });
+const all = (await owner("/api/demo-journeys")).json.all;
+const j = all.find((x) => x.published) ?? all[0];
+console.log("journey", j?.slot, j?.name);
+const newId = crypto.randomUUID();
+let r = await visitor("/api/demo-journeys", { method: "PATCH", body: { slot: j.slot, restoreProjectAs: newId } });
+ok(r.status === 403, `visitor can't restore (${r.status})`);
+r = await owner("/api/demo-journeys", { method: "PATCH", body: { slot: j.slot, restoreProjectAs: newId, restoreName: "Restored test" } });
+ok(r.status === 200 && r.json.result.images > 0, `owner restores the run (${r.status}, ${r.json?.result?.images} images)`);
+const p = (await visitor(`/api/projects/${newId}`)).json?.project;
+ok(p && p.status === "saved" && !p.unsavedChanges && p.name === "Restored test", "restored as a saved project, no unsaved changes");
+ok(p && p.data.concept?.pkg.conceptName === j.concept, `same design (${p?.data.concept?.pkg.conceptName})`);
+const imgs = Object.values(p?.data.images ?? {}).filter(Boolean);
+const list = (await visitor("/api/projects")).json.projects.map((x) => x.id);
+ok(list.includes(newId), "appears in Your Projects for everyone");
+ok(imgs.every((i) => i.key.startsWith(`projects/${newId}/`)), "images live under the restored project");
+r = await owner("/api/demo-journeys", { method: "PATCH", body: { slot: j.slot, restoreProjectAs: newId } });
+ok(r.status === 409, `restoring again never overwrites (${r.status})`);
+r = await visitor(`/api/projects/${newId}`, { method: "DELETE" });
+ok(r.status === 403, `visitor can't delete (${r.status})`);
+ok((await visitor(`/api/projects/${newId}`)).status === 200, "project still there");
+r = await owner(`/api/projects/${newId}`, { method: "DELETE" });
+ok(r.status === 200, `Live AI owner can delete (${r.status})`);
+ok((await owner("/api/demo-journeys")).json.all.some((x) => x.slot === j.slot), "the demo journey itself is untouched");
+console.log(`\n${pass} passed, ${fail} failed`);

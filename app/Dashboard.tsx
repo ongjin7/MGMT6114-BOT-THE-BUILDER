@@ -311,7 +311,7 @@ export function Dashboard() {
                       </button>
                     </div>
                   </div>
-                ) : (
+                ) : mode !== "live" ? null : (
                   <button
                     type="button"
                     onClick={() => setConfirming(p.id)}

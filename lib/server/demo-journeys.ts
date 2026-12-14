@@ -330,6 +330,29 @@ export async function captureJourney(session: Session, rec: ProjectRecord, slot:
   return { slot, images: keys.length };
 }
 
+/**
+ * Put a journey's Live run back into Your Projects (e.g. after the original was deleted): copies its
+ * text and every image under the original project id, saved, with no AI call. Never overwrites an
+ * existing project.
+ */
+export async function restoreJourneyProject(session: Session, slot: Slot, projectId: string, name?: string) {
+  const { projects, assets } = stores();
+  const rec = await projects.get(SLOT_ID[slot], DEMO_OWNER);
+  if (!rec) throw new HttpError(404, "That demo journey doesn't exist.");
+  if (rec.data.v2?.mode !== "live") throw new HttpError(400, "Only a journey captured from a Live AI build can be restored.");
+  if (await projects.get(projectId, session.owner)) throw new HttpError(409, "A project with that id already exists — nothing was changed.");
+  const from = `projects/${rec.id}/`;
+  const to = `projects/${projectId}/`;
+  const keys = Array.from(referencedKeys(rec.data)).filter((k) => k.startsWith(from));
+  for (const k of keys) await assets.copy(k, to + k.slice(from.length));
+  const data = JSON.parse(JSON.stringify(rec.data).split(from).join(to)) as ProjectData;
+  delete data.demoSubtitle;
+  data.savedRevision = 1;
+  const now = new Date().toISOString();
+  await projects.insert({ id: projectId, owner: session.owner, name: name?.trim() || rec.name, status: "saved", revision: 1, createdAt: rec.createdAt, updatedAt: now, data });
+  return { id: projectId, images: keys.length };
+}
+
 /** Publish (or rename) a captured journey — no AI call; only the record's status/name change. */
 export async function updateJourney(slot: Slot, change: { publish?: boolean; name?: string; subtitle?: string }) {
   const { projects } = stores();

@@ -70,6 +70,9 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
 export const DELETE = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
   const session = await requireSession();
   const rec = await loadOwned(session, (await ctx.params).id);
+  // Your Projects is one shared library: only someone with the Live AI access code can delete from it.
+  // (A Demo build is never listed there, so its own visitor may discard it.)
+  if (rec.data.v2?.mode !== "demo" && aiModeFor(session) !== "live") throw new HttpError(403, "Deleting a project needs the Live AI access code.", "live_locked");
   if (isLocked(rec.data.pendingRequest)) throw new HttpError(409, "BOT is still working on this build — try again in a moment.");
   const { projects, assets } = stores();
   if (!(await projects.remove(rec.id, session.owner))) throw new HttpError(404, "Build not found.");
