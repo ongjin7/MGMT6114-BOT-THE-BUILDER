@@ -4,22 +4,45 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 
-export const metadata = { title: "How to use BOT the Builder" };
+export const metadata = { title: "User Guide — BOT the Builder" };
 
 /** The user guide: plain content, no AI calls, readable without signing in. */
 export default function GuidePage() {
   return (
     <AppShell>
       <article className="pb-24">
-        {/* ---------------- intro ---------------- */}
-        <header className="page-wrap grid items-end gap-10 pb-12 pt-12 lg:grid-cols-[1.3fr_1fr] lg:pt-16">
-          <div className="animate-rise">
+        {/* ---------------- always-visible way back (sits under the site header while scrolling) ---------------- */}
+        <div className="sticky top-16 z-20 border-b border-ink/[0.06] bg-paper/90 backdrop-blur-md">
+          <div className="page-wrap flex h-14 items-center justify-between gap-6">
             <Link
               href="/"
-              className="mb-8 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2 text-[0.95rem] font-semibold text-ink ring-1 ring-ink/20 transition hover:text-cobalt hover:ring-cobalt"
+              className="group inline-flex min-h-10 items-center gap-2 rounded-full bg-ink py-2 pl-3 pr-4 text-[0.9rem] font-semibold text-paper shadow-[0_10px_24px_-16px_rgba(28,29,36,.9)] transition hover:bg-cobalt"
             >
-              <span aria-hidden>←</span> Back to My Studio
+              <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-ink transition group-hover:-translate-x-0.5">←</span>
+              Back to My Studio
             </Link>
+            <nav aria-label="Jump to a section" className="hidden items-center gap-1 lg:flex">
+              {[
+                ["Modes", "#modes"],
+                ["Setup", "#setup"],
+                ["SPARK", "#spark"],
+                ["REMIX", "#remix"],
+                ["BUILD", "#build"],
+                ["Gallery", "#gallery"],
+                ["Demo journeys", "#journeys"],
+                ["FAQ", "#faq"],
+              ].map(([label, href]) => (
+                <a key={href} href={href} className="rounded-full px-3 py-1.5 text-[0.85rem] font-medium text-ink-2 transition hover:bg-cobalt-50 hover:text-cobalt">
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </div>
+        </div>
+
+        {/* ---------------- intro ---------------- */}
+        <header className="page-wrap grid items-end gap-10 pb-12 pt-10 lg:grid-cols-[1.3fr_1fr] lg:pt-14">
+          <div className="animate-rise">
             <p className="eyebrow text-cobalt">User guide</p>
             <h1 className="mt-3 max-w-[16ch] font-display text-[clamp(2.6rem,5.4vw,4.8rem)] font-extrabold leading-[0.94] tracking-[-0.02em]">
               From a brief to a building concept in four steps.
@@ -243,7 +266,7 @@ export default function GuidePage() {
 
 function Section({ id, n, title, lead, children }: { id: string; n: string; title: string; lead?: string; children: ReactNode }) {
   return (
-    <section id={id} className="page-wrap scroll-mt-24 pt-16 lg:pt-20">
+    <section id={id} className="page-wrap scroll-mt-32 pt-16 lg:pt-20">
       <div className="flex items-baseline gap-4 border-b border-ink/10 pb-4">
         <span className="eyebrow w-8 shrink-0 text-cobalt">{n}</span>
         <div>

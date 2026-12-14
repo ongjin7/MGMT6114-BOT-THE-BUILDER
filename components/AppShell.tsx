@@ -87,9 +87,20 @@ export function AppShell({
               href="/guide"
               onClick={(e) => onNavigate && !onNavigate("/guide") && e.preventDefault()}
               aria-current={pathname === "/guide" ? "page" : undefined}
-              className={`hidden text-sm font-medium transition hover:text-cobalt sm:inline ${pathname === "/guide" ? "text-cobalt" : "text-ink-2"}`}
+              aria-label="User Guide"
+              className={`group inline-flex min-h-10 items-center gap-2 rounded-full py-1.5 pl-1.5 text-sm font-semibold transition sm:pr-4 ${
+                pathname === "/guide" ? "bg-ink pr-1.5 text-paper" : "bg-white pr-1.5 text-ink ring-1 ring-ink/15 hover:text-cobalt hover:ring-cobalt"
+              }`}
             >
-              How to use
+              <span
+                aria-hidden
+                className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-[0.95rem] font-extrabold leading-none transition ${
+                  pathname === "/guide" ? "bg-signal text-ink" : "bg-cobalt-50 text-cobalt group-hover:bg-cobalt group-hover:text-paper"
+                }`}
+              >
+                ?
+              </span>
+              <span className="hidden sm:inline">User Guide</span>
             </Link>
             <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} buildDemo={buildMode === "demo" && session?.aiMode === "live"} />
             <button
@@ -115,7 +126,7 @@ export function AppShell({
                   }}
                   className="mt-1 block w-full rounded-[3px] px-3 py-2 text-left text-sm hover:bg-cobalt-50 hover:text-cobalt"
                 >
-                  How to use BOT
+                  User Guide
                 </Link>
                 <button
                   role="menuitem"
