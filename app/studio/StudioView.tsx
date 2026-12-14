@@ -36,6 +36,9 @@ const SkContext = createContext<SketchCtx | null>(null);
 /** Demo journeys: the captured path, so visitors always know the next click. */
 type GuidePath = DemoJourney["path"];
 const GuideContext = createContext<GuidePath | null>(null);
+/** Every published demo journey's path (Demo builds only): which designs have saved gallery images. */
+const DemoPathsContext = createContext<GuidePath[]>([]);
+const sameName = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 const POWER_LABEL = Object.fromEntries(POWER_UPS.map((p) => [p.key, p.label])) as Record<string, string>;
 
 function JourneyStep({ step, children, action, onAction }: { step: number; children: React.ReactNode; action?: string; onAction?: () => void }) {
@@ -75,6 +78,7 @@ export function StudioView() {
   const liveRef = useRef(false);
   const [view, setView] = useState<RoundKey | null>(null);
   const [guide, setGuide] = useState<GuidePath | null>(null);
+  const [demoPaths, setDemoPaths] = useState<GuidePath[]>([]);
   const [moment, setMoment] = useState<{ m: BotMoment; seed: number; text?: string }>({ m: "welcome", seed: 0 });
   const started = useRef(false);
   const say = useCallback((m: BotMoment, text?: string) => setMoment((p) => ({ m, seed: p.seed + 1, text })), []);
@@ -203,13 +207,18 @@ export function StudioView() {
   );
   const pv2 = project?.data.v2;
   const journeySlot = pv2?.demoJourney;
+  const demoBuild = !!project && project.projectMode !== "live";
   useEffect(() => {
-    if (!journeySlot) return;
+    if (!journeySlot && !demoBuild) return;
     api
       .demoJourneys()
-      .then((r) => setGuide((r.all ?? r.journeys).find((j) => j.slot === journeySlot)?.path ?? null))
+      .then((r) => {
+        const all = r.all ?? r.journeys;
+        setDemoPaths(all.map((j) => j.path));
+        if (journeySlot) setGuide(all.find((j) => j.slot === journeySlot)?.path ?? null);
+      })
       .catch(() => {});
-  }, [journeySlot]);
+  }, [journeySlot, demoBuild]);
   const canSketch = !!project && (project.projectMode !== "live" || project.aiMode === "live");
   useEffect(() => {
     if (!pv2 || !canSketch || pending) return;
@@ -318,6 +327,7 @@ export function StudioView() {
     <AppShell projectId={id} wide onNavigate={guardNav}>
       <SkContext.Provider value={sk}>
       <GuideContext.Provider value={guide}>
+      <DemoPathsContext.Provider value={demoPaths}>
       <div className="min-h-[calc(100vh-4rem)] bg-paper">
         <div className="page-wrap pb-28 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -403,6 +413,7 @@ export function StudioView() {
 
         </div>
       </div>
+      </DemoPathsContext.Provider>
       </GuideContext.Provider>
       </SkContext.Provider>
     </AppShell>
@@ -1440,6 +1451,7 @@ function Build({
   const chain = useMemo(() => lineage(v2, dev.id), [v2, dev.id]);
   const scale = effectiveScale(dev);
   const live = project.projectMode === "live";
+  const demoPaths = useContext(DemoPathsContext);
 
   if (!ev) {
     return (
@@ -1452,6 +1464,11 @@ function Build({
     );
   }
   const chosen = ev.refinements.find((r) => r.id === choice);
+  // Demo: this version is the one a saved run went on to refine — its gallery images belong to the refined
+  // version, so approving here would open an empty gallery. Apply the run's refinement first.
+  const preRefine = live ? undefined : demoPaths.find((p) => p.refinement && sameName(p.result, dev.name) && !sameName(p.refined, dev.name));
+  const preMatch = preRefine ? ev.refinements.find((r) => `${r.title} — ${r.description}` === preRefine.refinement) : undefined;
+  const preTitle = preMatch?.title ?? preRefine?.refinement?.split(" — ")[0];
 
   return (
     <div className="mt-10">
@@ -1550,11 +1567,28 @@ function Build({
           {/* final approval */}
           <div className="mt-7 rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]">
             <p className="text-[0.95rem] font-semibold text-ink">Approve this version</p>
-            <p className="mt-0.5 text-[0.95rem] text-ink-2">
-              Bring it to life generates the final architectural concept sheet for <span className="font-semibold text-ink">{dev.name}</span>.
-              {live ? " Uses 1 image of API credit; day, night and rain views only on request." : " Demo Mode shows pre-made images — no API cost."}
-            </p>
-            <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
+            {preRefine ? (
+              <>
+                <p className="mt-0.5 text-[0.95rem] text-ink-2">
+                  In Demo Mode, the saved concept sheet and Day, Night and Rain views belong to the refined version
+                  {preRefine.refined ? <>, <span className="font-semibold text-ink">{preRefine.refined}</span></> : null}. Apply <span className="font-semibold text-ink">{preTitle}</span> first, then bring it to life.
+                </p>
+                <PrimaryCta
+                  onClick={() => onRefine(preMatch ? { refinementId: preMatch.id, ownSolution: "" } : { refinementId: null, ownSolution: preRefine.refinement! })}
+                  className="mt-4 w-full justify-center sm:w-auto"
+                >
+                  Apply {preTitle}
+                </PrimaryCta>
+              </>
+            ) : (
+              <>
+                <p className="mt-0.5 text-[0.95rem] text-ink-2">
+                  Bring it to life generates the final architectural concept sheet for <span className="font-semibold text-ink">{dev.name}</span>.
+                  {live ? " Uses 1 image of API credit; day, night and rain views only on request." : " Demo Mode shows pre-made images — no API cost."}
+                </p>
+                <PrimaryCta onClick={onConfirm} className="mt-4 w-full justify-center sm:w-auto">Bring it to life</PrimaryCta>
+              </>
+            )}
           </div>
           <BackButton onClick={onBack} className="mt-5 self-start">Back to Remix</BackButton>
         </section>

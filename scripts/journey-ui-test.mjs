@@ -130,6 +130,8 @@ const hasRef = process.env.PROD_REFINE !== "none";
 if (hasRef) {
 ok(await waitText(/Apply this refinement/i, 30_000), "step 4 asks to apply the run's refinement");
 await shot("4-build.jpg");
+ok(await ev2(`![...document.querySelectorAll('main button')].some((b) => /^\\s*Bring it to life/i.test(b.innerText))`), "before the refinement, no 'Bring it to life' (the demo images belong to the refined version)");
+ok(await ev2(`[...document.querySelectorAll('main button')].some((b) => /^Apply (?!this refinement|refinement)/i.test(b.innerText.trim()))`), "the approve card offers to apply the run's refinement instead");
 ok(await click("/^Apply this refinement/i"), "Apply this refinement");
 }
 ok(await waitText(new RegExp(finalName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), 30_000) && await waitText(/Bring it to life/i, 30_000), `the refined version "${finalName}" is ready to bring to life`);
