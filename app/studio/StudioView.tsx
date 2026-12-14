@@ -324,7 +324,7 @@ export function StudioView() {
   const evaluate = () => act("Reviewing the design", "evaluateLoading", { ...base, action: "evaluate" }, (p) => setMoment((x) => ({ m: "evaluated", seed: x.seed + 1, text: p.data.v2 && evalFor(p.data.v2, p.data.v2.activeDevelopmentId)?.botLine })));
 
   return (
-    <AppShell projectId={id} wide onNavigate={guardNav}>
+    <AppShell projectId={id} wide onNavigate={guardNav} buildMode={project?.projectMode}>
       <SkContext.Provider value={sk}>
       <GuideContext.Provider value={guide}>
       <DemoPathsContext.Provider value={demoPaths}>
@@ -1684,7 +1684,7 @@ function LegacyNotice({ project }: { project: ClientProject }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <AppShell projectId={project.id}>
+    <AppShell projectId={project.id} buildMode={project.projectMode}>
       <div className="mx-auto max-w-2xl p-10 text-center">
         <BotMascot className="mx-auto h-24 w-20" />
         <h1 className="display mt-4 text-4xl">Made with the classic studio</h1>

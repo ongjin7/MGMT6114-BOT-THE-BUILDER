@@ -19,6 +19,7 @@ export function AppShell({
   children,
   projectId,
   onNavigate,
+  buildMode,
 }: {
   children: ReactNode;
   projectId?: string;
@@ -26,6 +27,8 @@ export function AppShell({
   wide?: boolean;
   /** Return false to cancel navigation (e.g. unsaved work). */
   onNavigate?: (href: string) => boolean;
+  /** The open build's own mode: a Demo build says Demo Mode even when Live AI is unlocked for new builds. */
+  buildMode?: string;
 }) {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [menu, setMenu] = useState(false);
@@ -80,7 +83,7 @@ export function AppShell({
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3" ref={menuRef}>
-            <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} />
+            <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} buildDemo={buildMode === "demo" && session?.aiMode === "live"} />
             <button
               onClick={() => setMenu((m) => !m)}
               aria-haspopup="menu"

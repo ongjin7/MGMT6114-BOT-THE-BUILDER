@@ -7,7 +7,7 @@ import { ModeBadge } from "./ui";
  * The mode badge doubles as the Live AI unlock. Demo Mode needs nothing; Live AI needs
  * the shared access code (checked on the server; a signed 24-hour cookie remembers it).
  */
-export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null; unlockable: boolean }) {
+export function ModeSwitch({ mode, unlockable, buildDemo = false }: { mode: "demo" | "live" | null; unlockable: boolean; buildDemo?: boolean }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,11 +22,17 @@ export function ModeSwitch({ mode, unlockable }: { mode: "demo" | "live" | null;
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} className="inline-flex min-h-11 items-center rounded-[2px] focus-visible:outline-signal">
-        <ModeBadge mode={mode} />
+        <ModeBadge mode={buildDemo ? "demo" : mode} />
       </button>
       {open && (
         <div role="dialog" aria-label="AI mode" className="absolute right-0 top-10 z-40 w-80 animate-pop border-2 border-ink bg-sheet p-4 shadow-[5px_5px_0_#1c1d24]">
-          {mode === "demo" ? (
+          {buildDemo ? (
+            <>
+              <div className="display text-2xl">Demo build</div>
+              <p className="mt-1 text-sm text-ink-2">This build uses pre-generated demonstration content. No AI calls.</p>
+              <p className="mt-2 text-sm text-ink-2">Live AI is unlocked: builds you start in Live AI Mode from My Studio use real generation.</p>
+            </>
+          ) : mode === "demo" ? (
             <>
               <div className="display text-2xl">Demo Mode</div>
               <p className="mt-1 text-sm text-ink-2">Pre-generated demonstration content. No AI calls.</p>

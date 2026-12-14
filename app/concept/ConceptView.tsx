@@ -191,12 +191,14 @@ export function ConceptView() {
           settled = true;
           setPhase("opening");
           done();
-          requestAnimationFrame(() => setPhase(null));
+          // A timer, not requestAnimationFrame: a background or unpainted tab must still open the gallery.
+          setTimeout(() => setPhase(null), 60);
         };
         const img = new Image();
         img.onload = img.onerror = open;
         setTimeout(open, 15_000);
-        img.src = url;
+        // Preload the copy the gallery shows (a screen-sized WebP for large sheets), not the multi-MB original.
+        img.src = (np?.data.images.concept_sheet?.bytes ?? 0) > 1_500_000 ? sized(url, 2048) : url;
       });
     },
     [generate, router, waitForImage],
@@ -267,7 +269,7 @@ export function ConceptView() {
   const pkg = c?.pkg;
 
   return (
-    <AppShell projectId={id} wide onNavigate={guardNav}>
+    <AppShell projectId={id} wide onNavigate={guardNav} buildMode={project?.projectMode}>
       {loadError && !project && (
         <div className="mx-auto max-w-xl p-10">
           <ErrorNote message={loadError} onRetry={load} />
@@ -359,7 +361,7 @@ export function ConceptView() {
             <div className="page-wrap grid gap-x-12 gap-y-5 pb-5 pt-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className={`rounded-full px-3 py-1 font-semibold ${project.status === "saved" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Approved · not saved yet"}</span>
+                  <span className={`rounded-full px-3 py-1 font-semibold ${project.status === "saved" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{project.status === "saved" ? `Saved · ${project.name}` : project.projectMode === "live" ? "Approved · not saved yet" : "Approved"}</span>
                   <span className={`rounded-full px-3 py-1 font-semibold ${project.projectMode === "live" ? "bg-cobalt-50 text-cobalt" : "bg-[#fde7e2] text-route"}`}>{project.projectMode === "live" ? "Live AI" : "Demo · pre-generated"}</span>
                 </div>
                 <h1 className="mt-2 font-display text-[clamp(2.2rem,4.2vw,3.6rem)] font-extrabold uppercase leading-none tracking-tight">{pkg.conceptName}</h1>
@@ -645,7 +647,7 @@ function ImagePanel({
         {img ? (
           <a href={img.url} target="_blank" rel="noopener" className="block h-full w-full bg-white" aria-label={`Open ${tab.label} at full size`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={sized(img.url, 2048)} srcSet={img.url.startsWith("/api/assets/") ? `${sized(img.url, 1600)} 1600w, ${sized(img.url, 2048)} 2048w` : undefined} sizes="(min-width: 1280px) 75vw, 100vw" alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
+            <img src={img.bytes > 1_500_000 ? sized(img.url, 2048) : img.url} alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
           </a>
         ) : running ? (
           <div className="text-center" role="status" aria-live="polite">
