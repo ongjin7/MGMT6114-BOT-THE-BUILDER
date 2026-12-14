@@ -73,7 +73,7 @@ const ingredientOut = z.object({
   means: z
     .string()
     .describe("WHAT IT WOULD LOOK LIKE — PLAIN ENGLISH, 10–22 words: the physical feature in THIS building, naming real things (balconies, walkways, gardens, roofs…) and where they are, so anyone can picture it. Describe the building, not the analogy. No jargon."),
-  adds: z.string().describe("WHAT IT ADDS — PLAIN ENGLISH, 4–10 words: the specific benefit for these users, never generic (e.g. 'More outdoor living, shade and chances to meet')"),
+  adds: z.string().describe("WHAT IT ADDS — PLAIN ENGLISH, 4–10 words: what tangibly improves for this building or its users, and how (e.g. 'Daylight reaching the middle of deep reading rooms'). Never abstract labels like 'a clear identity', 'greater efficiency', 'better functionality', 'improved experience'."),
   icon: z.enum(ICONS).describe("Display glyph only: the closest match, or 'spark' if none fits. Never choose an inspiration because a glyph exists."),
   distance: z.enum(DISTANCES).describe("Conceptual distance from architecture"),
 });

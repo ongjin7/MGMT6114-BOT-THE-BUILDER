@@ -57,6 +57,20 @@ function pg() {
         owner text NOT NULL, day date NOT NULL, kind text NOT NULL, count integer NOT NULL,
         PRIMARY KEY (owner, day, kind)
       )`);
+      // AI spend for operations that deliberately don't write to the project (e.g. the Blender preview).
+      await sql.query(`CREATE TABLE IF NOT EXISTS bot_ai_spend (
+        id bigserial PRIMARY KEY,
+        at timestamptz NOT NULL,
+        owner text NOT NULL,
+        project_id uuid NOT NULL,
+        operation text NOT NULL,
+        model text NOT NULL,
+        ok boolean NOT NULL,
+        input_tokens integer,
+        output_tokens integer,
+        est_usd numeric(12, 6)
+      )`);
+      await sql.query(`CREATE INDEX IF NOT EXISTS bot_ai_spend_project ON bot_ai_spend (project_id, at DESC)`);
     })().catch((e) => {
       schemaReady = null;
       throw e;
@@ -305,9 +319,46 @@ export function contentTypeFor(key: string) {
   return "image/jpeg";
 }
 
-export function stores(): { projects: ProjectStore; assets: AssetStore; mode: "cloud" | "local" } {
+/** One AI call recorded outside the project record. */
+export type SpendEntry = { at: string; owner: string; projectId: string; operation: string; model: string; ok: boolean; inputTokens?: number | null; outputTokens?: number | null; estUsd?: number | null };
+export interface SpendLog {
+  record(e: SpendEntry): Promise<void>;
+  /** Most recent first; for checks and reporting. */
+  list(projectId: string): Promise<SpendEntry[]>;
+}
+
+const postgresSpend: SpendLog = {
+  async record(e) {
+    const { sql, ready } = pg();
+    await ready;
+    await sql.query(
+      `INSERT INTO bot_ai_spend (at, owner, project_id, operation, model, ok, input_tokens, output_tokens, est_usd) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [e.at, e.owner, e.projectId, e.operation, e.model, e.ok, e.inputTokens ?? null, e.outputTokens ?? null, e.estUsd ?? null],
+    );
+  },
+  async list(projectId) {
+    const { sql, ready } = pg();
+    await ready;
+    const rows = (await sql.query(`SELECT * FROM bot_ai_spend WHERE project_id = $1 ORDER BY at DESC LIMIT 500`, [projectId])) as Record<string, unknown>[];
+    return rows.map((r) => ({ at: new Date(r.at as string).toISOString(), owner: r.owner as string, projectId: r.project_id as string, operation: r.operation as string, model: r.model as string, ok: r.ok as boolean, inputTokens: r.input_tokens as number | null, outputTokens: r.output_tokens as number | null, estUsd: r.est_usd === null ? null : Number(r.est_usd) }));
+  },
+};
+
+const spendFile = () => path.join(DATA_DIR, "ai-spend.jsonl");
+const localSpend: SpendLog = {
+  async record(e) {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.appendFile(spendFile(), JSON.stringify(e) + "\n");
+  },
+  async list(projectId) {
+    const text = await fs.readFile(spendFile(), "utf8").catch(() => "");
+    return text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as SpendEntry).filter((e) => e.projectId === projectId).reverse();
+  },
+};
+
+export function stores(): { projects: ProjectStore; assets: AssetStore; spend: SpendLog; mode: "cloud" | "local" } {
   const mode = storageMode();
   return mode === "cloud"
-    ? { projects: postgresStore, assets: blobStore, mode }
-    : { projects: localStore, assets: localAssets, mode };
+    ? { projects: postgresStore, assets: blobStore, spend: postgresSpend, mode }
+    : { projects: localStore, assets: localAssets, spend: localSpend, mode };
 }

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 // SPARK ingredients: brief-driven, plain-English, explainable — and the Blender preview.
 // Run against the local fake OpenAI in mirror mode (FAKE_MIRROR=1 node scripts/fake-openai.mjs):
 //   BASE_URL=http://localhost:3200 OWNER_CODE=... FAKE_OPENAI_URL=http://127.0.0.1:4010 node scripts/spark-test.mjs
@@ -22,7 +24,7 @@ for (const [k, brief] of Object.entries(briefs)) {
   const req = (await fake("/__requests")).find((e) => e.schema === "spark");
   ok(!!req && req.model && !p.data.v2.spark.mock, `SPARK came from the model (${req?.model}), not a list`);
   ok(/NON-ARCHITECT/.test(req.task) && /WHAT IT IS/.test(req.task) && /WHAT IT WOULD LOOK LIKE/.test(req.task) && /WHAT IT ADDS/.test(req.task) && /source → principle → architectural application → outcome/.test(req.task), "prompt: what it is / what it would look like / what it adds, for a non-architect");
-  ok(/Campus Courtyard' not 'Campus Cloister/.test(req.task) && /Describe the building, not the analogy/.test(req.task) && /never generic/.test(req.task) && /musical rhythm/.test(req.task) && /nature, music, theatre, everyday objects/.test(req.task), "prompt: approachable names, picture-able looks, specific benefits, creative sources kept");
+  ok(/Campus Courtyard' not 'Campus Cloister/.test(req.task) && /Describe the building, not the analogy/.test(req.task) && /say what improves and how/.test(req.task) && /a stronger\/clear identity/.test(req.task) && /wildcards included/.test(req.task) && /musical rhythm/.test(req.task) && /nature, music, theatre, everyday objects/.test(req.task), "prompt: approachable names, picture-able looks, specific benefits, creative sources kept");
   const st = JSON.parse(req.state.replace(/^<studio_state>\n?/, "").replace(/\n?<\/studio_state>$/, ""));
   ok(st.brief.confirmed_requirements.building_type === brief.buildingType && st.brief.creative_preferences.design_priorities === brief.designPriorities && st.brief.creative_preferences.function.score === brief.functionalLevel && st.brief.creative_preferences.aesthetic_ambition.score === brief.aestheticLevel, "the model receives this brief: type, priorities and both sliders");
   ok(!/demo|library/i.test(JSON.stringify(st.recent_ingredients ?? [])), "no demo-library ingredients injected into the prompt");
@@ -39,8 +41,12 @@ for (const [k, brief] of Object.entries(briefs)) {
   pr = await call("/api/blend-preview", { method: "POST", body: { projectId: p.id, ingredients: [ing(s.inspirations[0]), ing(s.inspirations[3]), { id: "own-1", name: "a garden that climbs", principle: "", icon: "seed", distance: "middle", origin: "human" }] } });
   const preq = (await fake("/__requests")).filter((e) => e.schema === "preview");
   ok(pr.status === 200 && pr.json.ai === true && /^Together, these ideas could/.test(pr.json.preview), `two+ ingredients (incl. own idea): live preview — “${pr.json.preview}”`);
-  ok(preq.length === 1 && preq[0].model === (await fake("/__requests")).find(() => true)?.model && preq[0].tools.length === 0 && /Creative Blending/.test(preq[0].task) && /origin 'human'/.test(preq[0].task) && /NEW architectural direction/.test(preq[0].task) && /25–40 words/.test(preq[0].task) && /never announce it/.test(preq[0].task) && /not their features or benefits listed side by side/.test(preq[0].task) && /harmonious blend/.test(preq[0].task), "one light-model call, no web search, blending + own-idea instructions");
+  ok(preq.length === 1 && preq[0].model === (await fake("/__requests")).find(() => true)?.model && preq[0].tools.length === 0 && /Creative Blending/.test(preq[0].task) && /origin 'human'/.test(preq[0].task) && /NEW architectural direction/.test(preq[0].task) && /25–45 words/.test(preq[0].task) && /never announce it/.test(preq[0].task) && /Vary the sentence shape/.test(preq[0].task) && /not their features or benefits listed side by side/.test(preq[0].task) && /harmonious blend/.test(preq[0].task), "one light-model call, no web search, blending + own-idea instructions");
   const pst = JSON.parse(preq[0].state.replace(/^<studio_state>\n?/, "").replace(/\n?<\/studio_state>$/, ""));
+  const spend = await call(`/api/projects/${p.id}`);
+  ok(spend.json.project.revision === p.revision && !(spend.json.project.data.aiUsage ?? []).some((u) => u.stage === "preview"), "the preview leaves the project record untouched (same revision, no usage written to it)");
+  const log = fs.readFileSync(path.join(process.cwd(), ".data", "ai-spend.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.projectId === p.id);
+  ok(log.length === 1 && log[0].operation === "blend_preview" && /mini/.test(log[0].model) && typeof log[0].estUsd === "number" && log[0].at && log[0].ok === true, `its spend is logged separately: ${JSON.stringify({ op: log[0]?.operation, model: log[0]?.model, usd: log[0]?.estUsd })}`);
   ok(pst.blender.some((b) => b.origin === "human" && b.name === "a garden that climbs") && pst.brief.confirmed_requirements.building_type === brief.buildingType, "the preview sees the brief and the architect's own idea");
 }
 const overlap = [["condo", "resort"], ["condo", "library"], ["resort", "library"]].map(([a, b]) => decks[a].filter((n) => decks[b].includes(n)).length);
@@ -54,6 +60,8 @@ const di = d.data.v2.spark.inspirations;
 ok(di.every((i) => i.means), "Demo deck also shows plain-English meanings");
 const dp = await call("/api/blend-preview", { method: "POST", body: { projectId: d.id, ingredients: di.slice(0, 2).map((i) => ({ id: i.id, name: i.name, principle: i.principle, icon: i.icon, distance: i.distance, origin: i.origin, means: i.means, adds: i.adds })) } });
 ok(dp.status === 200 && dp.json.ai === false && /^Together, .+ could shape one building\./.test(dp.json.preview) && (await fake("/__requests")).length === 0, `Demo preview composed from saved copy, zero AI calls — “${dp.json.preview}”`);
+const dlog = (fs.readFileSync(path.join(process.cwd(), ".data", "ai-spend.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l))).filter((e) => e.projectId === d.id);
+ok(dlog.length === 0, "Demo previews log no spend (nothing was paid)");
 // Guided demo journey: the preview is the captured concept proposition from the real Live run.
 await fetch(F + "/__reset");
 const js = (await call("/api/demo-journeys")).json?.journeys?.filter((j) => j.published) ?? [];

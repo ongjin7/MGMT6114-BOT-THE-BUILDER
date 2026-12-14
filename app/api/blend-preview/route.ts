@@ -6,7 +6,8 @@ import { aiModeFor } from "@/lib/server/env";
 import { resolveProvider } from "@/lib/server/ai";
 import { composePreview } from "@/lib/server/ai/studio";
 import { loadOwned } from "@/lib/server/projects/service";
-import { tagTrace } from "@/lib/server/trace";
+import { tagTrace, takeUsage } from "@/lib/server/trace";
+import { stores } from "@/lib/server/projects/store";
 import { ICONS, DISTANCES } from "@/lib/v2/types";
 import type { Ingredient } from "@/lib/v2/types";
 
@@ -46,5 +47,13 @@ export const POST = handle(async (req: Request) => {
   if (ings.length < 2) return NextResponse.json({ preview: composePreview(ings), ai: false });
   if (mode === "live" && aiModeFor(session) !== "live") throw new HttpError(403, "Live AI is locked on this browser.", "live_locked");
   const provider = await resolveProvider(mode, rec.data.v2?.demoJourney);
-  return NextResponse.json(await provider.preview({ brief: rec.data.brief, ingredients: ings }));
+  try {
+    return NextResponse.json(await provider.preview({ brief: rec.data.brief, ingredients: ings }));
+  } finally {
+    // Its cost goes to the separate spend log, never into the project (no revision change).
+    for (const u of takeUsage())
+      await stores()
+        .spend.record({ at: u.at, owner: session.owner, projectId: rec.id, operation: "blend_preview", model: u.model, ok: u.ok, inputTokens: u.inputTokens, outputTokens: u.outputTokens, estUsd: u.estUsd })
+        .catch((e) => console.error("[spend-log] could not record blend preview usage", e));
+  }
 });
