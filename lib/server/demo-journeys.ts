@@ -171,7 +171,7 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
   return {
     mode: "demo",
     replay: true,
-    async spark() {
+    async spark(t) {
       const one = slot ? js[0] : null;
       if (one?.v2.spark) {
         const strip = withCopy;
@@ -183,10 +183,15 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
           siteReading: one.record.data.siteAnalysis ?? null,
         };
       }
-      // Free play: a fresh deck drawn from everything BOT suggested in the captured Live runs.
+      // Free play: a fresh deck drawn from everything BOT suggested in the captured Live runs. The run that
+      // matches this brief's building type comes first (later steps replay that run), so a condo brief opens
+      // with residential ideas, not hotel or retail ones; the other runs' ideas follow through Shuffle.
+      const fam = family(t?.brief?.buildingType);
+      const ordered = fam ? [...js.filter((j) => family(j.record.data.brief.buildingType) === fam), ...js.filter((j) => family(j.record.data.brief.buildingType) !== fam)] : js;
+      const home = fam ? ordered.filter((j) => family(j.record.data.brief.buildingType) === fam) : [];
       const seen = new Set<string>();
       const pool: Ingredient[] = [];
-      for (const j of js)
+      for (const j of ordered)
         for (const i of [...(j.v2.spark?.inspirations ?? []), ...(j.v2.spark?.alternates ?? []), ...j.set.ingredients])
           if (!seen.has(norm(i.name)) && i.origin !== "human") {
             seen.add(norm(i.name));
@@ -195,7 +200,9 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
       const wild = js.flatMap((j) => j.v2.spark?.wildcards ?? []).filter((w) => !seen.has(norm(w.name)));
       const out = withCopy;
       // One of each distance first, so every deck spans near, middle and far.
-      const mixed = shuffle(pool);
+      const homeNames = new Set(home.flatMap((j) => [...(j.v2.spark?.inspirations ?? []), ...(j.v2.spark?.alternates ?? []), ...j.set.ingredients]).map((i) => norm(i.name)));
+      const mine = shuffle(pool.filter((i) => homeNames.has(norm(i.name))));
+      const mixed = [...mine, ...shuffle(pool.filter((i) => !homeNames.has(norm(i.name))))];
       const first: Ingredient[] = [];
       for (const d of ["near", "middle", "far", "near", "middle", "far"] as const) {
         const x = mixed.find((i) => i.distance === d && !first.includes(i));

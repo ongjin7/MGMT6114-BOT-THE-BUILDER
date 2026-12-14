@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playJourney, type Journey } from "@/lib/server/demo-journeys";
+import { journeyProvider, playJourney, type Journey } from "@/lib/server/demo-journeys";
 import { SAMPLE_BRIEFS } from "@/lib/example-brief";
 
 const j = (slot: "A" | "B" | "C", buildingType: string) => ({ slot, key: `key-${slot}`, record: { data: { brief: { buildingType } } } }) as unknown as Journey;
@@ -22,5 +22,32 @@ describe("free-play Demo routing follows the brief's building type", () => {
     expect(SAMPLE_BRIEFS).toHaveLength(3);
     expect(g.location).toBe("Jurong East");
     expect(g.aestheticLevel).toBe("5");
+  });
+});
+
+describe("free-play Demo SPARK opens with the matching run's ingredients", () => {
+  const ing = (name: string, distance: "near" | "middle" | "far") => ({ id: name, name, principle: name, icon: "spark", distance, origin: "ai" });
+  const jj = (slot: "A" | "B" | "C", buildingType: string, names: string[]) =>
+    ({
+      slot,
+      key: `key-${slot}`,
+      record: { data: { brief: { buildingType } } },
+      set: { ingredients: [] },
+      v2: { spark: { inspirations: names.map((n, i) => ing(n, (["near", "middle", "far"] as const)[i % 3])), alternates: [], wildcards: [] } },
+    }) as unknown as Journey;
+  const all = [
+    jj("A", "Residential condominium", ["Home A1", "Home A2", "Home A3", "Home A4", "Home A5", "Home A6"]),
+    jj("B", "Luxury resort hotel", ["Hotel B1", "Hotel B2", "Hotel B3", "Hotel B4", "Hotel B5", "Hotel B6"]),
+    jj("C", "Mixed-use development", ["Mixed C1", "Mixed C2", "Mixed C3", "Mixed C4", "Mixed C5", "Mixed C6"]),
+  ];
+  it.each([
+    ["Residential condominium", /^Home/],
+    ["Luxury resort hotel", /^Hotel/],
+    ["Mixed-use development", /^Mixed/],
+  ])("%s", async (buildingType, re) => {
+    const out = await journeyProvider(all).spark({ brief: { buildingType } } as never);
+    expect(out.inspirations).toHaveLength(6);
+    expect(out.inspirations.every((i) => re.test(i.name))).toBe(true);
+    expect(out.alternates.length).toBe(12); // the other runs' ideas stay reachable through Shuffle
   });
 });
