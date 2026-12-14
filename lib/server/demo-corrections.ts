@@ -16,7 +16,7 @@ export type CorrectionSet = {
   by: string;
   operator?: { by: string; note: string };
   replacements: { original: string; corrected: string; reason: string }[];
-  siteNote?: { development: string; note: string };
+  siteNote?: { development: string; note: string; summary?: string };
 };
 
 const REVIEWER = "Claude (review against the architect's site map, 14 Dec 2026)";
@@ -74,6 +74,12 @@ export const CORRECTION_SETS: CorrectionSet[] = [
         reason: "Bras Basah Road is not a frontage of the site (see the corrected site reading).",
       },
     ],
+    siteNote: {
+      development: "Verandah Cloister",
+      summary:
+        "A conceptual residential transformation of the Lee Kong Chian School of Business on Stamford Road, between Queen Street and Victoria Street. The site footprint is approximate; the existing structure, boundaries and planning controls remain unverified.",
+      note: "Site note: the highlighted footprint on the architect's map is a diagrammatic tracing, not a surveyed parcel or approved redevelopment boundary. Exact dimensions, setbacks, building height, structural grid and planning controls are unknown, and whether the existing building can be retained for residential use needs structural investigation. The site reading's compass directions were corrected after review (Queen Street to the west, Victoria Street to the east, Stamford Road to the south, the Cathedral of the Good Shepherd to the north).",
+    },
   },
   {
     slot: "B",
@@ -104,6 +110,8 @@ export const CORRECTION_SETS: CorrectionSet[] = [
     ],
     siteNote: {
       development: "Cipher Promenade",
+      summary:
+        "The proposed hotel is a conceptual redevelopment of the inland Singapore Oceanarium site. Surrounding context is indicative; exact site boundaries and planning constraints remain unverified.",
       note: "Site note: the study area is inland within Resorts World Sentosa, between Adventure Cove, the Marine Mammal Habitat, the Research & Learning Centre, WEAVE, the Convention Centre and Resorts World Station. The concept sheet was revised on 14 Dec 2026 to remove a rocky shoreline that is not on the site (the original sheet is kept in the project record). Any sea views would be distant, over neighbouring attractions, and are unverified. The Day, Night and Rain views show the resort-campus setting.",
     },
   },
@@ -169,8 +177,13 @@ export function applyCorrectionSet(input: ProjectData, set: CorrectionSet): Corr
   if (v2) {
     if (set.siteNote) {
       for (const d of v2.developments) {
-        if (d.name === set.siteNote.development && d.siteNote !== set.siteNote.note) {
+        if (d.name !== set.siteNote.development) continue;
+        if (d.siteNote !== set.siteNote.note) {
           d.siteNote = set.siteNote.note;
+          siteNoteSet = true;
+        }
+        if (set.siteNote.summary && d.siteSummary !== set.siteNote.summary) {
+          d.siteSummary = set.siteNote.summary;
           siteNoteSet = true;
         }
       }
@@ -190,6 +203,7 @@ export function applyCorrectionSet(input: ProjectData, set: CorrectionSet): Corr
         ...c.v2,
         contributions: contributions(v2, devId),
         ...(built.extras.siteNote ? { siteNote: built.extras.siteNote } : {}),
+        ...(built.extras.siteSummary ? { siteSummary: built.extras.siteSummary } : {}),
         ...(built.extras.operator ? { operator: built.extras.operator } : {}),
       };
       c.pkg = { ...c.pkg, creativeDevelopment: { ...c.pkg.creativeDevelopment, architectSelections: built.pkg.creativeDevelopment.architectSelections } };

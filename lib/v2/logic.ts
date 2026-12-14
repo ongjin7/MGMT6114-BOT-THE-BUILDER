@@ -275,6 +275,7 @@ export function confirmedPackage(s: V2State, devId: string): { pkg: ConceptPacka
       ingredients: set?.ingredients ?? [],
       contributions: c,
       ...(dev.siteNote ? { siteNote: dev.siteNote } : {}),
+      ...(dev.siteSummary ? { siteSummary: dev.siteSummary } : {}),
       ...(s.operator ? { operator: s.operator } : {}),
       journey: journeyChain(s, devId),
       story: story(s, devId),
@@ -324,6 +325,7 @@ export type V2ConfirmedExtras = {
   contributions: Contributions;
   /** Where the visuals depart from the actual site (reviewer note). */
   siteNote?: string;
+  siteSummary?: string;
   operator?: { by: string; note: string };
   journey: string[];
   evaluation: Evaluation2;

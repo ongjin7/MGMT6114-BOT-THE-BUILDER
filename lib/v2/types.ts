@@ -261,6 +261,8 @@ export type Development = DevelopmentOut & {
   refinedFrom: { developmentId: string; refinement: string; origin: "ai" | "human" } | null;
   /** Reviewer's note where the visuals depart from the real site (added after review, no AI call). */
   siteNote?: string;
+  /** Two-line site context summary shown by default (the note is the full detail). */
+  siteSummary?: string;
   mock: boolean;
   at: string;
 };

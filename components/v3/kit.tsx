@@ -342,16 +342,21 @@ export function DesignScorecard({ scores, className = "" }: { scores: ScoreSet; 
 
 /* --------------------------------- misc --------------------------------- */
 
-export function Disclosure({ title, children, defaultOpen = false, meta }: { title: string; children: ReactNode; defaultOpen?: boolean; meta?: ReactNode }) {
+export function Disclosure({ title, children, defaultOpen = false, meta, n }: { title: string; children: ReactNode; defaultOpen?: boolean; meta?: ReactNode; n?: string }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="border-t border-ink/10">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 py-4 text-left sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <svg viewBox="0 0 16 16" className={`h-4 w-7 text-cobalt transition ${open ? "rotate-90" : ""}`} aria-hidden>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="group grid w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 py-5 text-left">
+        <svg viewBox="0 0 16 16" className={`mt-1.5 h-4 w-7 text-cobalt transition ${open ? "rotate-90" : ""}`} aria-hidden>
           <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span className="font-display text-xl font-bold uppercase tracking-tight">{title}</span>
-        {meta && <span className="col-start-2 text-sm text-ink-2 sm:col-start-3 sm:text-right">{meta}</span>}
+        <span className="min-w-0">
+          <span className="flex items-baseline gap-3">
+            {n && <span className="font-mono text-sm text-cobalt">{n}</span>}
+            <span className="font-display text-xl font-bold uppercase tracking-tight group-hover:text-cobalt">{title}</span>
+          </span>
+          {meta && <span className="mt-1 block max-w-3xl text-[0.97rem] leading-snug text-ink-2">{meta}</span>}
+        </span>
       </button>
       {open && <div className="animate-rise pb-7 pl-11">{children}</div>}
     </section>

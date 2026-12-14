@@ -343,23 +343,7 @@ export function ConceptView() {
               </div>
             </div>
             <p className="mt-3 text-sm text-ink-2">Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.</p>
-            {c.v2?.siteNote && (
-              <p className="mt-3 max-w-4xl rounded-xl bg-signal-50 px-4 py-3 text-[0.95rem] leading-relaxed text-ink ring-1 ring-signal/40">
-                <strong className="font-semibold">Site fidelity · </strong>
-                {c.v2.siteNote.replace(/^Site note:\s*/, "")}
-              </p>
-            )}
-            {project.data.v2?.demoJourney && (
-              <p className="mt-3 max-w-4xl text-sm text-ink-2">
-                <strong className="font-semibold text-ink">Demo journey.</strong> This replays a captured Live AI run: BOT&apos;s inspirations, concepts, review and images are the saved originals. The brief{project.data.uploads && Object.keys(project.data.uploads).length ? " and site references were" : " was"} supplied by the architect
-                {project.data.v2.journeyOperator ? `; in the original run the selections were made by a test operator — ${project.data.v2.journeyOperator}` : ""}. Your choices in this replay are recorded as yours.
-              </p>
-            )}
-            {c.v2?.operator && (
-              <p className="mt-3 max-w-4xl text-sm text-ink-2">
-                <strong className="font-semibold text-ink">Test build.</strong> {c.v2.operator.note}
-              </p>
-            )}
+            <SiteContext project={project} summary={c.v2?.siteSummary} note={c.v2?.siteNote} />
           </section>
 
           {/* Editorial content */}
@@ -808,21 +792,37 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
   const k = x.contributions;
   const features = x.dna.filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint"));
   const inspirations = x.dna.filter((d) => d.kind === "inspiration" || (!d.kind && d.origin !== "joint" && !d.note?.match(/twist|direction|refinement|edit/i)));
-  const verified = ev.novelty.precedents.filter((p) => p.status === "verified").length;
   return (
     <div className="page-wrap py-16">
       {/* 02 — How the concept evolved */}
       <section aria-label="How the concept evolved">
-        <SectionHead
-          n="02"
-          title="How the concept evolved"
-          lead={
-            x.operator
-              ? `From the inspirations chosen by ${x.operator.by}, through the concepts and creative moves, to the design kept for this test — developed with BOT from the architect's brief and site map.`
-              : "From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step."
-          }
-        />
-        <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} transformations={x.transformations} sheetUrl={sheetUrl} />
+        {project.data.v2?.demoJourney ? (
+          <SectionHead
+            n="02"
+            title="The creative journey"
+            lead={
+              <>
+                <span className="flex flex-wrap gap-2">
+                  {["Live AI capture", "Saved demonstration", "No new AI generation"].map((b) => (
+                    <span key={b} className="rounded-full bg-white px-2.5 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-ink-2 ring-1 ring-ink/10">{b}</span>
+                  ))}
+                </span>
+                <span className="mt-3 block">Explore how this architectural concept evolved, from its original inspirations to the final design.</span>
+              </>
+            }
+          />
+        ) : (
+          <SectionHead
+            n="02"
+            title="How the concept evolved"
+            lead={
+              x.operator
+                ? "From the inspirations selected in this test run, through the concepts and creative moves, to the resulting design — developed with BOT from the architect's brief and site map."
+                : "From the inspirations you chose, through the concepts and creative moves, to the design you approved — built together with BOT, step by step."
+            }
+          />
+        )}
+        <Evolution story={story} sketches={sketches} mechanisms={x.mechanisms} transformations={x.transformations} sheetUrl={sheetUrl} approvedBy={x.operator ? "kept by the test operator" : project.data.v2?.demoJourney ? "approved in this replay" : "approved by you"} />
       </section>
 
       {/* 03 — Why it matters: one statement */}
@@ -838,10 +838,10 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
 
         <SectionHead n="05" title="Design record" lead="The full creative, academic and technical record behind this design." className="mt-16" />
         <div className="mt-6 border-b border-ink/10">
-          <Disclosure title="Design DNA" meta={`${inspirations.length} inspirations · ${features.length} design features`}>
+          <Disclosure n="01" title="Design DNA" meta={dnaLine(inspirations.map((d) => d.label), features.map((d) => d.label))}>
             <DnaStrip items={x.dna} full />
           </Disclosure>
-          <Disclosure title="Creative development" meta={x.mechanisms.map((m) => m.mechanism).join(" · ") || "—"}>
+          <Disclosure n="02" title="Creative development" meta={`How ${listOf(x.ingredients.map((i) => i.name)) || "the inspirations"} were translated and combined into ${c.pkg.conceptName}.`}>
             <div className="grid gap-8 text-[0.95rem] md:grid-cols-3">
               <div>
                 <h4 className="text-sm font-semibold text-ink-2">Creative mechanisms applied</h4>
@@ -857,7 +857,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               </div>
             </div>
           </Disclosure>
-          <Disclosure title="Design development" meta={`${names.micro} · ${names.meso} · ${names.macro}`}>
+          <Disclosure n="03" title="Design development" meta={`How the concept works for ${names.micro.toLowerCase()}, ${names.meso.toLowerCase()} and the ${names.macro.toLowerCase()}.`}>
             <div className="grid gap-6 text-[0.98rem] md:grid-cols-3">
               <p><strong className="block font-display text-lg uppercase">{names.micro}</strong><span className="text-ink-2">{x.scale.micro}</span></p>
               <p><strong className="block font-display text-lg uppercase">{names.meso}</strong><span className="text-ink-2">{x.scale.meso}</span></p>
@@ -866,10 +866,15 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
             <p className="mt-4 text-sm text-ink-2">One creative principle carried through each scale. Edits you made to a scale are recorded under Human–AI contributions.</p>
           </Disclosure>
           <Disclosure
+            n="04"
             title="Human–AI contributions"
-            meta={`${briefInputs(project).length} brief inputs · ${k.humanIdeas.length} original ideas · ${x.operator ? `${k.operatorDecisions?.length ?? 0} test-operator selections` : `${k.decisions.length} human decisions`} · ${k.joint.length} developed together`}
+            meta={
+              x.operator || project.data.v2?.journeyOperator
+                ? "What the architect provided, what the test operator selected and what BOT generated."
+                : "What the architect provided and decided, and what BOT generated."
+            }
           >
-            <div className={`grid gap-8 text-[0.95rem] ${x.operator ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+            <div className={`grid gap-8 text-[0.95rem] ${x.operator || project.data.v2?.journeyOperator ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
               <div>
                 <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.human}`} /><h4 className="font-display text-lg font-bold uppercase">Architect</h4></div>
                 <h5 className="mt-3 text-sm font-semibold text-ink-2">Brief, requirements and site</h5>
@@ -882,7 +887,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
                 )}
                 {!x.operator && (
                   <>
-                    <h5 className="mt-4 text-sm font-semibold text-ink-2">Selections, decisions and approval</h5>
+                    <h5 className="mt-4 text-sm font-semibold text-ink-2">{project.data.v2?.demoJourney ? "Your choices in this demo replay" : "Selections, decisions and approval"}</h5>
                     <ul className="mt-1 space-y-1.5">{k.decisions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
                   </>
                 )}
@@ -890,13 +895,24 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               {x.operator && (
                 <div>
                   <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /><h4 className="font-display text-lg font-bold uppercase">Test operator</h4></div>
-                  <p className="mt-3 text-ink-2">{x.operator.by} — automated test run, not the architect.</p>
+                  <p className="mt-3 text-ink-2">{x.operator.by} — selections made during automated testing, not by the architect.</p>
                   <ul className="mt-2 space-y-1.5">{(k.operatorDecisions ?? []).map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}</ul>
                 </div>
               )}
+              {!x.operator && project.data.v2?.journeyOperator && (
+                <div>
+                  <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /><h4 className="font-display text-lg font-bold uppercase">Test operator</h4></div>
+                  <p className="mt-3 text-ink-2">
+                    In the original Live AI run that this demo replays, the ingredients, concept selection, creative tool and keep decision were made by {project.data.v2.journeyOperator} during automated testing — not by the architect.
+                  </p>
+                </div>
+              )}
               <div>
-                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.ai}`} /><h4 className="font-display text-lg font-bold uppercase">AI contributions</h4></div>
-                <ul className="mt-3 space-y-1.5">{k.aiSuggestions.length ? k.aiSuggestions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>) : <li className="text-ink-2">None recorded.</li>}</ul>
+                <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.ai}`} /><h4 className="font-display text-lg font-bold uppercase">BOT / AI</h4></div>
+                <ul className="mt-3 space-y-1.5">
+                  {k.aiSuggestions.map((it, i) => <li key={i}>{it.text}<span className="block text-xs text-ink-3">{it.where}</span></li>)}
+                  {botOutputs(project).map((t) => <li key={t}>{t}</li>)}
+                </ul>
               </div>
               <div>
                 <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ORIGIN_DOT.joint}`} /><h4 className="font-display text-lg font-bold uppercase">Developed together</h4></div>
@@ -910,7 +926,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
             </p>
           </Disclosure>
           {!!project.data.corrections?.length && (
-            <Disclosure title="Corrections after review" meta={`${project.data.corrections.length} factual corrections · originals kept`}>
+            <Disclosure title="Corrections after review" meta="Factual corrections made after review, with the original wording kept for the record.">
               <ul className="space-y-4 text-[0.95rem]">
                 {project.data.corrections.map((cr, i) => (
                   <li key={i}>
@@ -922,7 +938,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               </ul>
             </Disclosure>
           )}
-          <Disclosure title="Detailed novelty & fit" meta={`novelty ${ev.novelty.score}/5 · ${verified ? `${verified} precedent${verified > 1 ? "s" : ""} checked against sources` : "indicative, not verified"}`}>
+          <Disclosure n="05" title="Detailed novelty & fit" meta={ev.novelty.precedents.length ? `How ${c.pkg.conceptName} compares with existing precedents such as ${listOf(ev.novelty.precedents.slice(0, 2).map((p) => p.name))}, and how a practice could take it forward.` : `How ${c.pkg.conceptName} compares with existing architectural precedents.`}>
             <div className="grid gap-x-12 gap-y-8 text-[0.95rem] leading-relaxed lg:grid-cols-3">
               <div className="lg:col-span-3">
                 <p className="max-w-3xl text-ink-2">{ev.novelty.reasoning}</p>
@@ -956,7 +972,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               </div>
             </div>
           </Disclosure>
-          <Disclosure title="Development steps" meta={`${c.pkg.developmentSteps.length} concept-level steps · to be confirmed with consultants`}>
+          <Disclosure n="06" title="Development steps" meta={`What needs to happen to take ${c.pkg.conceptName} towards a developable design.`}>
             <ol className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {c.pkg.developmentSteps.map((st, i) => (
                 <li key={i} className="border-t-2 border-route pt-2 text-[0.95rem]">
@@ -967,11 +983,11 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
               ))}
             </ol>
           </Disclosure>
-          <Disclosure title="Unresolved design considerations" meta="the key design question from BUILD">
+          <Disclosure n="07" title="Unresolved design considerations" meta={ev.challenge ? <>The questions that still need answering — starting with <em className="not-italic text-ink">{ev.challenge.replace(/^[“"]|[”"]$/g, "")}</em></> : "The architectural and technical questions that still need answering."}>
             <p className="editorial text-xl">“{ev.challenge}”</p>
             <p className="mt-3 text-sm text-ink-3">Design questions identified during BUILD — not verified technical deficiencies. No engineering, environmental or regulatory validation is implied.</p>
           </Disclosure>
-          <Disclosure title="Original brief & site references" meta={project.data.brief.buildingType}>
+          <Disclosure n="08" title="Original brief & site references" meta={`The original requirements, site information and design priorities for the ${project.data.brief.buildingType.toLowerCase()}${project.data.brief.location ? ` at ${project.data.brief.location.split(",")[0]}` : ""}.`}>
             <BriefDetails project={project} />
           </Disclosure>
         </div>
@@ -1005,7 +1021,9 @@ function Evolution({
   mechanisms,
   transformations,
   sheetUrl,
+  approvedBy,
 }: {
+  approvedBy: string;
   story: V2ConfirmedExtras["story"];
   sketches: Record<string, SketchRecord>;
   mechanisms: V2ConfirmedExtras["mechanisms"];
@@ -1018,12 +1036,15 @@ function Evolution({
   const moves = story.filter((s) => s.kind === "power" || s.kind === "refine");
   const final = story.find((s): s is Extract<typeof s, { kind: "final" }> => s.kind === "final");
   const finalSketch = final?.id ? sketches[final.id] : undefined;
-  const stage = (n: string, t: string, last = false) => (
-    <div className={`relative flex items-center gap-3 border-b pb-3 ${last ? "border-ink" : "border-ink/15"}`}>
-      <span className="font-mono text-sm text-cobalt">{n}</span>
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">{t}</h3>
+  const stage = (n: string, t: string, sub: string, last = false) => (
+    <div className={`relative border-b pb-3 ${last ? "border-ink" : "border-ink/15"}`}>
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-sm text-cobalt">{n}</span>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink">{t}</h3>
+      </div>
+      <p className="mt-1 pl-8 text-[0.9rem] leading-snug text-ink-2">{sub}</p>
       {!last && (
-        <svg viewBox="0 0 24 12" className="absolute -right-[1.85rem] top-1/2 hidden h-3 w-6 -translate-y-[60%] text-route xl:block" aria-hidden>
+        <svg viewBox="0 0 24 12" className="absolute -right-[1.85rem] top-1.5 hidden h-3 w-6 text-route xl:block" aria-hidden>
           <path d="M1 6H21M16 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
@@ -1033,7 +1054,7 @@ function Evolution({
     <div className="mt-8 grid gap-x-14 gap-y-10 md:grid-cols-2 xl:grid-cols-4">
       {/* inspirations */}
       <div>
-        {stage("01", "Inspirations")}
+        {stage("01", "Inspirations", "Where the creative direction came from")}
         <ul className="mt-4 space-y-4">
           {items.map((i) => (
             <li key={i.id} className="flex items-center gap-3">
@@ -1051,7 +1072,7 @@ function Evolution({
 
       {/* principles: what was borrowed, and where it went */}
       <div>
-        {stage("02", "Principles explored")}
+        {stage("02", "Principles explored", "How the inspirations became architectural thinking")}
         <ul className="mt-4 space-y-2">
           {items.filter((i) => i.principle).map((i) => (
             <li key={i.id} className="text-[0.98rem] leading-snug">
@@ -1073,7 +1094,7 @@ function Evolution({
 
       {/* creative moves: only what happened */}
       <div>
-        {stage("03", "Creative moves")}
+        {stage("03", "Creative moves", "How the concepts were transformed")}
         <div className="mt-4 flex flex-wrap gap-2">
           {moves.length ? (
             moves.map((m, i) =>
@@ -1097,7 +1118,7 @@ function Evolution({
 
       {/* the approved design — most prominent */}
       <div>
-        {stage("04", "Final concept", true)}
+        {stage("04", "Final concept", "The resulting architectural direction", true)}
         <figure className="mt-4 rounded-2xl bg-white p-3 shadow-[0_24px_50px_-32px_rgba(23,37,143,.6)] ring-2 ring-cobalt">
           {finalSketch?.status === "ready" ? (
             <Thumb record={finalSketch} name={final?.label ?? ""} />
@@ -1109,7 +1130,7 @@ function Evolution({
           )}
           <figcaption className="mt-3 px-1 pb-1">
             <span className="block font-display text-2xl font-bold uppercase leading-tight">{final?.label}</span>
-            <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed together · approved by you</span>
+            <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><span className={`h-2 w-2 rounded-full ${ORIGIN_DOT.joint}`} />Developed with BOT · {approvedBy}</span>
           </figcaption>
         </figure>
       </div>
@@ -1175,4 +1196,63 @@ function briefInputs(project: ClientProject): string[] {
     b.mandatoryConstraints ? "Non-negotiable requirements and constraints" : "",
     refs ? `Site references: ${refs} uploaded` : "",
   ].filter(Boolean);
+}
+
+/** "A", "A and B", "A, B and C" */
+function listOf(items: string[]) {
+  const xs = items.filter(Boolean);
+  return xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+}
+
+/** Design DNA in one sentence, from the saved record: sources → resulting features. */
+function dnaLine(inspirations: string[], features: string[]) {
+  const a = listOf(inspirations.slice(0, 3));
+  const b = listOf(features.slice(0, 3).map((f) => f.toLowerCase()));
+  if (a && b) return `${a}, translated into ${b}.`;
+  return "The inspirations and architectural principles that shaped the design.";
+}
+
+/** What BOT produced for this build (from what is actually saved). */
+function botOutputs(project: ClientProject): string[] {
+  const v2 = project.data.v2;
+  const imgs = project.data.images;
+  const views = (["day", "night", "rain"] as const).filter((k) => imgs[k]).map((k) => k[0].toUpperCase() + k.slice(1));
+  return [
+    v2?.sketches && Object.keys(v2.sketches).length ? "Concept sketches and the transformed sketch" : "",
+    v2?.developments.length ? "The creative transformation and design development" : "",
+    v2?.evaluations.length ? "Design assessment and scorecard" : "",
+    imgs.concept_sheet ? `Final concept sheet${views.length ? ` and ${listOf(views)} views` : ""}` : "",
+  ].filter(Boolean);
+}
+
+/** Compact site context: two lines by default, the full note and unknowns on request. Nothing is hidden. */
+function SiteContext({ project, summary, note }: { project: ClientProject; summary?: string; note?: string }) {
+  const [open, setOpen] = useState(false);
+  const site = project.data.siteAnalysis;
+  const fallback = site
+    ? `A conceptual design for ${project.data.brief.location?.split(",")[0] || "this site"}. Surrounding context is indicative; exact site boundaries and planning constraints remain unverified.`
+    : "Surroundings are indicative and illustrative only.";
+  const details = [note?.replace(/^Site note:\s*/, ""), site?.boundary, ...(site?.unknown ?? []).map((u) => `Unknown: ${u}`)].filter(Boolean) as string[];
+  return (
+    <div className="mt-3 flex max-w-4xl gap-3 rounded-xl bg-white/70 px-4 py-3 ring-1 ring-ink/10">
+      <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden>
+        <circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M10 9v5M10 6.2v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+      <div className="min-w-0 text-[0.92rem] leading-snug text-ink-2">
+        <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink">Site context · Important note</p>
+        <p className={`mt-1 ${open ? "" : "line-clamp-2"}`}>{summary ?? fallback}</p>
+        {open && details.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {details.map((d, i) => <li key={i}>{d}</li>)}
+          </ul>
+        )}
+        {details.length > 0 && (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-1 inline-flex min-h-11 items-center font-semibold text-cobalt hover:underline sm:min-h-0 sm:py-1">
+            {open ? "Show less" : "Read more"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
