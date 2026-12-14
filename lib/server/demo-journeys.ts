@@ -76,7 +76,8 @@ export function journeyFor(js: Journey[], ingredients: { name: string }[]) {
  * One journey is chosen per build and every later step stays with it, so its concepts, sketches, review and
  * images always belong together. Exact captured choices still replay exactly.
  */
-const family = (t?: string) => (!t ? null : /hotel|resort|hospitality/i.test(t) ? "hotel" : /resid|condo|apartment|housing|home|hdb/i.test(t) ? "residential" : null);
+const family = (t?: string) =>
+  !t ? null : /mixed/i.test(t) ? "mixed" : /hotel|resort|hospitality/i.test(t) ? "hotel" : /resid|condo|apartment|housing|home|hdb/i.test(t) ? "residential" : null;
 const stableHash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function playJourney(js: Journey[], ingredients: { name: string }[], buildingType?: string): Journey | null {
@@ -424,6 +425,9 @@ export async function listJourneys(includeDrafts = false) {
       published: j.record.status === "saved",
       operator: j.v2.operator?.by ?? null,
       subtitle: j.record.data.demoSubtitle ?? null,
+      // The original Live run's brief, shown on Project Setup before the journey starts (text only).
+      brief: j.record.data.brief,
+      siteReferences: Object.keys(j.record.data.uploads ?? {}).length,
       // The captured path, so Demo Mode can guide visitors step by step (names only).
       path: (() => {
         const first = j.v2.developments.find((d) => !d.refinedFrom && !d.inputs.baseDevelopmentId);
@@ -431,7 +435,15 @@ export async function listJourneys(includeDrafts = false) {
           ingredients: j.set.ingredients.map((i) => i.name),
           concepts: first ? j.set.concepts.filter((c) => first.inputs.conceptIds.includes(c.id)).map((c) => c.name) : [],
           powerUps: first?.inputs.powerUps ?? [],
+          // The architect's own words for "My twist" / "Borrow it", so following the journey fills them in.
+          twist: first?.inputs.twist || null,
+          borrowDomain: first?.inputs.borrowDomain || null,
           result: first?.name ?? null,
+          // A BUILD refinement the run applied, and the version it produced (what the gallery images belong to).
+          ...(() => {
+            const r = first ? j.v2.developments.find((d) => d.refinedFrom?.developmentId === first.id) : undefined;
+            return r?.refinedFrom ? { refinement: r.refinedFrom.refinement, refined: r.name } : { refinement: null, refined: null };
+          })(),
         };
       })(),
       corrections: j.record.data.corrections?.length ?? 0,

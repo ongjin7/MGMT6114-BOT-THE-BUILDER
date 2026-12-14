@@ -209,7 +209,7 @@ export function Dashboard() {
                   {journeys.map((j) => (
                     <button
                       key={j.slot}
-                      onClick={() => startDemo(j.slot)}
+                      onClick={() => router.push(`/setup?mode=demo&journey=${j.slot}`)}
                       disabled={starting}
                       className="group flex items-center gap-3 overflow-hidden rounded-2xl bg-white p-2 pr-4 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:ring-cobalt/50 disabled:opacity-60"
                     >

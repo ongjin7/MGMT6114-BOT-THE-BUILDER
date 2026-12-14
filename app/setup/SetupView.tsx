@@ -7,7 +7,7 @@ import { SectionHead } from "@/components/v3/kit";
 import { SiteReferences, type SiteRef } from "@/components/SiteReferences";
 import { UnlockLiveModal } from "@/components/UnlockLiveModal";
 import { Button, ErrorNote } from "@/components/ui";
-import { api, ApiError } from "@/lib/client/api";
+import { api, ApiError, type DemoJourney } from "@/lib/client/api";
 import { briefSchema } from "@/lib/schemas";
 import { SAMPLE_BRIEFS, type SampleBrief } from "@/lib/example-brief";
 import { AESTHETIC_LEVELS, BUILDING_TYPES, FUNCTION_LEVELS, PRIORITY_CHIPS, levelOf, type Level } from "@/lib/brief-guide";
@@ -49,6 +49,24 @@ export function SetupView() {
   const asked = useSearchParams().get("mode");
   const [buildMode, setBuildMode] = useState<"demo" | "live" | null>(asked === "live" || asked === "demo" ? asked : null);
   const [unlockable, setUnlockable] = useState(false);
+  // A demo journey starts here: its original brief is shown (read-only — the journey replays what BOT made for it).
+  const journeySlot = ((s) => (s === "A" || s === "B" || s === "C" ? s : null))(useSearchParams().get("journey"));
+  const [journey, setJourney] = useState<DemoJourney | null>(null);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!journeySlot) return;
+    api
+      .demoJourneys()
+      .then((r) => {
+        const j = r.journeys.find((x) => x.slot === journeySlot) ?? (r.all ?? []).find((x) => x.slot === journeySlot);
+        if (!j) return setJourneyError("This demo journey isn't available any more. Choose another from My Studio.");
+        setJourney(j);
+        const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+        setForm(Object.fromEntries(Object.keys(EMPTY).map((k) => [k, str(j.brief[k])])) as Form);
+        setBuildMode("demo");
+      })
+      .catch(() => setJourneyError("Could not load this demo journey. Check your connection and try again."));
+  }, [journeySlot]);
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [sample, setSample] = useState<SampleBrief["id"] | null>(null);
   const [refs, setRefs] = useState<SiteRef[]>([]);
@@ -69,7 +87,7 @@ export function SetupView() {
       .catch(() => setBuildMode((b) => b ?? "demo"));
   }, [asked]);
 
-  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(EMPTY) || refs.length > 0, [form, refs]);
+  const dirty = useMemo(() => !journeySlot && (JSON.stringify(form) !== JSON.stringify(EMPTY) || refs.length > 0), [form, refs, journeySlot]);
   useEffect(() => {
     if (!dirty || phase) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -85,6 +103,19 @@ export function SetupView() {
   async function begin(e: React.FormEvent) {
     e.preventDefault();
     setFatal(null);
+    if (journeySlot) {
+      // The journey's own brief and site references are copied on the server; nothing typed here is used.
+      if (!journey) return;
+      try {
+        setPhase("creating");
+        const { project } = await api.createProject(null, { journey: journeySlot });
+        router.push(`/studio?id=${project.id}`);
+      } catch (err) {
+        setFatal(err instanceof ApiError ? err.message : "Could not start the demo journey.");
+        setPhase(null);
+      }
+      return;
+    }
     const parsed = briefSchema.safeParse(form);
     if (!parsed.success) {
       const errs: Record<string, string> = {};
@@ -229,6 +260,7 @@ export function SetupView() {
                 The brief
               </h1>
             </div>
+            {!journeySlot && (
             <div className="flex flex-wrap items-center gap-2">
             {(JSON.stringify(form) !== JSON.stringify(EMPTY) || refs.length > 0) && (
               <button
@@ -265,18 +297,38 @@ export function SetupView() {
               }}
             />
             </div>
+            )}
           </header>
+          {journeySlot ? (
+            <div className="mt-4 rounded-2xl bg-cobalt-50 px-5 py-4 text-[0.98rem] text-ink" role="status">
+              {journeyError ? (
+                <span className="text-route">{journeyError}</span>
+              ) : (
+                <>
+                  <span className="font-mono text-xs uppercase tracking-[0.14em] text-cobalt">Demo journey</span>
+                  <span className="mt-1 block font-display text-xl font-bold uppercase leading-tight">{journey?.name ?? journey?.concept ?? "Loading…"}</span>
+                  <span className="mt-1 block text-ink-2">
+                    This is the brief from the original Live AI run{journey?.siteReferences ? ", with its site reference" : ""}. The journey replays what BOT created
+                    for it, so the brief is shown as it was. To try your own, start from a blank brief or a sample instead.
+                  </span>
+                </>
+              )}
+            </div>
+          ) : (
           <p className="mt-3 text-[0.95rem] text-ink-2">
             Fields marked <span className="font-semibold text-cobalt">*</span> are needed to start. Everything else is optional — leave
             it open and BOT will explore it with you.
           </p>
-          {buildMode === "demo" && (
+          )}
+          {buildMode === "demo" && !journeySlot && (
             <p className="mt-1 text-sm text-ink-2">
               <span className="font-semibold text-route">Demo Mode</span> · builds started here use pre-generated demonstration content,
               whatever the brief says. Live AI reads your own brief.
             </p>
           )}
 
+          {/* A journey's brief is read-only: disabled fields, same layout. */}
+          <fieldset disabled={!!journeySlot} className="m-0 min-w-0 border-0 p-0">
           {/* ------------------------------ THE SITE ------------------------------ */}
           <Group id="s-site" n="01" title="The site" bot="Every great building starts somewhere." done={siteDone}>
             <div className="grid gap-6 md:grid-cols-2">
@@ -489,6 +541,7 @@ export function SetupView() {
             })}
           </Group>
 
+          </fieldset>
           {fatal && <ErrorNote message={fatal} className="mt-6" />}
         </div>
 
@@ -504,7 +557,7 @@ export function SetupView() {
                   ) : buildMode === "demo" ? (
                     <span className="rounded-full bg-[#fde7e2] px-2.5 py-0.5 text-sm font-semibold text-route">Demo build · pre-generated, no AI calls</span>
                   ) : null}
-                  {(unlockable || mode === "live") && buildMode && (
+                  {(unlockable || mode === "live") && buildMode && !journeySlot && (
                     <button type="button" onClick={() => setBuildMode(buildMode === "live" ? "demo" : "live")} className="text-sm font-semibold text-cobalt hover:underline">
                       Switch to {buildMode === "live" ? "Demo" : "Live AI"}
                     </button>
@@ -512,7 +565,7 @@ export function SetupView() {
                 </span>
               )}
             </span>
-            <Button type="submit" loading={!!phase} className="ml-auto !rounded-full !bg-ink !px-8 !py-4 !text-sm !shadow-none hover:!bg-cobalt">
+            <Button type="submit" loading={!!phase} disabled={!!journeySlot && !journey} className="ml-auto !rounded-full !bg-ink !px-8 !py-4 !text-sm !shadow-none hover:!bg-cobalt">
               {phase === "creating" ? "Creating project…" : phase === "uploading" ? "Uploading references…" : "Let's spark something →"}
             </Button>
           </div>
@@ -700,6 +753,15 @@ function SampleGlyph({ id }: { id: SampleBrief["id"] }) {
           <path d="M12 22h8M12 27h8M12 32h8" stroke="#1c1d24" strokeOpacity=".35" strokeWidth="1" />
           <rect x="26" y="16" width="6" height="5" fill="#2f45ff" fillOpacity=".25" stroke="#2f45ff" strokeWidth="1.2" />
           <circle cx="29" cy="9" r="2.5" fill="#7fb069" fillOpacity=".7" />
+        </>
+      ) : id === "garden" ? (
+        <>
+          <path d="M6 34 C 14 31, 22 37, 30 34 S 38 32, 40 34" stroke="#2f45ff" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+          <path d="M9 20 L19 14 L29 20" {...st} />
+          <path d="M11 20 V30 M27 20 V30 M8 30 H30" {...st} />
+          <path d="M15 24h8" stroke="#1c1d24" strokeOpacity=".35" strokeWidth="1" />
+          <path d="M35 30 V22" {...st} />
+          <circle cx="35" cy="18" r="4.5" fill="#7fb069" fillOpacity=".7" />
         </>
       ) : (
         <>

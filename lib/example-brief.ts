@@ -1,11 +1,11 @@
 /**
- * Two editable sample briefs for Project Setup ("Load a sample brief"). Loading one only
+ * Editable sample briefs for Project Setup ("Load a sample brief"), one per demo journey. Loading one only
  * fills the form — no AI call. Technical parameters (site area, GFA, storeys, height
  * limit…) are deliberately blank: unknown until the architect supplies site references.
  * Demo builds started from My Studio use the first one.
  */
 export type SampleBrief = {
-  id: "lkcsb" | "tidal";
+  id: "lkcsb" | "tidal" | "garden";
   name: string;
   description: string;
   brief: typeof LKCSB;
@@ -61,9 +61,30 @@ const TIDAL: typeof LKCSB = {
     "Appropriate hotel functionality, guest and service circulation, fire safety, universal accessibility, acoustic privacy, coastal resilience and relevant environmental and planning requirements (subject to verification).",
 };
 
+/** The brief of the Live run behind the GARDEN OASIS demo journey (Layered Water Court), as entered. */
+const GARDEN: typeof LKCSB = {
+  buildingType: "Mixed-use development",
+  location: "Jurong East",
+  siteDescription: "Within Chinese Garden compounds, near the Jurong Lake. Vast greenery all around, with easy connectivity.",
+  siteArea: "",
+  grossFloorArea: "",
+  storeys: "",
+  heightLimit: "",
+  otherParameters: "",
+  userRequirements: "Young professionals, travellers seeking a quiet escape, office employees",
+  components: "Retail spaces, serviced apartments, hotel, offices",
+  designPriorities: "Distinctive identity, Views, Greenery, Community",
+  style: "modern, green, uniquely Singaporean",
+  designQuestion: "How can we create a project in the heart of Chinese Gardens that combines greenery, modern design, while highlighting the Singapore unique heritage?",
+  functionalLevel: "3",
+  aestheticLevel: "5",
+  mandatoryConstraints: "",
+};
+
 export const SAMPLE_BRIEFS: SampleBrief[] = [
   { id: "lkcsb", name: "LKCSB Residential Transformation", description: "Reimagine SMU's Lee Kong Chian School of Business as a residential condominium.", brief: LKCSB },
   { id: "tidal", name: "The Tidal Canopy — Sentosa", description: "Explore a distinctive luxury resort hotel within Sentosa's integrated resort environment.", brief: TIDAL },
+  { id: "garden", name: "Garden Oasis — Jurong East", description: "Shape a green mixed-use development in the Chinese Garden, beside Jurong Lake.", brief: GARDEN },
 ];
 
 /** Preloads Project Setup for Demo builds. */

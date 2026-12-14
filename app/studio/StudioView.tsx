@@ -18,7 +18,7 @@ import type { ClientProject } from "@/lib/project-types";
 import { botLine, type BotMoment } from "@/lib/v2/bot-lines";
 import { scaleNames } from "@/lib/v2/scale-names";
 import { activeDev, activeSet, designDna, effectiveScale, evalFor, lineage } from "@/lib/v2/logic";
-import { POWER_UPS, type ConceptOption, type Development, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
+import { POWER_UPS, type ConceptOption, type Development, type Evaluation2, type Ingredient, type PowerUpKey, type RoundKey, type SketchRecord, type V2State } from "@/lib/v2/types";
 import { drawWildcard } from "@/lib/v2/wildcards";
 
 type Pending = { label: string; moment: BotMoment; body: Record<string, unknown>; confirmed?: boolean } | null;
@@ -458,7 +458,12 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
     else react(next.length, ing);
   };
   const add = (ing: Ingredient) => setBoard((b) => ({ ...b, extras: [...b.extras, ing], picked: [...b.picked, ing.id].slice(0, 6), history: [...b.history, b.picked] }));
-  const guideIngs = (guide?.ingredients ?? []).map((n) => all.find((a) => a.name.toLowerCase() === n.toLowerCase())).filter((x): x is Ingredient => !!x);
+  // The journey's own ingredients — including the architect's own ideas, which aren't BOT cards: those come
+  // back as "My own idea" cards with their original words, so the blend matches the captured run exactly.
+  const guideIngs = (guide?.ingredients ?? []).map(
+    (n, i): Ingredient =>
+      all.find((a) => a.name.toLowerCase() === n.toLowerCase()) ?? { id: `own-guide-${i}`, name: n, principle: "", icon: "spark", distance: "middle", origin: "human" },
+  );
   const guideReady = guideIngs.length > 0 && guideIngs.length === picked.length && guideIngs.every((g) => board.picked.includes(g.id));
 
   return (
@@ -474,7 +479,8 @@ function Spark({ project, v2, onSay, onCreate }: { project: ClientProject; v2: V
             step={1}
             action="Use these ingredients"
             onAction={() => {
-              push({ picked: guideIngs.map((g) => g.id) });
+              const own = guideIngs.filter((g) => !all.some((a) => a.id === g.id));
+              setBoard((b) => ({ ...b, extras: [...b.extras, ...own], picked: guideIngs.map((g) => g.id), history: [...b.history, b.picked] }));
               onSay("blendMany");
             }}
           >
@@ -939,6 +945,8 @@ function Workbench({
             onAction={() => {
               setPicked(guideIds);
               setPowers(guidePowers);
+              if (guide?.twist) setTwist(guide.twist);
+              if (guide?.borrowDomain) setDomain(guide.borrowDomain);
               setFuseHint(false);
               setLimitHint(false);
             }}
@@ -1444,7 +1452,7 @@ function Build({
 
   return (
     <div className="mt-10">
-      <BuildGuide dev={dev} onConfirm={onConfirm} />
+      <BuildGuide dev={dev} ev={ev} onConfirm={onConfirm} onRefine={onRefine} />
       <div className="grid gap-10 lg:grid-cols-[1.25fr_1fr]">
         {/* the drawing board */}
         <section className="drafting rounded-[32px] p-6 ring-1 ring-ink/10 sm:p-10" aria-label="Drawing board">
@@ -1675,9 +1683,21 @@ function RevealGuide({ dev, onBuild }: { dev: Development; onBuild: () => void }
   );
 }
 
-function BuildGuide({ dev, onConfirm }: { dev: Development; onConfirm: () => void }) {
+function BuildGuide({ dev, ev, onConfirm, onRefine }: { dev: Development; ev: Evaluation2; onConfirm: () => void; onRefine: (p: { refinementId: string | null; ownSolution: string }) => void }) {
   const guide = useContext(GuideContext);
-  if (!guide?.result || guide.result.toLowerCase() !== dev.name.toLowerCase()) return null;
+  const at = (n?: string | null) => !!n && n.toLowerCase() === dev.name.toLowerCase();
+  if (!at(guide?.result) && !at(guide?.refined)) return null;
+  // The run refined its design in BUILD: apply the same refinement first — the gallery images belong to that version.
+  if (guide?.refinement && at(guide.result)) {
+    const match = ev.refinements.find((r) => `${r.title} — ${r.description}` === guide.refinement);
+    const title = match?.title ?? guide.refinement.split(" — ")[0];
+    return (
+      <JourneyStep step={4} action="Apply this refinement" onAction={() => onRefine(match ? { refinementId: match.id, ownSolution: "" } : { refinementId: null, ownSolution: guide.refinement! })}>
+        Review the scorecard and design challenge. This run answered it with <strong className="font-semibold">{title}</strong>
+        {guide.refined ? <>, which became <strong className="font-semibold">{guide.refined}</strong></> : null}.
+      </JourneyStep>
+    );
+  }
   return (
     <JourneyStep step={4} action="Bring it to life" onAction={onConfirm}>
       Review the scorecard and design challenge, then open the gallery: concept sheet, Day, Night and Rain — all saved images, no AI cost.
