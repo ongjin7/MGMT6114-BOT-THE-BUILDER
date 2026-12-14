@@ -53,7 +53,7 @@ const dr = await call("/api/studio", { method: "POST", body: { projectId: d.id, 
 const di = d.data.v2.spark.inspirations;
 ok(di.every((i) => i.means), "Demo deck also shows plain-English meanings");
 const dp = await call("/api/blend-preview", { method: "POST", body: { projectId: d.id, ingredients: di.slice(0, 2).map((i) => ({ id: i.id, name: i.name, principle: i.principle, icon: i.icon, distance: i.distance, origin: i.origin, means: i.means, adds: i.adds })) } });
-ok(dp.status === 200 && dp.json.ai === false && /^Together, these ideas could shape one building where/.test(dp.json.preview) && (await fake("/__requests")).length === 0, `Demo preview composed from saved copy, zero AI calls — “${dp.json.preview}”`);
+ok(dp.status === 200 && dp.json.ai === false && /^Together, .+ could shape one building\./.test(dp.json.preview) && (await fake("/__requests")).length === 0, `Demo preview composed from saved copy, zero AI calls — “${dp.json.preview}”`);
 // Guided demo journey: the preview is the captured concept proposition from the real Live run.
 await fetch(F + "/__reset");
 const js = (await call("/api/demo-journeys")).json?.journeys?.filter((j) => j.published) ?? [];

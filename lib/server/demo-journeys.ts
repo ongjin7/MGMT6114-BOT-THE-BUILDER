@@ -211,14 +211,16 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
     },
     async preview(t) {
       // A captured proposition from the real Live run this blend replays — no AI, no invented content.
+      const names = new Set(t.ingredients.map((i) => norm(i.name)));
+      const hits = (c: { tags: string[] }) => c.tags.filter((x) => names.has(norm(x))).length;
+      let j: Journey | null = null;
       try {
-        const j = pick(t);
-        const names = new Set(t.ingredients.map((i) => norm(i.name)));
-        const best = [...j.set.concepts].sort((a, b) => b.tags.filter((x) => names.has(norm(x))).length - a.tags.filter((x) => names.has(norm(x))).length)[0];
-        if (best?.idea) return { preview: `Together, these ideas could point towards ${best.name}: ${best.idea.replace(/^./, (c) => c.toLowerCase()).replace(/\.?$/, ".")}`, ai: false };
+        j = pick(t);
       } catch {
-        /* not a captured blend: fall through */
+        j = slot ? js[0] : null; // guided journey, partial pick: still its captured concepts
       }
+      const best = j ? [...j.set.concepts].sort((a, b) => hits(b) - hits(a))[0] : null;
+      if (best?.idea && hits(best) > 0) return { preview: `Together, these ideas could point towards ${best.name}: ${best.idea.replace(/^./, (c) => c.toLowerCase()).replace(/\.?$/, ".")}`, ai: false };
       return { preview: composePreview(t.ingredients), ai: false };
     },
     async concepts(t) {
