@@ -75,7 +75,7 @@ export const POST = handle(async (req: Request) => {
 
   const results: Record<string, SketchRecord> = {};
   try {
-    if (v2.mode === "demo") await demoSketches(rec.id, v2, targets, results);
+    if (v2.mode === "demo") await demoSketches(rec.id, v2, targets, results, rec.data.brief.buildingType);
     else await liveSketches(rec.id, rec.data.brief, rec.data.siteAnalysis, v2, { set, concept, dev, targets, redraw: body.redraw }, session, results);
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : "The sketch could not be drawn. Your concept is safe — retry when ready.";
@@ -92,10 +92,10 @@ export const POST = handle(async (req: Request) => {
   return NextResponse.json({ project: toClient(next, session) });
 });
 
-async function demoSketches(projectId: string, v2: V2State, targets: string[], out: Record<string, SketchRecord>) {
+async function demoSketches(projectId: string, v2: V2State, targets: string[], out: Record<string, SketchRecord>, buildingType?: string) {
   const js = (await loadJourneys(!!v2.demoJourney)).filter((j) => !v2.demoJourney || j.slot === v2.demoJourney);
   for (const t of targets) {
-    const found = js.length ? journeySketch(js, v2, t) : null;
+    const found = js.length ? journeySketch(js, v2, t, buildingType) : null;
     if (!found?.asset) {
       out[t] = {
         status: "failed",

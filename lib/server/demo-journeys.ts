@@ -5,7 +5,6 @@ import { loadOwned, mutateWithRetry, referencedKeys } from "@/lib/server/project
 import { applyCorrectionSet, correctionSetFor } from "@/lib/server/demo-corrections";
 import { stores } from "@/lib/server/projects/store";
 import { HttpError } from "@/lib/server/http";
-import { WILDCARDS } from "@/lib/v2/wildcards";
 import type { ConceptSet, Development, EvaluationOut, Ingredient, SketchRecord, StudioRequest, V2State } from "@/lib/v2/types";
 import type { DevelopTask, StudioProvider } from "./ai/studio";
 import { assetUrl } from "@/lib/server/projects/service";
@@ -71,6 +70,26 @@ export function journeyFor(js: Journey[], ingredients: { name: string }[]) {
   return js.find((j) => j.key === k) ?? null;
 }
 
+/* ----------------------- free play ("Start from a brief" in Demo Mode) -----------------------
+ * Any ingredients, concepts, tools and refinements are answered from the captured journeys — never the AI.
+ * One journey is chosen per build and every later step stays with it, so its concepts, sketches, review and
+ * images always belong together. Exact captured choices still replay exactly.
+ */
+const family = (t?: string) => (!t ? null : /hotel|resort|hospitality/i.test(t) ? "hotel" : /resid|condo|apartment|housing|home|hdb/i.test(t) ? "residential" : null);
+const stableHash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+export function playJourney(js: Journey[], ingredients: { name: string }[], buildingType?: string): Journey | null {
+  if (!js.length) return null;
+  const exact = journeyFor(js, ingredients);
+  if (exact) return exact;
+  const fam = family(buildingType);
+  const same = fam ? js.filter((j) => family(j.record.data.brief.buildingType) === fam) : [];
+  const pool = same.length ? same : js;
+  return pool[stableHash(ingredientKey(ingredients)) % pool.length];
+}
+
+const shuffle = <T,>(xs: T[]) => xs.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+
 const parentOf = (v2: V2State, d: Development) => {
   const pid = d.refinedFrom?.developmentId ?? d.inputs.baseDevelopmentId;
   return pid ? v2.developments.find((x) => x.id === pid) ?? null : null;
@@ -90,6 +109,13 @@ function findDevelopment(j: Journey, t: DevelopTask): Development | null {
       return sameSet(names, t.selected.map((c) => c.name));
     }) ?? null
   );
+}
+
+/** Free play: the captured version that best answers any develop request. */
+function anyDevelopment(j: Journey, t: DevelopTask): Development | null {
+  const top = j.v2.developments.filter((d) => !d.refinedFrom);
+  if (t.base) return top.find((d) => norm(parentOf(j.v2, d)?.name ?? "") === norm(t.base!.name)) ?? top.find((d) => norm(d.name) === norm(t.base!.name)) ?? top[0] ?? null;
+  return top.find((d) => !parentOf(j.v2, d)) ?? top[0] ?? null;
 }
 
 function supportedMoves(j: Journey, t: DevelopTask) {
@@ -131,6 +157,9 @@ const devOut = (d: Development) => strip(d as unknown as Record<string, unknown>
 export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & { replay: true } {
   // A build started from a journey replays only that journey (its exact deck, brief and moves).
   const js = slot ? all.filter((j) => j.slot === slot) : all;
+  const free = !slot;
+  const pick = (t: { ingredients: { name: string }[]; brief?: { buildingType?: string } }) =>
+    (free ? playJourney(js, t.ingredients, t.brief?.buildingType) : journeyFor(js, t.ingredients)) ?? unsupported(js);
   return {
     mode: "demo",
     replay: true,
@@ -146,32 +175,47 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
           siteReading: one.record.data.siteAnalysis ?? null,
         };
       }
+      // Free play: a fresh deck drawn from everything BOT suggested in the captured Live runs.
       const seen = new Set<string>();
-      const deck: Ingredient[] = [];
+      const pool: Ingredient[] = [];
       for (const j of js)
-        for (const i of j.set.ingredients)
+        for (const i of [...(j.v2.spark?.inspirations ?? []), ...(j.v2.spark?.alternates ?? []), ...j.set.ingredients])
           if (!seen.has(norm(i.name)) && i.origin !== "human") {
             seen.add(norm(i.name));
-            deck.push(i);
+            pool.push(i);
           }
-      const filler = WILDCARDS.filter((w) => !seen.has(norm(w.name)));
-      const inspirations = [...deck, ...filler.map((w) => ({ ...w, id: "", origin: "library" as const }))].slice(0, 6).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
-      const alternates = filler.slice(6, 12).map(({ name, principle, icon, distance }) => ({ name, principle, icon, distance }));
-      return { botLine: "Demo journeys are ready. Pick a captured combination — or anything, and I'll tell you.", inspirations, alternates, wildcards: [], siteReading: null };
+      const wild = js.flatMap((j) => j.v2.spark?.wildcards ?? []).filter((w) => !seen.has(norm(w.name)));
+      const out = ({ name, principle, icon, distance }: Ingredient) => ({ name, principle, icon, distance });
+      // One of each distance first, so every deck spans near, middle and far.
+      const mixed = shuffle(pool);
+      const first: Ingredient[] = [];
+      for (const d of ["near", "middle", "far", "near", "middle", "far"] as const) {
+        const x = mixed.find((i) => i.distance === d && !first.includes(i));
+        if (x) first.push(x);
+      }
+      const rest = mixed.filter((i) => !first.includes(i));
+      return {
+        botLine: "Fresh ingredients on the table. Pick anything — let's see what it builds.",
+        inspirations: first.map(out),
+        alternates: rest.map(out),
+        wildcards: shuffle(wild).map(out),
+        siteReading: null,
+      };
     },
     async concepts(t) {
-      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const j = pick(t);
       return { botLine: j.set.botLine, concepts: j.set.concepts.map((c) => strip(c as unknown as Record<string, unknown>, ["id"]) as never) };
     },
     async develop(t) {
-      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
-      const d = findDevelopment(j, t);
+      const j = pick(t);
+      // Free play: any selection or tool resolves to the journey's captured transformation.
+      const d = findDevelopment(j, t) ?? (free ? anyDevelopment(j, t) : null);
       if (!d) throw new HttpError(422, `That move isn't captured in the demo. ${supportedMoves(j, t)} Live AI can do any move.`, "demo_unsupported");
       // The architect's original words travel with the replayed version, so contribution records stay true.
       return { ...(devOut(d) as Record<string, unknown>), replayInputs: { twist: d.inputs.twist, borrowDomain: d.inputs.borrowDomain, ownDirection: d.inputs.ownDirection } } as never;
     },
     async evaluate(t) {
-      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const j = pick(t);
       const d = j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name) && !x.refinedFrom) ?? j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name));
       const out = d ? evaluationOut(j, d.id) : null;
       if (!out) unsupported(js, "A review for this version");
@@ -179,8 +223,18 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
       return { out, retrieved, searched: retrieved.length > 0 };
     },
     async refine(t) {
-      const j = journeyFor(js, t.ingredients) ?? unsupported(js);
+      const j = pick(t);
       const d = j.v2.developments.find((x) => x.refinedFrom && x.refinedFrom.refinement === t.refinement.text && norm(parentOf(j.v2, x)?.name ?? "") === norm(t.concept.name));
+      if (!d && free) {
+        // Free play: no captured refinement — keep the captured design and its review (no new content invented).
+        const cur = j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name));
+        const ev = cur ? evaluationOut(j, cur.id) : null;
+        if (cur && ev) {
+          const { novelty: _n, ...evaluation } = ev;
+          void _n;
+          return { development: { ...(devOut(cur) as Record<string, unknown>), materialChange: false } as never, evaluation };
+        }
+      }
       const ev = d ? evaluationOut(j, d.id) : null;
       if (!d || !ev) {
         const options = j.v2.developments.filter((x) => x.refinedFrom).map((x) => `“${x.refinedFrom!.refinement.split(" — ")[0]}”`);
@@ -205,9 +259,11 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
 }
 
 /** The captured sketch for a concept / version of the current Demo build, if any. */
-export function journeySketch(js: Journey[], v2: V2State, targetId: string): SketchRecord | null {
+export function journeySketch(js: Journey[], v2: V2State, targetId: string, buildingType?: string): SketchRecord | null {
+  const free = !v2.demoJourney;
+  const forSet = (ings: { name: string }[]) => (free ? playJourney(js, ings, buildingType) : journeyFor(js, ings));
   for (const set of v2.conceptSets) {
-    const j = journeyFor(js, set.ingredients);
+    const j = forSet(set.ingredients);
     if (!j) continue;
     const c = set.concepts.find((x) => x.id === targetId);
     if (c) {
@@ -218,10 +274,12 @@ export function journeySketch(js: Journey[], v2: V2State, targetId: string): Ske
   const d = v2.developments.find((x) => x.id === targetId);
   if (!d) return null;
   const set = v2.conceptSets.find((s) => s.id === d.inputs.conceptSetId);
-  const j = set ? journeyFor(js, set.ingredients) : null;
+  const j = set ? forSet(set.ingredients) : null;
   if (!j) return null;
   const parent = parentOf(v2, d);
-  const jd = j.v2.developments.find((x) => norm(x.name) === norm(d.name) && norm(parentOf(j.v2, x)?.name ?? "") === norm(parent?.name ?? ""));
+  const jd =
+    j.v2.developments.find((x) => norm(x.name) === norm(d.name) && norm(parentOf(j.v2, x)?.name ?? "") === norm(parent?.name ?? "")) ??
+    (free ? j.v2.developments.find((x) => norm(x.name) === norm(d.name)) : undefined);
   return (jd && j.v2.sketches?.[jd.id]) || null;
 }
 
