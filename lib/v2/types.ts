@@ -209,7 +209,7 @@ export const evaluationSchema2 = z.object({
     technicalQuestions: z.array(z.string()).max(3).describe("Unresolved technical questions, max 14 words each"),
   }),
   package: z.object({
-    designRationale: z.string().describe("2–3 concise sentences"),
+    designRationale: z.string().describe("The presentation pitch: 1–2 sentences, about 20–35 words — central idea, distinctive physical features, the experience they create; specific, no generic AI phrasing"),
     developmentSteps: z.array(z.object({ title: z.string(), description: z.string().describe("max 14 words") })).min(4).max(6),
     designSpecification: z.string().describe("One consistent description of the building and context for every view, max 90 words"),
     imagePrompts: z.object({

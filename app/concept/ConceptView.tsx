@@ -13,6 +13,7 @@ import { api, ApiError, newest } from "@/lib/client/api";
 import type { ClientProject, ConfirmedConcept } from "@/lib/project-types";
 import type { V2ConfirmedExtras } from "@/lib/v2/logic";
 import { scaleNames } from "@/lib/v2/scale-names";
+import { editorialCopy } from "@/lib/editorial-copy";
 import { Illustration } from "@/components/v3/Illustration";
 import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
 import { DesignScorecard, Disclosure, DnaStrip, SectionHead } from "@/components/v3/kit";
@@ -262,16 +263,27 @@ export function ConceptView() {
         <>
           {/* Compact editorial header */}
           <section className="bg-paper">
-            <div className="page-wrap flex flex-wrap items-end justify-between gap-6 pb-6 pt-8">
+            <div className="page-wrap grid gap-x-12 gap-y-5 pb-5 pt-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className={`rounded-full px-3 py-1 font-semibold ${project.status === "saved" ? "bg-ok/10 text-ok" : "bg-ink/[0.06] text-ink-2"}`}>{project.status === "saved" ? `Saved · ${project.name}` : "Approved · not saved yet"}</span>
                   <span className={`rounded-full px-3 py-1 font-semibold ${project.projectMode === "live" ? "bg-cobalt-50 text-cobalt" : "bg-[#fde7e2] text-route"}`}>{project.projectMode === "live" ? "Live AI" : "Demo · pre-generated"}</span>
                 </div>
                 <h1 className="mt-2 font-display text-[clamp(2.2rem,4.2vw,3.6rem)] font-extrabold uppercase leading-none tracking-tight">{pkg.conceptName}</h1>
-                <p className="editorial mt-2 max-w-2xl text-xl text-ink-2">{c.v2?.proposition ?? pkg.designRationale}</p>
+                {(() => {
+                  // Subtitle: one sentence of idea/benefit. Description: the pitch (reviewed copy, else the BUILD rationale).
+                  const ed = editorialCopy(pkg.conceptName, project.data.brief.buildingType);
+                  const subtitle = ed?.subtitle ?? c.v2?.proposition;
+                  const description = ed?.description ?? pkg.designRationale;
+                  return (
+                    <>
+                      {subtitle && <p className="editorial mt-2 text-[clamp(1.1rem,1.5vw,1.3rem)] leading-snug text-ink-2">{subtitle}</p>}
+                      {description && description !== subtitle && <p className="mt-2 max-w-[68rem] text-[1.02rem] leading-relaxed text-ink">{description}</p>}
+                    </>
+                  );
+                })()}
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 lg:justify-end lg:pb-1">
                 <button onClick={() => (project.status === "saved" ? setReturnOpen(true) : router.push(`/studio?id=${id}`))} className="inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-wider text-ink-2 hover:text-cobalt">
                   ← Return to Studio
                 </button>
@@ -343,7 +355,7 @@ export function ConceptView() {
               </div>
             </div>
             <p className="mt-3 text-sm text-ink-2">Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.</p>
-            <SiteContext project={project} summary={c.v2?.siteSummary} note={c.v2?.siteNote} />
+            <SiteContext project={project} summary={editorialCopy(pkg.conceptName, project.data.brief.buildingType)?.siteSummary ?? c.v2?.siteSummary} note={c.v2?.siteNote} />
           </section>
 
           {/* Editorial content */}
@@ -807,7 +819,7 @@ function V2Story({ c, project, sketches, sheetUrl }: { c: ConfirmedConcept & { v
                     <span key={b} className="rounded-full bg-white px-2.5 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-ink-2 ring-1 ring-ink/10">{b}</span>
                   ))}
                 </span>
-                <span className="mt-3 block">Explore how this architectural concept evolved, from its original inspirations to the final design.</span>
+                <span className="mt-3 block">Follow how the original inspirations developed into architectural concepts, creative transformations and the final design.</span>
               </>
             }
           />
