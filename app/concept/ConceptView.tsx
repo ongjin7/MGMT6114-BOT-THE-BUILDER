@@ -15,7 +15,7 @@ import type { V2ConfirmedExtras } from "@/lib/v2/logic";
 import { scaleNames } from "@/lib/v2/scale-names";
 import { editorialCopy } from "@/lib/editorial-copy";
 import { Illustration } from "@/components/v3/Illustration";
-import { ConceptPoster, SketchFrame } from "@/components/v3/SketchFrame";
+import { ConceptPoster, SketchFrame, sized } from "@/components/v3/SketchFrame";
 import { DesignScorecard, Disclosure, DnaStrip, SectionHead } from "@/components/v3/kit";
 import type { SketchRecord } from "@/lib/v2/types";
 import { POWER_UPS } from "@/lib/v2/types";
@@ -645,7 +645,7 @@ function ImagePanel({
         {img ? (
           <a href={img.url} target="_blank" rel="noopener" className="block h-full w-full bg-white" aria-label={`Open ${tab.label} at full size`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
+            <img src={sized(img.url, 2048)} srcSet={img.url.startsWith("/api/assets/") ? `${sized(img.url, 1600)} 1600w, ${sized(img.url, 2048)} 2048w` : undefined} sizes="(min-width: 1280px) 75vw, 100vw" alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
           </a>
         ) : running ? (
           <div className="text-center" role="status" aria-live="polite">
@@ -960,7 +960,7 @@ function Archive({ project }: { project: ClientProject }) {
           <li key={i} className="border border-ink/10">
             {a.images.day && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={a.images.day.url} alt="" className="aspect-[3/2] w-full object-cover" />
+              <img src={sized(a.images.day.url, 960)} alt="" className="aspect-[3/2] w-full object-cover" />
             )}
             <div className="p-3">
               <div className="font-display text-lg font-bold uppercase">{a.pkg.conceptName}</div>
@@ -1317,7 +1317,7 @@ function Evolution({
             <Thumb record={finalSketch} name={final?.label ?? ""} />
           ) : sheetUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={sheetUrl} alt={final?.label ?? "Final concept"} className="aspect-[4/3] w-full rounded-xl bg-white object-contain ring-1 ring-ink/[0.07]" />
+            <img src={sized(sheetUrl, 1600)} alt={final?.label ?? "Final concept"} className="aspect-[4/3] w-full rounded-xl bg-white object-contain ring-1 ring-ink/[0.07]" />
           ) : (
             <Thumb name={final?.label ?? ""} />
           )}

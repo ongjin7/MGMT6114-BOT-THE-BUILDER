@@ -1,11 +1,16 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BotMascot } from "@/components/brand";
 import type { SketchRecord } from "@/lib/v2/types";
 
 export function sketchUrl(key: string) {
   const [, projectId, file] = key.split("/");
   return `/api/assets/${projectId}/${encodeURIComponent(file)}`;
+}
+
+/** A screen-sized WebP copy of a private asset (originals are 3–7 MB PNGs); other URLs are returned unchanged. */
+export function sized(url: string, w: 640 | 960 | 1600 | 2048) {
+  return url.startsWith("/api/assets/") && !url.includes("?") ? `${url}?w=${w}` : url;
 }
 
 /**
@@ -35,19 +40,35 @@ export function SketchFrame({
   /** Frame follows the sketch's own proportions (portrait panels are not squeezed into squares) and never upscales. */
   natural?: boolean;
 }) {
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   if (record?.status === "ready" && record.asset) {
     const { width: w, height: h } = record.asset;
+    const url = sketchUrl(record.asset.key);
+    const loaded = loadedKey === record.asset.key;
     const contain = natural || fit === "contain";
     const frame = natural && w && h ? { aspectRatio: String(Math.max(0.75, Math.min(1.6, w / h))) } : undefined;
     return (
       <div className={`relative flex items-center justify-center overflow-hidden rounded-[16px] bg-[#fbfaf6] ${className}`} style={frame}>
+        {!loaded && (
+          <span aria-hidden className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: "linear-gradient(#ebe6d9 1px, transparent 1px), linear-gradient(90deg, #ebe6d9 1px, transparent 1px)", backgroundSize: "18px 18px" }}>
+            <span className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-ink-3">Loading sketch…</span>
+          </span>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={sketchUrl(record.asset.key)}
+          key={record.asset.key}
+          src={sized(url, 1600)}
+          srcSet={`${sized(url, 960)} 960w, ${sized(url, 1600)} 1600w`}
+          sizes="(min-width: 1024px) 60vw, 100vw"
           alt={alt}
           loading="lazy"
+          ref={(el) => {
+            if (el?.complete && el.naturalWidth) setLoadedKey(record.asset!.key);
+          }}
+          onLoad={() => setLoadedKey(record.asset!.key)}
+          onError={() => setLoadedKey(record.asset!.key)}
           style={contain && w && h ? { maxWidth: w, maxHeight: h } : undefined}
-          className={`h-full w-full ${contain ? "object-contain" : "object-cover"} ${dim ? "opacity-75 grayscale-[45%]" : ""}`}
+          className={`relative h-full w-full ${contain ? "object-contain" : "object-cover"} ${dim ? "opacity-75 grayscale-[45%]" : ""}`}
         />
         {record.mock && <span className="absolute bottom-2 left-2 rounded-full bg-white/85 px-2 py-0.5 font-mono text-[0.52rem] uppercase tracking-wider text-ink-3">Demo · captured sketch</span>}
       </div>
@@ -137,7 +158,7 @@ export function ContactSheet({ items, onClose }: { items: { name: string; record
           <figure key={i.name} className="flex min-w-0 flex-col items-center">
             <a href={sketchUrl(i.record!.asset!.key)} target="_blank" rel="noopener noreferrer" className="block bg-[#fbfaf6]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sketchUrl(i.record!.asset!.key)} alt={i.name} style={{ maxWidth: i.record!.asset!.width, maxHeight: "78vh" }} className="block h-auto w-full object-contain" />
+              <img src={sized(sketchUrl(i.record!.asset!.key), 2048)} alt={i.name} style={{ maxWidth: i.record!.asset!.width, maxHeight: "78vh" }} className="block h-auto w-full object-contain" />
             </a>
             <figcaption className="mt-2 text-center text-sm">
               <span className="font-semibold">{i.name}</span>

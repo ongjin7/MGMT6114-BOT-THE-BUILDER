@@ -5,7 +5,8 @@ import { stores } from "@/lib/server/projects/store";
 import { loadOwned, referencedKeys } from "@/lib/server/projects/service";
 import { DEMO_OWNER, isJourneyId } from "@/lib/server/demo-journeys";
 
-const THUMB_WIDTHS = new Set([320, 640, 960]);
+// Thumbnails (320–960) and screen-sized copies for large panels (1600, 2048); downloads keep the original.
+const THUMB_WIDTHS = new Set([320, 640, 960, 1600, 2048]);
 
 /** Streams a private asset only to the owner of a project that references it. */
 export const GET = handle(async (req: Request, ctx: RouteContext<"/api/assets/[id]/[file]">) => {
@@ -22,7 +23,7 @@ export const GET = handle(async (req: Request, ctx: RouteContext<"/api/assets/[i
   if (THUMB_WIDTHS.has(w)) {
     const bytes = await stores().assets.getBytes(key);
     if (!bytes) throw new HttpError(404, "Not found.");
-    const thumb = await sharp(Buffer.from(bytes)).resize({ width: w, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    const thumb = await sharp(Buffer.from(bytes)).resize({ width: w, withoutEnlargement: true }).webp({ quality: w >= 1600 ? 86 : 80 }).toBuffer();
     return new Response(new Blob([new Uint8Array(thumb)]), {
       headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff" },
     });

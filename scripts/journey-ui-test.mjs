@@ -129,6 +129,12 @@ await sleep(500);
 if (process.env.PROD_TWIST !== "none") ok(await ev2(`[...document.querySelectorAll('input,textarea')].some((x) => x.value === ${JSON.stringify(process.env.PROD_TWIST || "add an internal water feature")})`), "the twist is filled in with the architect's words");
 ok(await waitText(/Step 2 of 4/i, 5000) && await click("/^Remix my design/i"), "Remix my design");
 ok(await waitText(/Continue to Build|Step 3 of 4/i, 40_000), "the transformation reveal");
+{
+  const t0 = Date.now();
+  const allIn = await waitFor(`(() => { const im = [...document.querySelectorAll('main img')].filter((i) => i.offsetParent !== null); return im.length >= 2 && im.every((i) => i.complete && i.naturalWidth > 0); })()`, 20_000);
+  if (!allIn) console.log("    imgs:", JSON.stringify(await ev2(`[...document.querySelectorAll('main img')].map((i) => ({ src: i.currentSrc.split('/').pop(), done: i.complete, w: i.naturalWidth, top: i.getBoundingClientRect().top | 0 }))`)));
+  ok(allIn, `REMIX before/after sketches load (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+}
 await shot("3-remix.jpg");
 
 console.log("\n5. BUILD: review, the run's refinement, then bring it to life");
