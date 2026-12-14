@@ -58,6 +58,12 @@ const useSk = () => useContext(SkContext)!;
 
 const SHORT: Record<PowerUpKey, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
 
+/** One instance per project (see ConceptViewForProject): no state carries over between builds. */
+export function StudioViewForProject() {
+  const id = useSearchParams().get("id");
+  return <StudioView key={id ?? "none"} />;
+}
+
 export function StudioView() {
   const id = useSearchParams().get("id");
   const router = useRouter();

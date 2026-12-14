@@ -61,6 +61,16 @@ const isCaptured = (img?: { contentType?: string }) => !!img && !String(img.cont
 
 type ImgState = { status: "idle" | "running" | "error"; error?: string; startedAt?: number };
 
+/**
+ * One component instance per project. With cacheComponents, Next keeps this route alive (hidden) when the
+ * user leaves it and reuses it for the next /concept?id=…; keying by id gives each project fresh state, so
+ * nothing transient (open dialogs, selected view, reveal flags) leaks from one project to another.
+ */
+export function ConceptViewForProject() {
+  const id = useSearchParams().get("id");
+  return <ConceptView key={id ?? "none"} />;
+}
+
 export function ConceptView() {
   const params = useSearchParams();
   const id = params.get("id");
@@ -73,6 +83,15 @@ export function ConceptView() {
   const [tab, setTab] = useState<ImageKind>("concept_sheet");
   const [saveOpen, setSaveOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  // This route is kept alive (hidden) when the user navigates away: close its dialogs on the way out,
+  // so returning by Back/Forward never re-shows a dialog from an earlier visit.
+  useEffect(
+    () => () => {
+      setReturnOpen(false);
+      setSaveOpen(false);
+    },
+    [],
+  );
   const [justSaved, setJustSaved] = useState(false);
   const flow = useRef(false);
   const liveRef = useRef(false);
@@ -479,7 +498,14 @@ export function ConceptView() {
         />
       )}
       {project && returnOpen && (
-        <ReturnDialog project={project} onClose={() => setReturnOpen(false)} onDone={(pid) => router.push(`/studio?id=${pid}`)} />
+        <ReturnDialog
+          project={project}
+          onClose={() => setReturnOpen(false)}
+          onDone={(pid) => {
+            setReturnOpen(false);
+            router.push(`/studio?id=${pid}`);
+          }}
+        />
       )}
     </AppShell>
   );
@@ -640,7 +666,10 @@ function SaveDialog({ project, onClose, onSaved }: { project: ClientProject; onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -694,8 +723,14 @@ function ReturnDialog({ project, onClose, onDone }: { project: ClientProject; on
   /** Shown only when this build has changes made since it was last saved. */
   const [unsaved, setUnsaved] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
-  const home = () => router.push("/");
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const home = () => {
+    ref.current?.close(); // close first, then leave
+    router.push("/");
+  };
   const option = "crop w-full border bg-white p-4 text-left transition hover:shadow-[var(--shadow-lift)] disabled:opacity-60";
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="return-title" className="m-auto max-h-[92vh] w-[min(94vw,580px)] overflow-y-auto border-2 border-ink bg-paper p-0 backdrop:bg-ink/60">

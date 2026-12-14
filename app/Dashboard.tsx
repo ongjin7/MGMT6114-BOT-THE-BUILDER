@@ -116,6 +116,11 @@ export function Dashboard() {
     return () => {
       window.removeEventListener("pageshow", reset);
       reset();
+      // Kept alive while hidden: close transient choosers and dialogs so My Studio reopens clean.
+      setChoose(false);
+      setPicker(false);
+      setUnlock(false);
+      setConfirming(null);
     };
   }, []);
   /** Demo Mode from Start creating: straight to Setup, or — once journeys are captured — offer them too. */
