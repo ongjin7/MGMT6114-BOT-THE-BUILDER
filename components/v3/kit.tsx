@@ -89,7 +89,6 @@ export function Token({
       onClick={onToggle}
       aria-pressed={selected}
       aria-label={`${tip}. ${selected ? "In the Blender — click to take out" : "Click to add to the Blender"}`}
-      title={tip}
       style={{
         animationDelay: `${index * 50}ms`,
         background: `linear-gradient(170deg, ${c.tint} 0%, ${c.tint} 38%, #ffffff 74%)`,

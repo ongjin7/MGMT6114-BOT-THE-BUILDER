@@ -630,7 +630,6 @@ function Blender({ items, onDrop, onRemove, onCreate, preview }: { items: Ingred
                 <div className={mixing ? "animate-[orbit_28s_linear_infinite_reverse]" : ""}>
                   <button
                     onClick={() => onRemove(i.id)}
-                    title={`${i.name} — click to take out`}
                     aria-label={`Take ${i.name} out of the Blender`}
                     className="group flex animate-pop flex-col items-center"
                   >
