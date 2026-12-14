@@ -88,19 +88,23 @@ export function AppShell({
               onClick={(e) => onNavigate && !onNavigate("/guide") && e.preventDefault()}
               aria-current={pathname === "/guide" ? "page" : undefined}
               aria-label="User Guide"
-              className={`group inline-flex min-h-10 items-center gap-2 rounded-full py-1.5 pl-1.5 text-sm font-semibold transition sm:pr-4 ${
-                pathname === "/guide" ? "bg-ink pr-1.5 text-paper" : "bg-white pr-1.5 text-ink ring-1 ring-ink/15 hover:text-cobalt hover:ring-cobalt"
-              }`}
+              className="group inline-flex min-h-11 items-center rounded-full focus-visible:outline-signal"
             >
               <span
-                aria-hidden
-                className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-[0.95rem] font-extrabold leading-none transition ${
-                  pathname === "/guide" ? "bg-signal text-ink" : "bg-cobalt-50 text-cobalt group-hover:bg-cobalt group-hover:text-paper"
+                className={`inline-flex h-[24.5px] items-center gap-1.5 rounded-full pl-[3px] pr-[3px] text-[0.8rem] font-semibold leading-none transition sm:pr-3 ${
+                  pathname === "/guide" ? "bg-ink text-paper" : "bg-white text-ink ring-1 ring-ink/15 group-hover:text-cobalt group-hover:ring-cobalt"
                 }`}
               >
-                ?
+                <span
+                  aria-hidden
+                  className={`flex h-[18.5px] w-[18.5px] items-center justify-center rounded-full font-display text-[0.72rem] font-extrabold leading-none transition ${
+                    pathname === "/guide" ? "bg-signal text-ink" : "bg-cobalt-50 text-cobalt group-hover:bg-cobalt group-hover:text-paper"
+                  }`}
+                >
+                  ?
+                </span>
+                <span className="hidden sm:inline">User Guide</span>
               </span>
-              <span className="hidden sm:inline">User Guide</span>
             </Link>
             <ModeSwitch mode={session?.aiMode ?? null} unlockable={!!session?.liveUnlockable} buildDemo={buildMode === "demo" && session?.aiMode === "live"} />
             <button
