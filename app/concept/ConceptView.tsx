@@ -1445,10 +1445,10 @@ function SiteContext({ project, summary, note, setting, architecture }: { projec
               </button>
             )}
           </div>
-          <p className={`mt-0.5 max-w-[75ch] text-[0.92rem] leading-snug text-ink-2 ${open ? "" : "line-clamp-2"}`}>{summary ?? fallback}</p>
+          <p className={`mt-0.5 text-[0.92rem] leading-snug text-ink-2 ${open ? "" : "line-clamp-2"}`}>{summary ?? fallback}</p>
           {open && (
             <div className="mt-4 animate-rise">
-              <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
+              <div className={`grid gap-x-10 gap-y-4 ${settingText && contextText ? "md:grid-cols-2" : ""}`}>
                 {settingText && (
                   <div>
                     <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-2">Site setting</h4>
