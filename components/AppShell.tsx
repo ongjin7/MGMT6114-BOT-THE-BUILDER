@@ -44,7 +44,10 @@ export function AppShell({
 
   const hrefFor = (href: string) =>
     (href === "/studio" || href === "/concept") && projectId ? `${href}?id=${projectId}` : href;
-  const enabled = (href: string) => href === "/" || href === "/setup" || !!projectId;
+  // Project Setup is entered through My Studio → Start creating (where Demo or Live is chosen); the tab only
+  // marks the step while you are on it. Creative Studio and Gallery need an open project.
+  const enabled = (href: string) => href === "/" || (href === "/setup" ? pathname === "/setup" : !!projectId);
+  const why = (href: string) => (href === "/setup" ? "Start a new build from My Studio → Start creating" : "Open a project first");
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -69,7 +72,7 @@ export function AppShell({
                   <span className="text-sm font-medium">{n.label}</span>
                 </Link>
               ) : (
-                <span key={n.href} className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-ink-3/60" title="Open a project first">
+                <span key={n.href} className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-ink-3/60" title={why(n.href)}>
                   <span className="eyebrow">{n.n}</span>
                   <span className="text-sm">{n.label}</span>
                 </span>
@@ -121,7 +124,7 @@ export function AppShell({
               {n.n} {n.label}
             </Link>
           ) : (
-            <span key={n.href} className="eyebrow shrink-0 px-2 py-1.5 text-ink-3/60">
+            <span key={n.href} title={why(n.href)} className="eyebrow flex min-h-11 shrink-0 items-center px-2.5 text-ink-3/60">
               {n.n} {n.label}
             </span>
           ),
