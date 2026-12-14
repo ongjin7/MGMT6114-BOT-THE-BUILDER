@@ -32,3 +32,14 @@ These 24 screenshots of **production** (`main` @ `477da0d`) were taken with head
 | Production visitor replay (both journeys) | 35/37 |
 
 The 2 replay "failures" were the test's own byte-for-byte check, which the database's JSON key ordering breaks. Re-checked directly: the files are identical, the response is marked cached, and AI usage is 0.
+
+## Concept Gallery refinement — both published journeys
+
+These are visitor replays on production, with zero AI usage. The 1440 "expanded" shots have Read more and Human–AI contributions opened.
+
+| Journey | 390 | 768 | 1440 | 1440, expanded |
+|---|---|---|---|---|
+| LKCSB | [view](gallery/gallery-lkcsb__mobile-390.jpg) | [view](gallery/gallery-lkcsb__tablet-768.jpg) | [view](gallery/gallery-lkcsb__desktop-1440.jpg) | [view](gallery/gallery-lkcsb__desktop-1440-expanded.jpg) |
+| Tidal Canopy | [view](gallery/gallery-tidal-canopy__mobile-390.jpg) | [view](gallery/gallery-tidal-canopy__tablet-768.jpg) | [view](gallery/gallery-tidal-canopy__desktop-1440.jpg) | [view](gallery/gallery-tidal-canopy__desktop-1440-expanded.jpg) |
+
+**Capture artefact:** small sketch thumbnails further down the page appear blank in these full-page captures. They load lazily, so they hadn't loaded in the off-screen headless capture; they load normally as you scroll.
