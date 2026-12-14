@@ -355,7 +355,10 @@ export function ConceptView() {
               </div>
             </div>
             <p className="mt-3 text-sm text-ink-2">Illustrative concept visualisations. Surroundings are indicative; no engineering, regulatory or survey validation is implied.</p>
-            <SiteContext project={project} summary={editorialCopy(pkg.conceptName, project.data.brief.buildingType)?.siteSummary ?? c.v2?.siteSummary} note={c.v2?.siteNote} />
+            {(() => {
+              const ed = editorialCopy(pkg.conceptName, project.data.brief.buildingType);
+              return <SiteContext project={project} summary={ed?.siteSummary ?? c.v2?.siteSummary} note={c.v2?.siteNote} setting={ed?.siteSetting} architecture={ed?.siteArchitecture} />;
+            })()}
           </section>
 
           {/* Editorial content */}
@@ -1288,33 +1291,54 @@ function botOutputs(project: ClientProject): string[] {
   ].filter(Boolean);
 }
 
-/** Compact site context: two lines by default, the full note and unknowns on request. Nothing is hidden. */
-function SiteContext({ project, summary, note }: { project: ClientProject; summary?: string; note?: string }) {
+/** Compact site context: a short summary, and a two-column site note on request. */
+function SiteContext({ project, summary, note, setting, architecture }: { project: ClientProject; summary?: string; note?: string; setting?: string; architecture?: string }) {
   const [open, setOpen] = useState(false);
   const site = project.data.siteAnalysis;
   const fallback = site
     ? `A conceptual design for ${project.data.brief.location?.split(",")[0] || "this site"}. Surrounding context is indicative; exact site boundaries and planning constraints remain unverified.`
     : "Surroundings are indicative and illustrative only.";
-  const details = [note?.replace(/^Site note:\s*/, ""), site?.boundary, ...(site?.unknown ?? []).map((u) => `Unknown: ${u}`)].filter(Boolean) as string[];
+  // Reviewed copy where it exists; otherwise the saved site reading and reviewer note (no list of unknowns).
+  const settingText = setting ?? (site ? [site.imageContextSummary, site.roads].filter(Boolean).join(" ") : undefined);
+  const contextText = architecture ?? note?.replace(/^Site note:\s*/, "");
+  const hasMore = !!(settingText || contextText);
   return (
-    <div className="mt-3 flex max-w-4xl gap-3 rounded-xl bg-white/70 px-4 py-3 ring-1 ring-ink/10">
-      <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden>
-        <circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M10 9v5M10 6.2v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-      <div className="min-w-0 text-[0.92rem] leading-snug text-ink-2">
-        <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink">Site context · Important note</p>
-        <p className={`mt-1 ${open ? "" : "line-clamp-2"}`}>{summary ?? fallback}</p>
-        {open && details.length > 0 && (
-          <ul className="mt-2 space-y-1.5">
-            {details.map((d, i) => <li key={i}>{d}</li>)}
-          </ul>
-        )}
-        {details.length > 0 && (
-          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-1 inline-flex min-h-11 items-center font-semibold text-cobalt hover:underline sm:min-h-0 sm:py-1">
-            {open ? "Show less" : "Read more"}
-          </button>
-        )}
+    <div className="mt-3 rounded-xl bg-white/70 px-4 py-3 ring-1 ring-ink/10 sm:px-5">
+      <div className="flex gap-3">
+        <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden>
+          <circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M10 9v5M10 6.2v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink">Site context · Important note</p>
+            {hasMore && (
+              <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 items-center text-[0.92rem] font-semibold text-cobalt hover:underline sm:min-h-0">
+                {open ? "Show less" : "Read more"}
+              </button>
+            )}
+          </div>
+          <p className={`mt-0.5 max-w-[75ch] text-[0.92rem] leading-snug text-ink-2 ${open ? "" : "line-clamp-2"}`}>{summary ?? fallback}</p>
+          {open && (
+            <div className="mt-4 animate-rise">
+              <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
+                {settingText && (
+                  <div>
+                    <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-2">Site setting</h4>
+                    <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink">{settingText}</p>
+                  </div>
+                )}
+                {contextText && (
+                  <div>
+                    <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-2">Architectural context</h4>
+                    <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink">{contextText}</p>
+                  </div>
+                )}
+              </div>
+              <p className="mt-4 border-t border-ink/10 pt-3 text-[0.85rem] text-ink-2">Site boundaries and planning parameters are indicative and require verification.</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
