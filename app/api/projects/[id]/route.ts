@@ -30,6 +30,7 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/project
   assertRevision(rec, body.revision);
 
   if (body.action === "save") {
+    if (rec.data.v2?.mode === "demo") throw new HttpError(403, "Demo builds use pre-made content and aren't saved to Your Projects. Unlock Live AI to create and save your own build.", "demo_not_saved");
     if (!rec.data.concept) throw new HttpError(400, "Confirm a concept before saving the build.");
     const next = await commit(rec, body.revision, {
       name: body.name,

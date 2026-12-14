@@ -12,7 +12,8 @@ import { HttpError } from "@/lib/server/http";
 export const GET = handle(async () => {
   const session = await requireSession();
   const recs = await stores().projects.listSaved(session.owner);
-  return NextResponse.json({ projects: recs.map(toSummary) });
+  // Your Projects is a shared gallery of Live AI work: Demo builds never appear there.
+  return NextResponse.json({ projects: recs.filter((r) => r.data.v2?.mode !== "demo").map(toSummary) });
 });
 
 /** Creates a draft project from a validated brief. */

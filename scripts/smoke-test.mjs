@@ -227,9 +227,16 @@ if (EXPECT === "live") {
 console.log("Save & reopen");
 p = (await call(`/api/projects/${p.id}`)).json.project;
 r = await call(`/api/projects/${p.id}`, { method: "PATCH", body: { action: "save", revision: p.revision, name: "The Living Opera" } });
-ok(r.status === 200 && r.json.project.status === "saved", "saved — no AI call");
-p = r.json.project;
-ok((await call("/api/projects")).json.projects.some((x) => x.id === p.id && (x.coverUrl || EXPECT === "demo")), "listed in Saved Project Builds (with a cover where an image exists)");
+if (EXPECT === "demo") {
+  // Your Projects is for Live AI work only: a Demo build is never saved or listed.
+  ok(r.status === 403 && r.json.code === "demo_not_saved", "demo: saving is refused — Demo builds never go to Your Projects");
+  ok(!(await call("/api/projects")).json.projects.some((x) => x.id === p.id), "demo: not listed in Your Projects");
+  ok(p.unsavedChanges === false, "demo: no 'unsaved changes' warnings");
+} else {
+  ok(r.status === 200 && r.json.project.status === "saved", "saved — no AI call");
+  p = r.json.project;
+  ok((await call("/api/projects")).json.projects.some((x) => x.id === p.id && x.coverUrl), "listed in Your Projects, with a cover");
+}
 const reopened = (await call(`/api/projects/${p.id}`)).json.project;
 ok(reopened.data.v2.aiCalls.length === 5 && reopened.data.images.concept_sheet?.key === p.data.images.concept_sheet?.key, "reopened without regenerating anything");
 ok(reopened.data.concept.v2.developmentId && reopened.data.v2.developments.length >= 2 && reopened.data.v2.conceptSets.length >= 1 && reopened.data.concept.v2.dna.length > 0 && reopened.data.v2.evaluations.length >= 1, "saved build keeps the whole journey: versions, concepts, DNA, reviews");

@@ -151,7 +151,8 @@ export function toClient(rec: ProjectRecord, session?: Session | null): ClientPr
       images: withUrls(data.images) as ClientProject["data"]["images"],
       archive: data.archive.map((a) => ({ ...a, images: withUrls(a.images) as ClientProject["data"]["images"] })),
     },
-    unsavedChanges: rec.status !== "saved" || rec.data.savedRevision !== rec.revision,
+    // Demo builds are never saved, so there is nothing "unsaved" to warn about.
+    unsavedChanges: data.v2?.mode === "demo" ? false : rec.status !== "saved" || rec.data.savedRevision !== rec.revision,
     aiMode: aiModeFor(session ?? null),
     projectMode: data.v2?.mode ?? "legacy",
   };
