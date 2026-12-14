@@ -129,8 +129,8 @@ const sketch = (target, id, redraw = false) => call("/api/sketch", { method: "PO
 r = await sketch("set", set.id);
 p = r.json.project;
 if (EXPECT === "live") {
-  ok(r.status === 200 && set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "ready" && p.data.v2.sketches[c.id].source === "sheet"), "live: one exploration sheet cropped into three concept sketches");
-  ok(new Set(set.concepts.map((c) => p.data.v2.sketches[c.id].asset.key)).size === 3, "three separate panel images stored against their concept IDs");
+  ok(r.status === 200 && set.concepts.every((c) => p.data.v2.sketches[c.id]?.status === "ready" && p.data.v2.sketches[c.id].source === "single" && p.data.v2.sketches[c.id].asset.width === 1536 && p.data.v2.sketches[c.id].asset.height === 1024), "live: each concept drawn as its own full-size 1536×1024 sketch (no cropped sheet)");
+  ok(new Set(set.concepts.map((c) => p.data.v2.sketches[c.id].asset.key)).size === 3, "three separate images stored against their concept IDs");
   const img = await call(`/api/assets/${p.id}/${encodeURIComponent(p.data.v2.sketches[set.concepts[0].id].asset.key.split("/")[2])}`, { raw: true });
   ok(img.status === 200, "a panel sketch is served through the authorised asset route");
 } else {
@@ -207,7 +207,7 @@ if (EXPECT === "live") {
     const text = u.filter((x) => x.kind === "text");
     const images = u.filter((x) => x.kind === "image");
     ok(text.length >= 5 && text.every((x) => x.ok && x.inputTokens != null && x.outputTokens != null && typeof x.estUsd === "number" && x.model), `per-project usage: ${text.length} text calls with provider-reported tokens and a cost estimate`);
-    ok(images.some((x) => x.stage === "sketch-sheet") && images.some((x) => x.stage === "concept_sheet" && x.quality && x.size) && images.every((x) => typeof x.estUsd === "number"), `…and ${images.length} image calls with size, quality and estimate`);
+    ok(images.filter((x) => x.stage === "sketch-single" && x.size === "1536x1024").length >= 3 && !images.some((x) => x.stage === "sketch-sheet") && images.some((x) => x.stage === "concept_sheet" && x.quality && x.size) && images.every((x) => typeof x.estUsd === "number"), `…and ${images.length} image calls with size, quality and estimate`);
   }
   p = (await call(`/api/projects/${p.id}`)).json.project;
   ok(!p.data.images.day && !p.data.images.night, "day/night/rain not generated automatically");
@@ -283,9 +283,9 @@ if (FAKE) {
     const main = resp.filter((x) => ["concepts", "develop", "evaluate", "refine"].includes(x.schema)).map((x) => x.model);
     ok(light.every((m) => m === light[0]) && main.every((m) => m === main[0]) && light[0] !== main[0], `Recommended tier: ${light[0]} for spark, ${main[0]} for concepts/develop/evaluate/refine`);
     const images = log.filter((x) => x.path.startsWith("/v1/images"));
-    ok(images.length === 5, `5 images in total (${images.map((x) => x.path.split("/").at(-1)).join(", ")}): 1 exploration sheet, 1 transformation, concept sheet, day, night`);
-    const sheet = images.find((x) => x.threePanels);
-    ok(!!sheet && sheet.size === "1536x1024" && sheet.promptHasVisual, "exploration sheet: one 1536x1024 three-panel request built from the concepts' visual briefs");
+    ok(images.length === 7, `7 images in total (${images.map((x) => x.path.split("/").at(-1)).join(", ")}): 3 concept sketches, 1 transformation, concept sheet, day, night`);
+    const singles = images.filter((x) => x.path.endsWith("generations") && x.size === "1536x1024" && x.promptHasVisual && !x.threePanels);
+    ok(singles.length === 3, "exploration: three separate 1536x1024 requests, each built from its own concept's visual brief (no three-panel sheet)");
     ok(images.some((x) => x.promptHasVisibleDiff && x.imageParts >= 1), "transformation: an edit of the previous sketches that names what must visibly change");
     ok(images.some((x) => x.promptPreservesDay), "night sent as an edit of the day render");
   }

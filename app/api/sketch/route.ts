@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { tagTrace, takeUsage, timed } from "@/lib/server/trace";
-import sharp from "sharp";
 import { z } from "zod";
 import { requireSession } from "@/lib/server/auth";
 import { handle, HttpError, readJson } from "@/lib/server/http";
@@ -8,11 +7,16 @@ import { aiModeFor, config } from "@/lib/server/env";
 import { openAIProvider } from "@/lib/server/ai/openai-provider";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { usedIngredients } from "@/lib/v2/logic";
-import { editPrompt, sheetPrompt, singlePrompt, type SketchSubject } from "@/lib/server/ai/sketch-prompts";
+import { editPrompt, singlePrompt, type SketchSubject } from "@/lib/server/ai/sketch-prompts";
 import { journeySketch, loadJourneys } from "@/lib/server/demo-journeys";
 import { stores } from "@/lib/server/projects/store";
 import { isLocked, loadOwned, mutateWithRetry, newAssetKey, putAsset, toClient } from "@/lib/server/projects/service";
 import type { SketchRecord, V2State } from "@/lib/v2/types";
+
+/** REMIX sketches: one landscape 3:2 image per concept / version, the largest landscape size available. */
+const SKETCH_SIZE = "1536x1024" as const;
+const SKETCH_W = 1536;
+const SKETCH_H = 1024;
 
 export const maxDuration = 300;
 
@@ -123,8 +127,8 @@ async function sketchRef(v2: V2State, id: string, label: string): Promise<Refere
 
 async function liveSketches(
   projectId: string,
-  brief: Parameters<typeof sheetPrompt>[0],
-  reading: Parameters<typeof sheetPrompt>[2],
+  brief: Parameters<typeof singlePrompt>[0],
+  reading: Parameters<typeof singlePrompt>[2],
   v2: V2State,
   t: { set: V2State["conceptSets"][number] | null | undefined; concept: V2State["conceptSets"][number]["concepts"][number] | null | undefined; dev: V2State["developments"][number] | null | undefined; targets: string[]; redraw: boolean },
   session: Awaited<ReturnType<typeof requireSession>>,
@@ -137,36 +141,36 @@ async function liveSketches(
   };
 
   if (t.set) {
-    const concepts = t.set.concepts.map((c) => subj(c));
-    if (concepts.some((c) => !c)) throw new HttpError(400, "These concepts predate sketches; develop one to draw it.");
-    if (t.targets.length === t.set.concepts.length) {
-      // One sheet, three equal panels → three stored crops.
-      const img = await openAIProvider.sketch({ prompt: sheetPrompt(brief, concepts as SketchSubject[], reading), references: [], size: "1536x1024", quality: q, purpose: "sheet" });
-      const meta = await sharp(Buffer.from(img.bytes)).metadata();
-      const W = meta.width ?? 1536;
-      const H = meta.height ?? 1024;
-      const pw = Math.floor(W / 3);
-      const inset = Math.round(pw * 0.03);
-      for (let i = 0; i < 3; i++) {
-        const crop = await sharp(Buffer.from(img.bytes)).extract({ left: i * pw + inset, top: 0, width: pw - inset * 2, height: H }).png().toBuffer();
-        await store(t.set.concepts[i].id, new Uint8Array(crop), "sheet", pw - inset * 2, H);
+    const set = t.set;
+    const subjects = set.concepts.map((c) => subj(c));
+    if (subjects.some((c) => !c)) throw new HttpError(400, "These concepts predate sketches; develop one to draw it.");
+    // One full-resolution 3:2 drawing per concept (never a cropped contact sheet). The three requests run
+    // in parallel; each succeeds or fails on its own, with no automatic retry.
+    const results = await Promise.allSettled(
+      t.targets.map(async (id) => {
+        const i = set.concepts.findIndex((x) => x.id === id);
+        const siblings = set.concepts.filter((x) => x.id !== id).map((x) => x.name);
+        const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, subjects[i]!, reading, { index: i, siblings }), references: [], size: SKETCH_SIZE, quality: q, purpose: "single" });
+        await store(id, img.bytes, "single", SKETCH_W, SKETCH_H);
+      }),
+    );
+    results.forEach((r, k) => {
+      if (r.status === "rejected") {
+        const msg = r.reason instanceof HttpError ? r.reason.message : "The sketch could not be drawn. Your concept is safe — retry when ready.";
+        out[t.targets[k]] = { status: "failed", source: "single", error: msg, mock: false, at: now() };
       }
-      return;
-    }
-    // Only some panels missing (e.g. one failed): draw those one by one.
-    for (const id of t.targets) {
-      const c = t.set.concepts.find((x) => x.id === id)!;
-      const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, subj(c)!, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
-      await store(id, img.bytes, "single", 1024, 1024);
-    }
+    });
     return;
   }
 
   if (t.concept) {
     const s = subj(t.concept);
     if (!s) throw new HttpError(400, "This concept predates sketches.");
-    const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, s, reading), references: [], size: "1024x1024", quality: q, purpose: "single" });
-    await store(t.concept.id, img.bytes, "single", 1024, 1024);
+    const set = v2.conceptSets.find((x) => x.concepts.some((c) => c.id === t.concept!.id));
+    const i = set ? set.concepts.findIndex((c) => c.id === t.concept!.id) : -1;
+    const series = set && i >= 0 ? { index: i, siblings: set.concepts.filter((c) => c.id !== t.concept!.id).map((c) => c.name) } : undefined;
+    const img = await openAIProvider.sketch({ prompt: singlePrompt(brief, s, reading, series), references: [], size: SKETCH_SIZE, quality: q, purpose: "single" });
+    await store(t.concept.id, img.bytes, "single", SKETCH_W, SKETCH_H);
     return;
   }
 
@@ -194,9 +198,9 @@ async function liveSketches(
   const img = await openAIProvider.sketch({
     prompt: refs.length ? editPrompt(brief, s, d.transformation ?? { retained: [], transformed: [d.change], introduced: [], visibleDifferences: [d.change] }, refs.map((r) => r.label), reading) : singlePrompt(brief, s, reading),
     references: refs,
-    size: "1024x1024",
+    size: SKETCH_SIZE,
     quality: q,
     purpose: refs.length ? "edit" : "single",
   });
-  await store(d.id, img.bytes, refs.length ? "edit" : "single", 1024, 1024);
+  await store(d.id, img.bytes, refs.length ? "edit" : "single", SKETCH_W, SKETCH_H);
 }

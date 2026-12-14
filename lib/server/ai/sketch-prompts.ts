@@ -64,23 +64,30 @@ function subject(s: SketchSubject, accent?: string) {
 
 const ACCENTS = ["cobalt blue", "warm coral", "sage green"];
 
-/** One landscape sheet, three equal panels (cropped by the server). */
-export function sheetPrompt(brief: Brief, concepts: SketchSubject[], reading?: SiteAnalysis | null) {
-  const panels = concepts
-    .slice(0, 3)
-    .map((c, i) => `${["LEFT", "MIDDLE", "RIGHT"][i]} PANEL — ${subject(c, ACCENTS[i])}`)
-    .join("\n");
-  return [
-    "One landscape architectural exploration sheet divided into exactly THREE equal-width vertical panels (left, middle, right), separated by clean blank paper gutters. Each panel is a separate, self-contained drawing, centred in its panel with generous margins; nothing crosses from one panel into another. The three must read as three genuinely different buildings and organisations, drawn in one consistent style.",
-    site(brief, reading),
-    panels,
-    STYLE,
-  ].join("\n\n");
-}
+/** What every exploration sketch must make understandable (not merely attractive). */
+const EXPLAIN =
+  "Make the architecture readable: overall massing; how the spaces are organised; façade articulation; the distinctive feature of this concept; the relationship between private homes/rooms and shared spaces; landscaping; and the relevant site context. Use the whole frame for the building and its immediate setting.";
 
-/** A single concept on its own (retry / regenerate one concept). */
-export function singlePrompt(brief: Brief, c: SketchSubject, reading?: SiteAnalysis | null) {
-  return ["One architectural concept drawing, centred with generous margins.", site(brief, reading), subject(c), STYLE].join("\n\n");
+/** Shared look for the three drawings of one exploration, so they read as a set. */
+const SERIES =
+  "SERIES: this is one drawing in a set of three separate drawings made for the same design exploration. All three use the identical drawing style, paper tone, ink weight, grey wash, level of detail, viewpoint height and framing, with small human figures for scale. Only the architecture differs: draw THIS concept's own building and spatial logic, not a variation of a generic building.";
+
+/**
+ * One concept as its own full-resolution landscape drawing (3:2).
+ * With `series`, it is one of the three exploration sketches and shares their style.
+ */
+export function singlePrompt(brief: Brief, c: SketchSubject, reading?: SiteAnalysis | null, series?: { index: number; siblings: string[] }) {
+  const accent = series ? ACCENTS[series.index % ACCENTS.length] : undefined;
+  return [
+    "One landscape (3:2) architectural concept drawing of a single building, centred with comfortable margins.",
+    series ? `${SERIES} The other two concepts in the set are ${series.siblings.map((n) => `“${n}”`).join(" and ")} — do not draw them.` : "",
+    site(brief, reading),
+    subject(c, accent),
+    EXPLAIN,
+    STYLE,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** The next version of a concept, edited from the previous sketch(es) for continuity. */
@@ -92,13 +99,14 @@ export function editPrompt(
   reading?: SiteAnalysis | null,
 ) {
   return [
-    `The attached image${refs.length > 1 ? "s are" : " is"} ${refs.join(" and ")}. Draw the NEXT version of this design in the same drawing style and a comparable viewpoint, centred with generous margins. Keep continuity, but let the architecture genuinely change where the transformation requires — do not just recolour or relabel the old drawing.`,
+    `The attached image${refs.length > 1 ? "s are" : " is"} ${refs.join(" and ")}. Draw the NEXT version of this design as one landscape (3:2) drawing in the same drawing style and a comparable viewpoint, centred with comfortable margins. Keep continuity, but let the architecture genuinely change where the transformation requires — do not just recolour or relabel the old drawing.`,
     t.retained.length ? `Keep: ${t.retained.join("; ")}.` : "",
     t.transformed.length ? `Transform: ${t.transformed.join("; ")}.` : "",
     t.introduced.length ? `Introduce: ${t.introduced.join("; ")}.` : "",
     `A viewer must clearly SEE: ${t.visibleDifferences.join("; ")}.`,
     site(brief, reading),
     subject(next),
+    EXPLAIN,
     STYLE,
   ]
     .filter(Boolean)

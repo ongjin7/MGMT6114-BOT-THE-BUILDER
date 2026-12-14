@@ -97,7 +97,7 @@ const [s1, s2] = await Promise.all([
   call("/api/sketch", { method: "POST", body: { projectId: p.id, target: "set", id: set.id } }),
 ]);
 const sheets = (await fake("/__requests")).filter((e) => e.path.startsWith("/v1/images")).length;
-ok([s1.status, s2.status].includes(200) && sheets === 1, `two simultaneous sketch requests → exactly ${sheets} paid sheet`);
+ok([s1.status, s2.status].includes(200) && sheets === 3, `two simultaneous sketch requests → exactly ${sheets} paid images (one per concept, not six)`);
 await refresh();
 
 console.log("\nDevelop → review → approve, with image failures");

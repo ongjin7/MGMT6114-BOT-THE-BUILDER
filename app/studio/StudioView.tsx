@@ -1230,6 +1230,7 @@ function Reveal({
             pending={sk.pending(dev.id)}
             alt={`After: ${dev.name}`}
             className="aspect-square animate-pop rounded-none sm:aspect-[6/5]"
+            natural
             fit="contain"
             onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
             fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
@@ -1352,7 +1353,7 @@ function Build({
   if (!ev) {
     return (
       <div className="mt-12 text-center">
-        <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" fallback={<ConceptPoster name={dev.name} principle={dev.principle} />} /></div>
+        <div className="mx-auto max-w-md"><SketchFrame record={sk.rec(dev.id)} pending={sk.pending(dev.id)} alt={dev.name} className="aspect-square" natural fallback={<ConceptPoster name={dev.name} principle={dev.principle} />} /></div>
         <h2 className="font-display text-4xl font-extrabold uppercase">{dev.name}</h2>
         <p className="mt-2 text-ink-2">This version hasn&apos;t been reviewed yet.</p>
         <div className="mt-6"><PrimaryCta onClick={onEvaluate}>Review this design</PrimaryCta></div>
@@ -1373,6 +1374,7 @@ function Build({
             alt={dev.name}
             className="aspect-[4/3]"
             fit="contain"
+            natural
             onRetry={sk.live ? () => sk.retry("dev", dev.id, [dev.id]) : undefined}
             fallback={<ConceptPoster name={dev.name} principle={dev.principle} />}
           />
