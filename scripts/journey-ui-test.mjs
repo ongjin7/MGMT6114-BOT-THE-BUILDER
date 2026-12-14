@@ -134,7 +134,10 @@ ok(await click("/^Apply this refinement/i"), "Apply this refinement");
 }
 ok(await waitText(new RegExp(finalName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), 30_000) && await waitText(/Bring it to life/i, 30_000), `the refined version "${finalName}" is ready to bring to life`);
 await waitFor(`!/Drawing the new version/.test(document.body.innerText)`, 30_000);
+await shot("4b-before-bring.jpg");
 ok(await click("/^Bring it to life/i"), "Bring it to life");
+await sleep(4000);
+await shot("4c-after-bring.jpg");
 ok(await waitFor(`location.pathname === "/concept" && !/Bringing your idea to life|Preparing your architectural showcase/.test(document.body.innerText)`, 40_000), "gallery opens");
 await sleep(2500);
 const imgs = await ev2(`[...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0).length`);

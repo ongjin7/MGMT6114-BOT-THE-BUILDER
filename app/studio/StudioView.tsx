@@ -382,7 +382,10 @@ export function StudioView() {
                 say("confirm");
                 setPending({ label: "Bringing it to life", moment: "confirm", body: {} });
                 try {
-                  const { project: p } = await api.confirm(project.id, project.revision, dev.id);
+                  // A background sketch can bump the revision at any moment: confirm against the latest one,
+                  // and once more if it changed in between. Nothing is lost or repeated (no AI call).
+                  const attempt = async () => api.confirm(project.id, (await api.getProject(project.id)).project.revision, dev.id);
+                  const { project: p } = await attempt().catch((e) => (e instanceof ApiError && e.status === 409 && e.code !== "busy" ? attempt() : Promise.reject(e)));
                   // Confirmed and saved: step 1 is done; the gallery continues with the drawing.
                   setPending((x) => (x ? { ...x, confirmed: true } : x));
                   router.push(`/concept?id=${p.id}&reveal=1`);
