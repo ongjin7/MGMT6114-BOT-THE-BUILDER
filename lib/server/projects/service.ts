@@ -112,6 +112,21 @@ export async function putAsset(projectId: string, label: string, bytes: Uint8Arr
   return { key, contentType, bytes: bytes.byteLength, createdAt: new Date().toISOString() };
 }
 
+/** A stored image copied inside storage (Demo replays): no download and re-upload of multi-MB files. */
+export async function copyAsset(projectId: string, label: string, fromKey: string, contentType: string, size: number): Promise<AssetRef> {
+  const key = newAssetKey(projectId, label, contentType);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await stores().assets.copy(fromKey, key);
+      break;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, attempt * 1500));
+    }
+  }
+  return { key, contentType, bytes: size, createdAt: new Date().toISOString() };
+}
+
 export function assetUrl(key: string) {
   // Authorised proxy URL; ownership is checked on every request.
   const [, projectId, file] = key.split("/");

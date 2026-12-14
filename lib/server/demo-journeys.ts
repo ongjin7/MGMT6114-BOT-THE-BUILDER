@@ -277,9 +277,7 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
       const j = js.find((x) => x.record.data.concept && norm(x.record.data.concept.pkg.conceptName) === norm(req.conceptName));
       const img = j?.record.data.images[req.kind];
       if (!j || !img) unsupported(js, `The ${req.kind.replace("_", " ")} for this design`);
-      const bytes = await stores().assets.getBytes(img.key);
-      if (!bytes) throw new HttpError(500, "A captured demo image could not be read.");
-      return { bytes, contentType: img.contentType };
+      return { bytes: new Uint8Array(0), contentType: img.contentType, copyFrom: { key: img.key, bytes: img.bytes, width: img.width, height: img.height } };
     },
     async sketch() {
       throw new HttpError(422, "Demo sketches come from captured journeys.", "demo_unsupported");

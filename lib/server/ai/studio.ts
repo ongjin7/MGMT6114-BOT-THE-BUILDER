@@ -105,7 +105,8 @@ export interface StudioProvider {
   develop(t: DevelopTask): Promise<DevelopmentOut>;
   evaluate(t: EvaluateTask): Promise<{ out: EvaluationOut; retrieved: { url: string; title?: string | null }[]; searched: boolean }>;
   refine(t: RefineTask): Promise<RefineOut>;
-  image(req: ImageRequest): Promise<{ bytes: Uint8Array; contentType: string }>;
+  /** `copyFrom`: an existing stored image (Demo replay) — copied inside storage, never downloaded and re-uploaded. */
+  image(req: ImageRequest): Promise<{ bytes: Uint8Array; contentType: string; copyFrom?: { key: string; bytes: number; width?: number; height?: number } }>;
   /** Before blending: what these ingredients could become together (Live: light model; Demo: composed). */
   preview(t: PreviewTask): Promise<{ preview: string; ai: boolean }>;
   /** Bespoke REMIX concept sketch (Live). Demo serves captured journey sketches instead. */

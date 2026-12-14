@@ -10,7 +10,7 @@ import { composeImagePrompt, SHOWCASE } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
-import { appendUsage, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+import { appendUsage, copyAsset, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 import { imageReceipt, loadRecovered, newGenerationId, persistResult, savedForLater } from "@/lib/server/projects/recovery";
 
 export const maxDuration = 300;
@@ -135,11 +135,14 @@ export const POST = handle(async (req: Request) => {
       scale: concept.v2?.scale,
       ...(regen ? { size, quality: body.quality ?? "high" } : {}),
     });
-    const asset = await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
+    const from = out.copyFrom;
+    const asset = from
+      ? await timed("storage.copy", { kind: body.kind, bytes: from.bytes }, () => copyAsset(rec.id, body.kind, from.key, out.contentType, from.bytes))
+      : await timed("storage.put", { kind: body.kind, bytes: out.bytes.length }, () => putAsset(rec.id, body.kind, out.bytes, out.contentType));
 
     const usage = takeUsage();
     const generationId = newGenerationId();
-    const record = { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: w, height: h, generationId };
+    const record = { ...asset, kind: body.kind, conceptVersion: body.conceptVersion, mock: provider.mode === "demo", width: from?.width ?? w, height: from?.height ?? h, generationId };
     // From here the image exists and is paid for: a receipt lets a failed save be recovered, never regenerated.
     if (!regen) await imageReceipt({ generationId, projectId: rec.id, slot: body.kind, lockedAt, record, usage }).catch(() => {});
     generated = !regen;
