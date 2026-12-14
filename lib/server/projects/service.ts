@@ -219,6 +219,18 @@ export async function duplicateProject(session: Session, rec: ProjectRecord, nam
  * Re-reads and re-applies a change until it lands (for server-internal updates
  * such as parallel image results that must not clobber each other).
  */
+/**
+ * Wraps a change that adds or replaces images (views on request, approved regenerations): a project that
+ * was saved and unchanged stays saved — new pictures of the same design are not an edit to save again.
+ */
+export function keepingSaved(fn: (data: ProjectData, rec: ProjectRecord) => ProjectData | null) {
+  return (d: ProjectData, rec: ProjectRecord) => {
+    const out = fn(d, rec);
+    if (out && rec.status === "saved" && rec.data.savedRevision === rec.revision) out.savedRevision = rec.revision + 1;
+    return out;
+  };
+}
+
 export async function mutateWithRetry(
   session: Session,
   id: string,

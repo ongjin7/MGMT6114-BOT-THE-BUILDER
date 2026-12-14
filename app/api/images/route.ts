@@ -10,7 +10,7 @@ import { composeImagePrompt, SHOWCASE } from "@/lib/image-prompts";
 import { IMAGE_KINDS } from "@/lib/schemas";
 import type { ReferenceImage } from "@/lib/server/ai/studio";
 import { stores } from "@/lib/server/projects/store";
-import { appendUsage, copyAsset, isLocked, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
+import { appendUsage, copyAsset, isLocked, keepingSaved, loadOwned, mutateWithRetry, putAsset, toClient } from "@/lib/server/projects/service";
 import { imageReceipt, loadRecovered, newGenerationId, persistResult, savedForLater } from "@/lib/server/projects/recovery";
 
 export const maxDuration = 300;
@@ -67,14 +67,14 @@ export const POST = handle(async (req: Request) => {
   // Claim the slot (duplicate protection) before spending on generation.
   let claimed = false;
   const lockedAt = new Date().toISOString();
-  await mutateWithRetry(session, rec.id, (d) => {
+  await mutateWithRetry(session, rec.id, keepingSaved((d) => {
     // Decided afresh on every attempt: a retry after a lost race must see the winner's lock.
     claimed = false;
     if ((d.images[body.kind] && !regen) || isLocked(d.pendingImages[body.kind])) return null;
     if (regen && fileOf(d.images[body.kind]?.key ?? "") !== body.replaces) return null;
     claimed = true;
     return { ...d, pendingImages: { ...d.pendingImages, [body.kind]: lockedAt } };
-  });
+  }));
   if (!claimed) {
     const fresh = await loadOwned(session, rec.id);
     if (fresh.data.images[body.kind] && (!regen || fileOf(fresh.data.images[body.kind]!.key) !== body.replaces)) return NextResponse.json({ project: toClient(fresh, session), cached: true });
@@ -82,11 +82,11 @@ export const POST = handle(async (req: Request) => {
   }
 
   const release = () =>
-    mutateWithRetry(session, rec.id, (d) => {
+    mutateWithRetry(session, rec.id, keepingSaved((d) => {
       const p = { ...d.pendingImages };
       delete p[body.kind];
       return { ...d, pendingImages: p };
-    }).catch(() => {});
+    })).catch(() => {});
 
   let generated = false;
   try {
@@ -146,7 +146,7 @@ export const POST = handle(async (req: Request) => {
     // From here the image exists and is paid for: a receipt lets a failed save be recovered, never regenerated.
     if (!regen) await imageReceipt({ generationId, projectId: rec.id, slot: body.kind, lockedAt, record, usage }).catch(() => {});
     generated = !regen;
-    const next = await persistResult(session, rec.id, (d) => {
+    const next = await persistResult(session, rec.id, keepingSaved((d) => {
       const p = { ...d.pendingImages };
       delete p[body.kind];
       const aiUsage = [...(d.aiUsage ?? []), ...usage];
@@ -161,7 +161,7 @@ export const POST = handle(async (req: Request) => {
         ...(regen && prev ? { imageHistory: [...(d.imageHistory ?? []), { kind: body.kind, asset: prev, replacedAt: new Date().toISOString(), reason: `Showcase regeneration (${size}, ${body.quality ?? "high"} quality)` }] } : {}),
         images: { ...d.images, [body.kind]: record },
       };
-    });
+    }));
     return NextResponse.json({ project: toClient(next, session) });
   } catch (e) {
     // Generated and stored, but the project couldn't be updated: keep the lock as the pointer to the receipt.

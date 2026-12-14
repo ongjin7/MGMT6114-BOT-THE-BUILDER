@@ -28,6 +28,7 @@ await call("/api/demo-journeys", { method: "POST", body: { projectId: id, slot: 
 p = await get(id);
 const before = Object.fromEntries(["concept_sheet", "day", "night", "rain"].map((k) => [k, p.data.images[k].key.split("/").pop()]));
 
+{ const sv = await call(`/api/projects/${id}`, { method: "PATCH", body: { action: "save", revision: p.revision, name: "Regen test" } }); ok(sv.status === 200 && !sv.json.project.unsavedChanges, "saved before regenerating"); }
 console.log("\nRegenerate concept sheet, then day, night, rain — high quality, with a correction");
 await fake("/__reset");
 const FIX = "No vehicles inside the building or on upper floors.";
@@ -35,6 +36,7 @@ for (const k of ["concept_sheet", "day", "night", "rain"]) {
   const r = await call("/api/images", { method: "POST", body: { projectId: id, kind: k, conceptVersion: v, regenerate: true, size: "2160x1440", quality: "high", replaces: before[k], fix: FIX } });
   ok(r.status === 200 && r.json.project.data.images[k].key.split("/").pop() !== before[k], `${k}: regenerated`);
 }
+{ const sp = await get(id); ok(sp.status === "saved" && !sp.unsavedChanges, "still saved, no 'Update saved build' (new pictures of the same design aren't an edit)"); }
 const log = (await fake("/__requests")).filter((e) => e.path.startsWith("/v1/images"));
 ok(log.length === 4 && log.every((e) => (e.prompt ?? "").includes(FIX)), "4 image calls, each carrying the correction");
 p = await get(id);
