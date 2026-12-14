@@ -317,10 +317,14 @@ export function ConceptView() {
                     <span aria-hidden>←</span> Back to Creative Studio
                   </button>
                 )}
-                <button onClick={() => setSaveOpen(true)} className="group inline-flex items-center gap-3 rounded-full bg-ink px-6 py-3 font-mono text-xs uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
-                  {project.status === "saved" ? "Update saved build" : "Save project build"}
-                  <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-ink">✓</span>
-                </button>
+                {/* Saving belongs to the creative journey: a saved build opened from Your Projects has nothing to
+                    update unless it has changed since it was last saved. */}
+                {(project.status !== "saved" || project.unsavedChanges) && (
+                  <button onClick={() => setSaveOpen(true)} className="group inline-flex items-center gap-3 rounded-full bg-ink px-6 py-3 font-mono text-xs uppercase tracking-[0.14em] text-paper transition hover:bg-cobalt">
+                    {project.status === "saved" ? "Update saved build" : "Save project build"}
+                    <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-ink">✓</span>
+                  </button>
+                )}
               </div>
             </div>
           </section>
