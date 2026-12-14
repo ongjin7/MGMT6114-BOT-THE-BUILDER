@@ -136,13 +136,16 @@ export function Token({
 
 /* ------------------------------- slim progress ------------------------------- */
 
-export function SlimProgress({ round, reachable, onGo }: { round: RoundKey; reachable: Record<RoundKey, boolean>; onGo: (r: RoundKey) => void }) {
-  const idx = ROUNDS.findIndex((r) => r.key === round);
+/**
+ * Three states: completed (blue, white tick) from the saved workflow — never just because a round was opened;
+ * current (solid black); upcoming (thin grey outline). The current round wins over completed.
+ */
+export function SlimProgress({ round, reachable, completed, onGo }: { round: RoundKey; reachable: Record<RoundKey, boolean>; completed: Record<RoundKey, boolean>; onGo: (r: RoundKey) => void }) {
   return (
     <nav aria-label="Creative rounds" className="flex items-center gap-2 sm:gap-3">
       {ROUNDS.map((r, i) => {
-        const done = i < idx;
-        const now = i === idx;
+        const now = r.key === round;
+        const done = !now && completed[r.key];
         const can = reachable[r.key] && !now;
         return (
           <div key={r.key} className="flex items-center gap-2 sm:gap-3">
@@ -153,10 +156,17 @@ export function SlimProgress({ round, reachable, onGo }: { round: RoundKey; reac
               title={`${r.tagline} · ARCHITECT stage${r.stages.length > 1 ? "s" : ""} ${r.stages.join(", ")}`}
               className={`flex min-h-11 items-center gap-1.5 font-mono text-[0.72rem] uppercase tracking-[0.16em] transition ${now ? "text-ink" : done ? "text-cobalt hover:underline" : "text-ink-3"} ${can ? "cursor-pointer" : "cursor-default"}`}
             >
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[0.6rem] ${now ? "bg-ink text-paper" : done ? "bg-cobalt text-white" : "border border-ink/25"}`}>{done ? "✓" : now ? "●" : ""}</span>
+              <span
+                aria-hidden
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.6rem] leading-none ${now ? "bg-ink" : done ? "bg-cobalt text-white" : "border border-ink/25 bg-paper"}`}
+              >
+                {done ? "✓" : ""}
+              </span>
               {r.name}
+              <span className="sr-only">{now ? " (current)" : done ? " (completed)" : " (upcoming)"}</span>
             </button>
-            {i < ROUNDS.length - 1 && <span aria-hidden className={`h-px w-8 sm:w-16 ${i < idx ? "bg-cobalt" : "bg-ink/15"}`} />}
+            {/* the line after a round turns blue once that round is completed */}
+            {i < ROUNDS.length - 1 && <span aria-hidden className={`h-px w-8 sm:w-16 ${completed[r.key] ? "bg-cobalt" : "bg-ink/15"}`} />}
           </div>
         );
       })}

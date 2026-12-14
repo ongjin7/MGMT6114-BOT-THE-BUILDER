@@ -228,6 +228,8 @@ export function StudioView() {
   const round: RoundKey = view ?? v2?.round ?? "spark";
   const dev = v2 ? activeDev(v2) : null;
   const reachable = { spark: !!v2?.spark, remix: !!v2?.conceptSets.length, build: !!dev };
+  // Completion from the saved workflow: blended → SPARK; taken into the BUILD review → REMIX; confirmed → BUILD.
+  const completed = { spark: !!v2?.conceptSets.length, remix: !!v2?.evaluations.length, build: !!project?.data.concept };
   const base = project ? { projectId: project.id, revision: project.revision } : {};
   const busy = !!pending;
   const line = pending ? botLine(pending.moment, moment.seed) : (moment.text ?? botLine(moment.m, moment.seed));
@@ -263,7 +265,7 @@ export function StudioView() {
       <div className="min-h-[calc(100vh-4rem)] bg-paper">
         <div className="page-wrap pb-28 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <SlimProgress round={round} reachable={reachable} onGo={(r) => setView(r)} />
+            <SlimProgress round={round} reachable={reachable} completed={completed} onGo={(r) => setView(r)} />
             {v2 && round !== "build" && !stage && <DnaStrip items={designDna(v2)} className="hidden max-w-[56%] lg:block" />}
           </div>
 
