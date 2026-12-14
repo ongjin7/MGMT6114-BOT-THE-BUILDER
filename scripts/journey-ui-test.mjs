@@ -147,11 +147,13 @@ if (!opened) {
   const im = await visitor.call("/api/images", { method: "POST", body: { projectId: pid, kind: "concept_sheet", conceptVersion: pp?.data.concept?.conceptVersion } });
   console.log("    direct image request:", im.status, im.json?.error ?? "ok", im.json?.code ?? "");
 }
-ok(opened, "gallery opens");
+ok(opened, "gallery opens (within 40 s)");
+// Day / night / rain arrive in the background after the gallery opens.
+const gid = await ev2(`new URLSearchParams(location.search).get("id")`);
+let g = await get(visitor, gid);
+for (let i = 0; i < 30 && !["concept_sheet", "day", "night", "rain"].every((k) => g?.data.images[k]); i++) { await sleep(2000); g = await get(visitor, gid); }
 await sleep(2500);
 const imgs = await ev2(`[...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0).length`);
-const gid = await ev2(`new URLSearchParams(location.search).get("id")`);
-const g = await get(visitor, gid);
 ok(["concept_sheet", "day", "night", "rain"].every((k) => g.data.images[k]) && imgs >= 4, `concept sheet + day/night/rain all there (${imgs} images loaded)`);
 ok(g.data.concept.pkg.conceptName === finalName, `the gallery shows the run's final design (${finalName})`);
 ok(/aren.t saved to Your Projects/.test(await text()), "Demo gallery: not saved to Your Projects");

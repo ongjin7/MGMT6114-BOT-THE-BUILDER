@@ -212,7 +212,6 @@ export function ConceptView() {
   // Demo builds (guided journeys and free play) load the captured Day/Night/Rain too — copies of saved
   // images, no AI call. If none were captured, the request fails quietly and the view says so.
   const journeyViews = useRef(false);
-  const [preparingViews, setPreparingViews] = useState(false);
   useEffect(() => {
     if (!project || journeyViews.current || reveal || phase) return;
     if (project.projectMode === "live" || !project.data.concept?.conceptVersion) return;
@@ -220,12 +219,11 @@ export function ConceptView() {
     const v = project.data.concept.conceptVersion;
     const missing = (["day", "night", "rain"] as const).filter((k) => !project.data.images[k] && !project.data.pendingImages[k]);
     if (!missing.length) return;
-    setPreparingViews(true);
+    // In the background: the gallery is already open and each view tile shows "Loading…" until it arrives.
+    // Day first (night and rain are listed as its edits), then night and rain together.
     (async () => {
-      for (const k of missing) {
-        if (!(await generate(k, v))) break; // night and rain are edits of day: stop if one is missing
-      }
-      setPreparingViews(false);
+      if (missing.includes("day") && !(await generate("day", v))) return;
+      await Promise.all(missing.filter((k) => k !== "day").map((k) => generate(k, v)));
     })();
   }, [project, reveal, phase, generate]);
 
@@ -307,24 +305,6 @@ export function ConceptView() {
         </div>
       )}
 
-      {project && c && !phase && preparingViews && (
-        <div className="page-wrap py-10">
-          <GenerationStage
-            annotation="Almost there!"
-            title="Preparing your architectural showcase."
-            steps={[
-              { label: "Organising your final concept", state: "done" },
-              { label: "Preparing your architectural perspectives", state: "active", variants: ["Retrieving your day, night and rain views"] },
-              { label: "Completing your design presentation", state: "pending" },
-            ]}
-            note="Demo Mode — saved views from a real Live run, no AI calls."
-            expectMs={15_000}
-            slowText="The saved views are taking a moment longer to load. You can open the gallery now — they'll appear as they arrive."
-            slowActions={<button onClick={() => setPreparingViews(false)} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-cobalt">Open the gallery now →</button>}
-          />
-        </div>
-      )}
-
       {project && c && phase && (
         <div className="page-wrap py-10">
           <GenerationStage
@@ -372,7 +352,7 @@ export function ConceptView() {
 
       {project && c && !phase && revealed && <Celebration />}
 
-      {project && c && pkg && !phase && !preparingViews && (
+      {project && c && pkg && !phase && (
         <>
           {/* Compact editorial header */}
           <section className="bg-paper">

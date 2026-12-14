@@ -25,8 +25,10 @@ const bodySchema = z.object({
   quality: z.enum(["medium", "high"]).optional(),
   /** The file this regeneration replaces: if it is already gone, nothing is generated (no double charge). */
   replaces: z.string().max(120).optional(),
+  /** Owner correction for a regeneration, e.g. what the previous image got wrong. */
+  fix: z.string().trim().max(600).optional(),
 });
-const REGEN_KINDS = ["day", "night", "rain"] as const;
+const REGEN_KINDS = ["concept_sheet", "day", "night", "rain"] as const;
 const fileOf = (key: string) => key.split("/").pop() ?? "";
 
 /**
@@ -35,7 +37,7 @@ const fileOf = (key: string) => key.split("/").pop() ?? "";
  */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
-  const body = bodySchema.parse(await readJson(req, 2_000));
+  const body = bodySchema.parse(await readJson(req, 4_000));
   // Attach anything an earlier request generated but couldn't save (never generate it twice).
   const rec = await loadRecovered(session, body.projectId);
   const concept = rec.data.concept;
@@ -45,7 +47,7 @@ export const POST = handle(async (req: Request) => {
   }
   const regen = !!body.regenerate;
   if (regen) {
-    if (!(REGEN_KINDS as readonly string[]).includes(body.kind)) throw new HttpError(400, "Only Day, Night and Rain can be regenerated.");
+    if (!(REGEN_KINDS as readonly string[]).includes(body.kind)) throw new HttpError(400, "Only the concept sheet, Day, Night and Rain can be regenerated.");
     if (rec.data.v2?.mode !== "live" || aiModeFor(session) !== "live") throw new HttpError(403, "Regeneration is for Live AI builds with Live AI unlocked.", "live_locked");
     if (!rec.data.images[body.kind]) throw new HttpError(409, "There is no existing view to regenerate — generate it normally.");
     if (!body.replaces) throw new HttpError(400, "Say which image this regeneration replaces.");
@@ -117,7 +119,9 @@ export const POST = handle(async (req: Request) => {
       : concept.pkg;
     const features = (concept.v2?.dna ?? []).filter((d) => d.kind === "feature" || (!d.kind && d.origin === "joint")).map((d) => d.label);
     const base = composeImagePrompt(body.kind, pkg, rec.data.siteAnalysis, references.map((r) => r.label), { visual: concept.v2?.visual, features });
-    const prompt = regen && SHOWCASE[body.kind] ? `${base}\n\n${SHOWCASE[body.kind]}` : base;
+    const prompt = regen
+      ? [base, SHOWCASE[body.kind as keyof typeof SHOWCASE], body.fix ? `CORRECTION (from the architect's review of the previous image): ${body.fix}` : ""].filter(Boolean).join("\n\n")
+      : base;
     const size = (regen && body.size) || "1536x1024";
     const [w, h] = size.split("x").map(Number);
     const provider = await resolveProvider(mode, rec.data.v2?.demoJourney);

@@ -391,7 +391,7 @@ export async function syncJourneyImages(session: Session, slot: Slot, sourceId: 
   const history = [...(rec.data.imageHistory ?? [])];
   const now = new Date().toISOString();
   const copied: string[] = [];
-  for (const kind of ["day", "night", "rain"] as const) {
+  for (const kind of ["concept_sheet", "day", "night", "rain"] as const) {
     const s = src.data.images[kind];
     const cur = images[kind];
     if (!s || (cur && cur.key.split("/").pop() === s.key.split("/").pop())) continue;
