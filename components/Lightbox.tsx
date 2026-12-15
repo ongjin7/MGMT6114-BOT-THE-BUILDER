@@ -37,7 +37,7 @@ export function Lightbox({
 
   // Rendered on <body>: an animated or clipped parent would otherwise trap the full-screen overlay.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[90] flex animate-rise flex-col bg-[#0d0e13]/95 backdrop-blur-sm" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[90] flex flex-col bg-[#0d0e13]" onClick={onClose}>
       <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6" onClick={(e) => e.stopPropagation()}>
         <p className="min-w-0 truncate text-sm text-white/70">{caption ?? alt}</p>
         <div className="flex shrink-0 items-center gap-2">
