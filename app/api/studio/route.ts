@@ -16,9 +16,11 @@ import {
   assertRevision,
   commit,
   loadOwned,
+  newAssetKey,
   releaseRequestLock,
   toClient,
 } from "@/lib/server/projects/service";
+import { journeySketch, loadJourneys } from "@/lib/server/demo-journeys";
 import type { ProjectData, ProjectRecord } from "@/lib/project-types";
 import {
   activeDev,
@@ -84,7 +86,7 @@ export const POST = handle(async (req: Request) => {
 
   const locked = await acquireRequestLock(rec, body.revision);
   try {
-    const data = await aiAction(session, structuredClone(locked.data), body);
+    const data = await aiAction(session, structuredClone(locked.data), body, locked.id);
     data.pendingRequest = null;
     data.aiUsage = [...(data.aiUsage ?? []), ...takeUsage()];
     const saved = await commit(locked, locked.revision, { data });
@@ -328,7 +330,25 @@ async function recentIngredients(session: Session) {
   return Array.from(new Set(names)).slice(0, 30);
 }
 
-async function aiAction(_session: Session, data: ProjectData, body: StudioRequest): Promise<ProjectData> {
+/**
+ * Demo replay: attach the saved run's sketch for a new version in the same request, so the page shows it
+ * at once instead of "BOT is sketching…" while it asks for it separately. Copied inside storage; no AI.
+ * On any problem the page still asks for the sketch the usual way.
+ */
+async function attachReplaySketch(projectId: string, v2: NonNullable<ProjectData["v2"]>, devId: string, buildingType?: string) {
+  try {
+    const js = (await loadJourneys(!!v2.demoJourney)).filter((j) => !v2.demoJourney || j.slot === v2.demoJourney);
+    const found = js.length ? journeySketch(js, v2, devId, buildingType) : null;
+    if (!found?.asset) return;
+    const key = newAssetKey(projectId, `sketch-${devId}`, found.asset.contentType);
+    await stores().assets.copy(found.asset.key, key);
+    v2.sketches = { ...(v2.sketches ?? {}), [devId]: { status: "ready", source: "demo", asset: { ...found.asset, key, createdAt: now() }, mock: true, at: now() } };
+  } catch {
+    /* fall back to the separate sketch request */
+  }
+}
+
+async function aiAction(_session: Session, data: ProjectData, body: StudioRequest, projectId: string): Promise<ProjectData> {
   const v2 = data.v2!;
   const provider = await resolveProvider(v2.mode, v2.demoJourney);
   const mock = provider.mode === "demo";
@@ -410,6 +430,7 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
       call("develop");
       const dev: Development = { ...out, id: id("d"), signature: developSignature(inputs), inputs, scaleEdits: {}, refinedFrom: null, mock, at: now() };
       v2.developments.push(dev);
+      if (provider.replay) await attachReplaySketch(projectId, v2, dev.id, data.brief.buildingType);
       v2.activeDevelopmentId = dev.id;
       v2.readyToConfirmId = null;
       v2.round = "remix";
@@ -475,6 +496,7 @@ async function aiAction(_session: Session, data: ProjectData, body: StudioReques
         at: now(),
       };
       v2.developments.push(nd);
+      if (provider.replay) await attachReplaySketch(projectId, v2, nd.id, data.brief.buildingType);
       v2.evaluations.push(storeEvaluation(nd.id, out.evaluation, { ...prev.novelty, reusedFrom: prev.novelty.reusedFrom ?? dev.id }, mock));
       v2.activeDevelopmentId = nd.id;
       v2.readyToConfirmId = null;

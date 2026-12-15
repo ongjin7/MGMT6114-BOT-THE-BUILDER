@@ -73,7 +73,19 @@ const chrome = spawn(process.env.CHROME || "C:/Program Files/Google/Chrome/Appli
 for (let i = 0; i < 40; i++) { await sleep(500); try { await (await fetch("http://127.0.0.1:9371/json/version")).json(); break; } catch {} }
 const t = (await (await fetch("http://127.0.0.1:9371/json")).json()).find((x) => x.type === "page");
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
-let n = 0; const w8 = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && w8.has(d.id)) { w8.get(d.id)(d); w8.delete(d.id); } };
+// Page problems seen during the walk: uncaught exceptions, console errors, failed or erroring requests.
+const problems = [];
+const reqUrl = new Map();
+let n = 0; const w8 = new Map(); ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  if (d.id && w8.has(d.id)) { w8.get(d.id)(d); w8.delete(d.id); return; }
+  const p = d.params ?? {};
+  if (d.method === "Runtime.exceptionThrown") problems.push(`exception: ${p.exceptionDetails?.exception?.description?.split("\n")[0] ?? p.exceptionDetails?.text}`);
+  if (d.method === "Runtime.consoleAPICalled" && p.type === "error") problems.push(`console.error: ${(p.args ?? []).map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200)}`);
+  if (d.method === "Network.requestWillBeSent") reqUrl.set(p.requestId, p.request?.url);
+  if (d.method === "Network.responseReceived" && p.response?.status >= 400) problems.push(`HTTP ${p.response.status}: ${p.response.url.replace(B, "")}`);
+  if (d.method === "Network.loadingFailed" && !p.canceled) problems.push(`request failed (${p.errorText}): ${(reqUrl.get(p.requestId) ?? "").replace(B, "")}`);
+};
 const cdp = (method, params = {}) => new Promise((res) => { const i = ++n; w8.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev2 = async (e) => (await cdp("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const text = () => ev2("document.body.innerText");
@@ -83,7 +95,10 @@ const click = (re) => ev2(`(() => { const b = [...document.querySelectorAll('mai
 const shot = async (name) => { if (!SHOTS) return; const s = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 70 }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(s.result.data, "base64")); };
 await cdp("Network.enable"); await cdp("Page.enable");
 for (const kv of visitor.cookie().split("; ").filter(Boolean)) { const i = kv.indexOf("="); await cdp("Network.setCookie", { name: kv.slice(0, i), value: kv.slice(i + 1), url: B }); }
-await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
+const [VW, VH] = (process.env.VIEWPORT || "1440x950").split("x").map(Number);
+await cdp("Emulation.setDeviceMetricsOverride", { width: VW, height: VH, deviceScaleFactor: 1, mobile: VW < 768 });
+await cdp("Runtime.enable"); await cdp("Network.enable");
+const T0 = Date.now(); const lap = (label) => console.log(`    ⏱ ${label}: ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 
 console.log("\n1. My Studio → Demo Mode → the journey card");
 await cdp("Page.navigate", { url: B + "/" });
@@ -110,6 +125,7 @@ ok(await click("/Let's spark something/i"), "Let's spark something");
 
 console.log("\n3. SPARK: the run's ingredients, including the architect's own idea");
 ok(await waitFor(`location.pathname === "/studio"`, 15_000) && await waitText(/Step 1 of 4/i, 20_000), "studio opens on step 1");
+lap("studio open (SPARK)");
 ok(await click("/^Use these ingredients/i") || /Blend them to see/.test(await text()), "Use these ingredients");
 ok(await waitText(/Blend them to see/i, 5000), "all of the run's ingredients are in the Blender (own ideas included)");
 {
@@ -124,6 +140,7 @@ if (!PROD) ok(await waitText(/heritage accents on buildings/i, 5000) && await wa
 await ev2("scrollTo(0, 0)"); await sleep(400); await shot("2-spark.jpg");
 ok(await click("/^Blend my ideas/i"), "Blend my ideas");
 ok(await waitText(/Explore the possibilities/i, 30_000) && !/isn.t in the demo|Something went wrong/i.test(await text()), "REMIX opens — no 'not in the demo' error");
+lap("REMIX concepts shown");
 
 console.log("\n4. REMIX: follow the journey, with the run's own twist");
 await waitFor(`!/Sketching each concept/.test(document.body.innerText)`, 30_000);
@@ -134,6 +151,7 @@ await sleep(500);
 if (process.env.PROD_TWIST !== "none") ok(await ev2(`[...document.querySelectorAll('input,textarea')].some((x) => x.value === ${JSON.stringify(process.env.PROD_TWIST || "add an internal water feature")})`), "the twist is filled in with the architect's words");
 ok(await waitText(/Step 2 of 4/i, 5000) && await click("/^Remix my design/i"), "Remix my design");
 ok(await waitText(/Continue to Build|Step 3 of 4/i, 40_000), "the transformation reveal");
+lap("transformation reveal shown");
 {
   const t0 = Date.now();
   const allIn = await waitFor(`(() => { const im = [...document.querySelectorAll('main img')].filter((i) => i.offsetParent !== null); return im.length >= 2 && im.every((i) => i.complete && i.naturalWidth > 0); })()`, 20_000);
@@ -154,9 +172,15 @@ ok(await ev2(`[...document.querySelectorAll('main button')].some((b) => /^Apply 
 ok(await click("/^Apply this refinement/i"), "Apply this refinement");
 }
 ok(await waitText(new RegExp(finalName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), 30_000) && await waitText(/Bring it to life/i, 30_000), `the refined version "${finalName}" is ready to bring to life`);
+if (hasRef) {
+  const tR = Date.now();
+  const drawn = await waitFor(`!/BOT is sketching/i.test(document.querySelector('main')?.innerText ?? "") && [...document.querySelectorAll('main section img')].some((i) => i.offsetParent !== null && i.complete && i.naturalWidth > 0)`, 30_000);
+  ok(drawn, `the refined version's sketch appears (${((Date.now() - tR) / 1000).toFixed(1)} s after it's ready)`);
+}
 await waitFor(`!/Drawing the new version/.test(document.body.innerText)`, 30_000);
 await ev2("scrollTo(0, 0)"); await sleep(400); await shot("4b-before-bring.jpg");
 ok(await click("/^Bring it to life/i"), "Bring it to life");
+const tBring = Date.now();
 await sleep(4000);
 await shot("4c-after-bring.jpg");
 const opened = await waitFor(`location.pathname === "/concept" && !/Bringing your idea to life|Preparing your architectural showcase/.test(document.body.innerText)`, 40_000);
@@ -169,6 +193,7 @@ if (!opened) {
   console.log("    direct image request:", im.status, im.json?.error ?? "ok", im.json?.code ?? "");
 }
 ok(opened, "gallery opens (within 40 s)");
+console.log(`    ⏱ Bring it to life → gallery: ${((Date.now() - tBring) / 1000).toFixed(1)} s`);
 // Day / night / rain arrive in the background after the gallery opens.
 const gid = await ev2(`new URLSearchParams(location.search).get("id")`);
 let g = await get(visitor, gid);
@@ -179,6 +204,17 @@ ok(["concept_sheet", "day", "night", "rain"].every((k) => g.data.images[k]) && i
 ok(g.data.concept.pkg.conceptName === finalName, `the gallery shows the run's final design (${finalName})`);
 ok(/aren.t saved to Your Projects/.test(await text()), "Demo gallery: not saved to Your Projects");
 await ev2("scrollTo(0, 0)"); await sleep(400); await shot("5-gallery.jpg");
+console.log(`    ⏱ all four images in: ${((Date.now() - tBring) / 1000).toFixed(1)} s after Bring it to life`);
+// Click each view tile: the main panel must switch to that image and show it.
+for (const view of ["Day", "Night", "Rain", "Concept sheet"]) {
+  const clicked = await ev2(`(() => { const b = [...document.querySelectorAll('[role=tab]')].find((x) => x.offsetParent !== null && x.innerText.trim().toLowerCase().startsWith(${JSON.stringify(view.toLowerCase())})); if (b) b.click(); return !!b; })()`);
+  const panelImg = `[...document.querySelectorAll('[role=tabpanel]')].find((p) => p.offsetParent !== null)?.querySelector('img')`;
+  const shown = clicked && (await waitFor(`(() => { const p = ${panelImg}; return !!p && p.complete && p.naturalWidth > 0 && /${view === "Concept sheet" ? "concept_sheet" : view.toLowerCase()}-/.test(p.currentSrc); })()`, 20_000));
+  if (!shown) console.log("    tile debug:", JSON.stringify(await ev2(`(() => { const p = ${panelImg}; return { clicked: ${clicked}, tabs: [...document.querySelectorAll('[role=tab]')].filter((x) => x.offsetParent !== null).map((x) => x.innerText.split("\\n")[0] + (x.getAttribute("aria-selected") === "true" ? "*" : "")), src: p?.currentSrc?.split("/").pop(), done: p?.complete, w: p?.naturalWidth }; })()`)));
+  ok(shown, `gallery: ${view} tile opens its image`);
+  if (view === "Night") { await ev2("scrollTo(0, 0)"); await sleep(300); await shot("5b-gallery-night.jpg"); }
+}
+ok(problems.length === 0, `no page errors, console errors or failed requests${problems.length ? ":\n      " + [...new Set(problems)].slice(0, 12).join("\n      ") : ""}`);
 ok((g.data.aiUsage ?? []).length === 0 && (await fake("/__requests")).length === 0, "the whole visitor journey made ZERO AI calls");
 if (PROD) await visitor.call(`/api/projects/${gid}`, { method: "DELETE" });
 
