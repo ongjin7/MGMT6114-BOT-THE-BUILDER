@@ -72,6 +72,7 @@ export function Expandable({
   caption,
   download,
   className = "",
+  inLockedForm = false,
   children,
 }: {
   fullSrc: string;
@@ -79,14 +80,30 @@ export function Expandable({
   caption?: ReactNode;
   download?: string;
   className?: string;
+  /** Inside a disabled <fieldset> (a read-only form), a <button> would be disabled too: use an equivalent element. */
+  inLockedForm?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const cls = `block w-full cursor-zoom-in text-left ${className}`;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`${alt} — view full size`} className={`block w-full cursor-zoom-in text-left ${className}`}>
-        {children}
-      </button>
+      {inLockedForm ? (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`${alt} — view full size`}
+          onClick={() => setOpen(true)}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen(true))}
+          className={cls}
+        >
+          {children}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} aria-label={`${alt} — view full size`} className={cls}>
+          {children}
+        </button>
+      )}
       {open && <Lightbox src={fullSrc} alt={alt} caption={caption} download={download} onClose={() => setOpen(false)} />}
     </>
   );

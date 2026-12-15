@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
 import { SectionHead } from "@/components/v3/kit";
 import { SiteReferences, type SiteRef } from "@/components/SiteReferences";
+import { Expandable } from "@/components/Lightbox";
 import { UnlockLiveModal } from "@/components/UnlockLiveModal";
 import { Button, ErrorNote } from "@/components/ui";
 import { api, ApiError, type DemoJourney } from "@/lib/client/api";
@@ -384,7 +385,7 @@ export function SetupView() {
               area: true,
               placeholder: "Describe the site, terrain, surrounding buildings or environmental conditions, if known.",
             })}
-            <SiteReferences value={refs} onChange={setRefs} />
+            {journeySlot ? <JourneyRefs refs={journey?.siteRefs ?? []} /> : <SiteReferences value={refs} onChange={setRefs} />}
             <p className="-mt-3 text-sm text-ink-2">BOT reads references alongside your brief but won&apos;t infer exact boundaries, dimensions or planning limits from them.</p>
 
             <div>
@@ -773,5 +774,32 @@ function SampleGlyph({ id }: { id: SampleBrief["id"] }) {
         </>
       )}
     </svg>
+  );
+}
+
+/** A demo journey's own site references, pre-loaded from the original Live run (read-only; click to enlarge). */
+function JourneyRefs({ refs }: { refs: { url: string; label: string }[] }) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[0.95rem] font-semibold text-ink">Site references</span>
+        <span className="text-sm text-ink-2">From the original Live AI run</span>
+      </div>
+      {refs.length ? (
+        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {refs.map((r, i) => (
+            <li key={r.url} className="overflow-hidden rounded-xl bg-white ring-1 ring-ink/10">
+              <Expandable inLockedForm fullSrc={r.url} alt={`${r.label} ${i + 1}`} caption={`${r.label} · from the original Live AI run`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`${r.url}?w=640`} alt={r.label} className="aspect-[4/3] w-full bg-paper object-cover" />
+              </Expandable>
+              <p className="px-2.5 py-2 text-xs text-ink-2">{r.label}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-ink-2">This run had no site references.</p>
+      )}
+    </div>
   );
 }

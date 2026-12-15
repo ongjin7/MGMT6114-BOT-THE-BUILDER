@@ -131,6 +131,7 @@ export type DemoJourney = {
   subtitle: string | null;
   brief: Record<string, unknown>;
   siteReferences: number;
+  siteRefs?: { url: string; label: string }[];
   path: { ingredients: string[]; ingredientCards?: Ingredient[]; concepts: string[]; powerUps: string[]; twist?: string | null; borrowDomain?: string | null; result: string | null; refinement?: string | null; refined?: string | null };
 };
 

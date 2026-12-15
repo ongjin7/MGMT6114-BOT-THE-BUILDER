@@ -1,4 +1,5 @@
 import "server-only";
+import { siteRefs } from "@/lib/site-refs";
 import type { Session } from "@/lib/server/auth";
 import type { ProjectData, ProjectRecord } from "@/lib/project-types";
 import { loadOwned, mutateWithRetry, referencedKeys } from "@/lib/server/projects/service";
@@ -464,6 +465,8 @@ export async function listJourneys(includeDrafts = false) {
       // The original Live run's brief, shown on Project Setup before the journey starts (text only).
       brief: j.record.data.brief,
       siteReferences: Object.keys(j.record.data.uploads ?? {}).length,
+      // The run's site references (images only), shown pre-loaded on the journey's Project Setup.
+      siteRefs: siteRefs(j.record.data.uploads ?? {}).map((r) => ({ url: assetUrl(r.key), label: r.label })),
       // The captured path, so Demo Mode can guide visitors step by step (names only).
       path: (() => {
         const first = j.v2.developments.find((d) => !d.refinedFrom && !d.inputs.baseDevelopmentId);
