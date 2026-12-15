@@ -232,7 +232,7 @@ export function SetupView() {
   const visionDone = chips.length > 0 || !!form.style.trim() || !!form.mandatoryConstraints.trim();
 
   return (
-    <AppShell>
+    <AppShell buildMode={journeySlot ? "demo" : (buildMode ?? undefined)}>
       <form onSubmit={begin} noValidate className="page-wrap grid gap-12 pb-36 pt-10 lg:grid-cols-[190px_minmax(0,64rem)]">
         <aside className="hidden lg:block">
           <nav className="sticky top-24 space-y-1" aria-label="Brief sections">
