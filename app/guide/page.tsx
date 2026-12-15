@@ -41,11 +41,11 @@ export default function GuidePage() {
         </div>
 
         {/* ---------------- intro ---------------- */}
-        <header className="page-wrap grid items-end gap-10 pb-12 pt-10 lg:grid-cols-[1.3fr_1fr] lg:pt-14">
+        <header className="page-wrap grid items-end gap-8 pb-9 pt-9 lg:grid-cols-[1.3fr_1fr] lg:pt-12">
           <div className="animate-rise">
             <p className="eyebrow text-cobalt">User guide</p>
             <h1 className="mt-3 max-w-[16ch] font-display text-[clamp(2.6rem,5.4vw,4.8rem)] font-extrabold leading-[0.94] tracking-[-0.02em]">
-              From a brief to a building concept in four steps.
+              From a brief to a building concept.
             </h1>
             <p className="mt-6 max-w-[58ch] text-[1.1rem] leading-relaxed text-ink-2">
               BOT the Builder helps you explore early architectural ideas. You borrow ideas from unexpected places, blend them into
@@ -85,9 +85,11 @@ export default function GuidePage() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1">
             <div className="rounded-2xl bg-white p-6 ring-1 ring-ink/10">
               <h3 className="font-display text-2xl font-bold uppercase">Demo Mode</h3>
-              <p className="mt-1 font-semibold text-ink">Free. No access code.</p>
+              <p className="mt-2 text-[1.05rem] font-semibold leading-snug text-ink">
+                Explore BOT using previously generated architectural concepts and images. You can experiment with the interface, but outputs are pre-generated.
+              </p>
               <ul className="mt-3 space-y-2 text-[1rem] leading-relaxed text-ink-2">
-                <li>Replays real BOT runs: every idea, sketch and image was made by BOT in an earlier Live session.</li>
+                <li>Free, with no access code.</li>
                 <li>Follow one of three guided demo journeys, or start from a brief and click around freely.</li>
                 <li>Demo builds aren&apos;t saved to Your Projects.</li>
               </ul>
@@ -96,9 +98,10 @@ export default function GuidePage() {
               <h3 className="flex items-center gap-2 font-display text-2xl font-bold uppercase">
                 Live AI Mode <span className="rounded-full bg-signal px-2 py-0.5 font-sans text-xs font-semibold normal-case text-ink">Access code</span>
               </h3>
-              <p className="mt-1 font-semibold">BOT works from your own brief.</p>
+              <p className="mt-2 text-[1.05rem] font-semibold leading-snug">
+                Create an original architectural concept based on your own brief, inspirations and creative decisions.
+              </p>
               <ul className="mt-3 space-y-2 text-[1rem] leading-relaxed text-paper/80">
-                <li>New ingredients, concepts, sketches and final images, generated for your project.</li>
                 <li>Uses paid AI credit, so it needs the access code from the BOT team.</li>
                 <li>Saved builds appear in Your Projects, where everyone using the app can see them.</li>
               </ul>
@@ -113,7 +116,7 @@ export default function GuidePage() {
           <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
             <Steps
               items={[
-                <>Only <strong>Building type</strong> is required. Leave anything you haven&apos;t decided blank; BOT will explore it with you.</>,
+                <>Three fields are required: <strong>Building type</strong>, who you&apos;re designing for, and the key spaces. Leave anything you haven&apos;t decided blank; BOT will explore it with you.</>,
                 <>Use <strong>Load a sample brief</strong> for a ready-made project, or <strong>Clear all</strong> to start over.</>,
                 <>Add <strong>site references</strong>: site plans, location maps, aerial images or photos. In Live AI Mode BOT reads them.</>,
                 <>Set the two sliders: <strong>Function</strong> (how much space efficiency matters) and <strong>Aesthetic ambition</strong> (how far to push creativity).</>,
@@ -134,7 +137,7 @@ export default function GuidePage() {
                 <>Each card is an <strong>ingredient</strong>: an idea from architecture, nature, culture or everyday life, with what it would look like in your building.</>,
                 <>Tap or drag cards into <strong>the Blender</strong>. One is enough; two or three make it interesting. BOT tells you what the mix could become.</>,
                 <><strong>Shuffle</strong> shows more ingredients. <strong>Surprise Me</strong> adds a wildcard from far away. <strong>My Own Idea</strong> adds yours; a short phrase is plenty.</>,
-                <>Press <strong>Let&apos;s create</strong> to see three concepts.</>,
+                <>Press <strong>Blend my ideas</strong> (<strong>Let&apos;s create</strong> with a single ingredient) to see three concepts.</>,
               ]}
             />
             <div className="grid gap-8">
@@ -145,33 +148,31 @@ export default function GuidePage() {
 
         {/* ---------------- remix ---------------- */}
         <Section id="remix" n="03" title="REMIX — Blend" lead="Pick a direction, then push it somewhere new.">
-          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+          <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
             <Steps
               items={[
                 <>BOT proposes three concepts, from close to practice to unconventional. Select <strong>one</strong>, or <strong>two</strong> to combine. Open <strong>Why this works</strong> for the reasoning.</>,
-                <>
-                  Add creative tools if you like:
-                  <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                    {[
-                      ["Fuse it", "Combine two architectural concepts"],
-                      ["Borrow it", "Borrow a working principle from another domain"],
-                      ["Go wild", "Explore an unexpected architectural direction"],
-                      ["Break it", "Challenge an established design assumption"],
-                      ["My twist", "Introduce your own design modification"],
-                    ].map(([t, d]) => (
-                      <li key={t} className="rounded-xl bg-white px-3 py-2 ring-1 ring-ink/10">
-                        <span className="font-semibold text-ink">{t}</span> <span className="text-ink-2">— {d}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>,
+                <>Add any of the creative tools.</>,
                 <><strong>Continue with this concept</strong> develops it as it is. <strong>Remix my design</strong> applies your tools and shows the transformation.</>,
               ]}
             />
-            <div className="grid gap-8">
-              <Shot src="/guide/remix-concepts.webp" alt="REMIX: three concept sketches to choose from" caption="Three concepts, each with its own sketch." />
-              <Shot src="/guide/remix-reveal.webp" alt="REMIX: before, creative action and after" caption="The transformation: before → creative action → after, with what changed and why it matters. Undo or remix again if it isn't right." />
-            </div>
+            <ul aria-label="Creative tools" className="grid gap-2 sm:grid-cols-2">
+              {[
+                ["Fuse it", "Combine two architectural concepts"],
+                ["Borrow it", "Borrow a working principle from another domain"],
+                ["Go wild", "Explore an unexpected architectural direction"],
+                ["Break it", "Challenge an established design assumption"],
+                ["My twist", "Introduce your own design modification"],
+              ].map(([t, d]) => (
+                <li key={t} className="rounded-xl bg-white px-4 py-3 text-[1rem] ring-1 ring-ink/10">
+                  <span className="font-semibold text-ink">{t}</span> <span className="text-ink-2">— {d}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-8 grid gap-8 lg:grid-cols-2">
+            <Shot src="/guide/remix-concepts.webp" alt="REMIX: three concept sketches to choose from" caption="Three concepts, each with its own sketch." />
+            <Shot src="/guide/remix-reveal.webp" alt="REMIX: before, creative action and after" caption="The transformation: before → creative action → after, with what changed and why it matters. Undo or remix again if it isn't right." />
           </div>
         </Section>
 
@@ -245,7 +246,7 @@ export default function GuidePage() {
           </dl>
         </Section>
 
-        <div className="page-wrap mt-16">
+        <div className="page-wrap mt-14">
           <div className="flex flex-col items-start gap-5 rounded-[28px] bg-white px-7 py-8 ring-1 ring-ink/10 sm:flex-row sm:items-center sm:justify-between sm:px-10">
             <div>
               <p className="font-display text-[clamp(1.6rem,3vw,2.2rem)] font-extrabold uppercase leading-none">
@@ -266,7 +267,7 @@ export default function GuidePage() {
 
 function Section({ id, n, title, lead, children }: { id: string; n: string; title: string; lead?: string; children: ReactNode }) {
   return (
-    <section id={id} className="page-wrap scroll-mt-32 pt-16 lg:pt-20">
+    <section id={id} className="page-wrap scroll-mt-32 pt-12 lg:pt-16">
       <div className="flex items-baseline gap-4 border-b border-ink/10 pb-4">
         <span className="eyebrow w-8 shrink-0 text-cobalt">{n}</span>
         <div>
@@ -274,7 +275,7 @@ function Section({ id, n, title, lead, children }: { id: string; n: string; titl
           {lead && <p className="mt-2 text-[1.05rem] text-ink-2">{lead}</p>}
         </div>
       </div>
-      <div className="mt-7">{children}</div>
+      <div className="mt-6">{children}</div>
     </section>
   );
 }
