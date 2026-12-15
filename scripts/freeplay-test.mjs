@@ -51,7 +51,7 @@ for (let run = 1; run <= runs; run++) {
   const d2 = p.data.v2.activeDevelopmentId;
   r = await call("/api/concept", { method: "POST", body: { projectId: p.id, revision: p.revision, developmentId: d2 } }); p = r.json?.project ?? p;
   ok(r.status === 200 && !!p.data.concept, `confirmed “${p.data.concept?.pkg.conceptName}”`);
-  for (const kind of ["concept_sheet", "day", "night", "rain"]) { r = await call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: p.data.concept.conceptVersion } }); p = r.json?.project ?? p; }
+  for (const kind of ["concept_sheet", "day", "night", "rain"]) { r = await call("/api/images", { method: "POST", body: { projectId: p.id, kind, conceptVersion: p.data.concept.conceptVersion } }); if (r.status !== 200) console.log(`    ${kind}: ${r.status} ${r.json?.code ?? ""} ${r.json?.error ?? ""}`); p = r.json?.project ?? p; }
   const got = ["concept_sheet", "day", "night", "rain"].filter((k) => p.data.images[k]);
   ok(got.length >= 2 && got.includes("concept_sheet"), `gallery images from the captured run: ${got.join(", ")}`);
   ok((p.data.aiUsage ?? []).length === 0 && p.data.v2.aiCalls.every((c) => c.mock), "no AI usage on this build");

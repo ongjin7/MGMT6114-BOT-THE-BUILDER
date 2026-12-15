@@ -255,7 +255,15 @@ export function journeyProvider(all: Journey[], slot?: Slot): StudioProvider & {
       const j = pick(t);
       const d = j.v2.developments.find((x) => x.refinedFrom && x.refinedFrom.refinement === t.refinement.text && norm(parentOf(j.v2, x)?.name ?? "") === norm(t.concept.name));
       if (!d && free) {
-        // Free play: no captured refinement — keep the captured design and its review (no new content invented).
+        // Free play: a refinement the run didn't capture. If the run refined this design, any refinement leads
+        // to that saved refined version (its sketch and gallery images exist); otherwise keep the captured design.
+        const captured = j.v2.developments.find((x) => x.refinedFrom && norm(parentOf(j.v2, x)?.name ?? "") === norm(t.concept.name));
+        const cev = captured ? evaluationOut(j, captured.id) : null;
+        if (captured && cev) {
+          const { novelty: _n, ...evaluation } = cev;
+          void _n;
+          return { development: devOut(captured), evaluation };
+        }
         const cur = j.v2.developments.find((x) => norm(x.name) === norm(t.concept.name));
         const ev = cur ? evaluationOut(j, cur.id) : null;
         if (cur && ev) {

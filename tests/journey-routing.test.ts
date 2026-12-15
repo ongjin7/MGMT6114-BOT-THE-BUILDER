@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { journeyProvider, playJourney, type Journey } from "@/lib/server/demo-journeys";
+import { ingredientKey, journeyProvider, playJourney, type Journey } from "@/lib/server/demo-journeys";
 import { SAMPLE_BRIEFS } from "@/lib/example-brief";
 
 const j = (slot: "A" | "B" | "C", buildingType: string) => ({ slot, key: `key-${slot}`, record: { data: { brief: { buildingType } } } }) as unknown as Journey;
@@ -49,5 +49,29 @@ describe("free-play Demo SPARK opens with the matching run's ingredients", () =>
     expect(out.inspirations).toHaveLength(6);
     expect(out.inspirations.every((i) => re.test(i.name))).toBe(true);
     expect(out.alternates.length).toBe(12); // the other runs' ideas stay reachable through Shuffle
+  });
+});
+
+describe("free-play Demo refinements end on the saved refined design", () => {
+  const ev = (developmentId: string) => ({ developmentId, novelty: { retrieval: "demo", reusedFrom: null, precedents: [] }, refinements: [], scores: {}, strongestFeature: "", challenge: "" });
+  const dev = (id: string, name: string, refinedFrom: { developmentId: string; refinement: string } | null = null) =>
+    ({ id, name, inputs: { conceptSetId: "s", conceptIds: [], powerUps: [], baseDevelopmentId: refinedFrom?.developmentId ?? null }, refinedFrom: refinedFrom && { ...refinedFrom, origin: "ai" } });
+  const j = {
+    slot: "C",
+    key: ingredientKey([{ name: "Garden Spine" }]),
+    record: { data: { brief: { buildingType: "Mixed-use development" } } },
+    set: { ingredients: [{ name: "Garden Spine" }] },
+    v2: {
+      developments: [dev("d1", "Water Court Exchange"), dev("d2", "Layered Water Court", { developmentId: "d1", refinement: "Layer Public Routes — keep retail low" })],
+      evaluations: [ev("d1"), ev("d2")],
+    },
+  } as unknown as Journey;
+  const task = (text: string) => ({ brief: { buildingType: "Mixed-use development" }, ingredients: [{ name: "Garden Spine" }], concept: { name: "Water Court Exchange" }, refinement: { text, origin: "ai" } }) as never;
+  it("an uncaptured refinement still reaches the refined version in free play", async () => {
+    const out = await journeyProvider([j]).refine(task("Set Back Quiet Wings — something else"));
+    expect(out.development.name).toBe("Layered Water Court");
+  });
+  it("a guided journey still asks for the run's own refinement", async () => {
+    await expect(journeyProvider([j], "C").refine(task("Set Back Quiet Wings — something else"))).rejects.toThrow(/isn't captured/);
   });
 });
