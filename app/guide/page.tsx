@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BotMascot } from "@/components/brand";
+import { Expandable } from "@/components/Lightbox";
 
 export const metadata = { title: "User Guide — BOT the Builder" };
 
@@ -298,9 +299,9 @@ function Steps({ items }: { items: ReactNode[] }) {
 function Shot({ src, alt, caption, className = "" }: { src: string; alt: string; caption: string; className?: string }) {
   return (
     <figure className={className}>
-      <a href={src} target="_blank" rel="noopener" aria-label={`${alt} — open full size`} className="block overflow-hidden rounded-2xl bg-white shadow-[0_30px_60px_-40px_rgba(23,37,143,.55)] ring-1 ring-ink/10 transition hover:ring-cobalt">
+      <Expandable fullSrc={src} alt={alt} caption={caption} className="overflow-hidden rounded-2xl bg-white shadow-[0_30px_60px_-40px_rgba(23,37,143,.55)] ring-1 ring-ink/10 transition hover:ring-cobalt">
         <Image src={src} alt={alt} width={1440} height={950} sizes="(min-width: 1024px) 60vw, 100vw" className="h-auto w-full" />
-      </a>
+      </Expandable>
       <figcaption className="mt-3 max-w-[80ch] text-[0.95rem] text-ink-2">{caption}</figcaption>
     </figure>
   );

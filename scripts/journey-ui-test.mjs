@@ -214,6 +214,16 @@ for (const view of ["Day", "Night", "Rain", "Concept sheet"]) {
   ok(shown, `gallery: ${view} tile opens its image`);
   if (view === "Night") { await ev2("scrollTo(0, 0)"); await sleep(300); await shot("5b-gallery-night.jpg"); }
 }
+{
+  // Clicking the main image opens a full-screen viewer in the same tab, which closes back to the gallery.
+  const opened = await ev2(`(() => { const p = [...document.querySelectorAll('[role=tabpanel]')].find((x) => x.offsetParent !== null); const b = p?.querySelector('button[aria-label$="view full size"]'); if (b) b.click(); return !!b; })()`);
+  const shown = opened && (await waitFor(`(() => { const d = document.querySelector('[role=dialog][aria-modal=true]'); const i = d?.querySelector('img'); return !!i && i.complete && i.naturalWidth > 0; })()`, 15_000));
+  await shot("5c-gallery-fullsize.jpg");
+  await ev2(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Close/.test(b.innerText))?.click()`);
+  await sleep(400);
+  const closed = await ev2(`!document.querySelector('[role=dialog][aria-modal=true]') && location.pathname === "/concept"`);
+  ok(shown && closed, "gallery image opens full size in the page and Close returns to the gallery");
+}
 ok(problems.length === 0, `no page errors, console errors or failed requests${problems.length ? ":\n      " + [...new Set(problems)].slice(0, 12).join("\n      ") : ""}`);
 ok((g.data.aiUsage ?? []).length === 0 && (await fake("/__requests")).length === 0, "the whole visitor journey made ZERO AI calls");
 if (PROD) await visitor.call(`/api/projects/${gid}`, { method: "DELETE" });

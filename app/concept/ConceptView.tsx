@@ -16,6 +16,7 @@ import { scaleNames } from "@/lib/v2/scale-names";
 import { editorialCopy } from "@/lib/editorial-copy";
 import { Illustration } from "@/components/v3/Illustration";
 import { ConceptPoster, SketchFrame, sized } from "@/components/v3/SketchFrame";
+import { Expandable } from "@/components/Lightbox";
 import { DesignScorecard, Disclosure, DnaStrip, SectionHead } from "@/components/v3/kit";
 import type { SketchRecord } from "@/lib/v2/types";
 import { POWER_UPS } from "@/lib/v2/types";
@@ -645,10 +646,16 @@ function ImagePanel({
     <div role="tabpanel" aria-label={tab.label}>
       <div className={`relative mx-auto flex w-full max-w-[calc((100vh-10rem)*1.5)] items-center justify-center overflow-hidden rounded-sm bg-[#0d0e13] shadow-[0_40px_80px_-40px_rgba(0,0,0,.9)] ${!img && !live && tab.kind === "concept_sheet" ? "min-h-[18rem] sm:aspect-[3/2]" : "aspect-[3/2]"}`}>
         {img ? (
-          <a href={img.url} target="_blank" rel="noopener" className="block h-full w-full bg-white" aria-label={`Open ${tab.label} at full size`}>
+          <Expandable
+            fullSrc={img.bytes > 1_500_000 ? sized(img.url, 2048) : img.url}
+            alt={`${tab.label}: ${c.pkg.conceptName}`}
+            caption={`${c.pkg.conceptName} · ${tab.label}`}
+            download={`${img.url}?download=1`}
+            className="h-full bg-white"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={img.bytes > 1_500_000 ? sized(img.url, 2048) : img.url} alt={`${tab.label}: ${c.pkg.conceptName}`} className="h-full w-full animate-rise object-contain" />
-          </a>
+          </Expandable>
         ) : running ? (
           <div className="text-center" role="status" aria-live="polite">
             <div className="mx-auto h-1 w-64 overflow-hidden rounded-full bg-white/10">
