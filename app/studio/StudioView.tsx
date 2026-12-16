@@ -1576,13 +1576,14 @@ function Build({
               <>
                 <p className="mt-0.5 text-[0.95rem] text-ink-2">
                   In Demo Mode, the saved concept sheet and Day, Night and Rain views belong to the refined version
-                  {preRefine.refined ? <>, <span className="font-semibold text-ink">{preRefine.refined}</span></> : null}. Apply <span className="font-semibold text-ink">{preTitle}</span> first, then bring it to life.
+                  {preRefine.refined && !sameName(preRefine.refined, dev.name) ? <>, <span className="font-semibold text-ink">{preRefine.refined}</span></> : null}. Apply{" "}
+                  {preMatch ? <span className="font-semibold text-ink">{preTitle}</span> : <>the run&apos;s refinement, “<span className="font-semibold text-ink">{preRefine.refinement}</span>”,</>} first, then bring it to life.
                 </p>
                 <PrimaryCta
                   onClick={() => onRefine(preMatch ? { refinementId: preMatch.id, ownSolution: "" } : { refinementId: null, ownSolution: preRefine.refinement! })}
                   className="mt-4 w-full justify-center sm:w-auto"
                 >
-                  Apply {preTitle}
+                  {preMatch ? `Apply ${preTitle}` : "Apply the run's refinement"}
                 </PrimaryCta>
               </>
             ) : (
@@ -1732,11 +1733,12 @@ function BuildGuide({ dev, ev, onConfirm, onRefine }: { dev: Development; ev: Ev
   // The run refined its design in BUILD: apply the same refinement first — the gallery images belong to that version.
   if (guide?.refinement && at(guide.result) && !dev.refinedFrom) {
     const match = ev.refinements.find((r) => `${r.title} — ${r.description}` === guide.refinement);
-    const title = match?.title ?? guide.refinement.split(" — ")[0];
+    // A refinement written by the architect (own solution) is quoted in full; a suggested one by its title.
+    const title = match?.title ?? (guide.refinement.includes(" — ") ? guide.refinement.split(" — ")[0] : `“${guide.refinement}”`);
     return (
       <JourneyStep step={4} action="Apply this refinement" onAction={() => onRefine(match ? { refinementId: match.id, ownSolution: "" } : { refinementId: null, ownSolution: guide.refinement! })}>
         Review the scorecard and design challenge. This run answered it with <strong className="font-semibold">{title}</strong>
-        {guide.refined ? <>, which became <strong className="font-semibold">{guide.refined}</strong></> : null}.
+        {guide.refined && !at(guide.refined) ? <>, which became <strong className="font-semibold">{guide.refined}</strong></> : null}.
       </JourneyStep>
     );
   }
