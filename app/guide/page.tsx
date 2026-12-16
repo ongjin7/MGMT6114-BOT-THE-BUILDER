@@ -91,7 +91,7 @@ export default function GuidePage() {
               </p>
               <ul className="mt-3 space-y-2 text-[1rem] leading-relaxed text-ink-2">
                 <li>Free, with no access code.</li>
-                <li>Follow one of three guided demo journeys, or start from a brief and click around freely.</li>
+                <li>Follow one of four guided demo journeys, or start from a brief and click around freely.</li>
                 <li>Demo builds aren&apos;t saved to Your Projects.</li>
               </ul>
             </div>
@@ -211,12 +211,13 @@ export default function GuidePage() {
         </Section>
 
         {/* ---------------- demo journeys ---------------- */}
-        <Section id="journeys" n="06" title="The demo journeys" lead="Three complete Live AI runs you can replay for free.">
-          <div className="grid gap-4 md:grid-cols-3">
+        <Section id="journeys" n="06" title="The demo journeys" lead="Four complete Live AI runs you can replay for free.">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {[
               ["LKCSB — Residential Transformation", "Turning SMU's Lee Kong Chian School of Business into homes. Shows Fuse It: Cloister Spine and Verandah Weave combined into Verandah Cloister."],
               ["The Tidal Canopy — Sentosa Resort", "A resort hotel on the Singapore Oceanarium site. Shows Break It: Layered Promenade challenged into Cipher Promenade."],
               ["Garden Oasis — Mixed-Use Development", "Shops, offices, a hotel and apartments by Jurong Lake. Shows Go Wild + My Twist, then a BUILD refinement into Layered Water Court."],
+              ["Healing Current — Wellness Hospital", "A lakeside general hospital built around recovery. Shows Fuse It + Go Wild + My Twist, then the architect's own safety refinement."],
             ].map(([t, d]) => (
               <div key={t} className="rounded-2xl bg-white p-6 ring-1 ring-ink/10">
                 <h3 className="font-display text-xl font-bold uppercase leading-tight">{t}</h3>
