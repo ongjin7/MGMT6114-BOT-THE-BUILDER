@@ -75,7 +75,7 @@ export function Dashboard() {
   const [picker, setPicker] = useState(false);
   /** Drafts + published, for reviewers (Live AI unlocked). */
   const [allJourneys, setAllJourneys] = useState<DemoJourney[] | null>(null);
-  const manage = async (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string }) => {
+  const manage = async (slot: "A" | "B" | "C" | "D", change: { publish?: boolean; name?: string }) => {
     try {
       const r = await api.updateJourney(slot, change);
       setJourneys(r.journeys);
@@ -95,7 +95,7 @@ export function Dashboard() {
   }, []);
 
   /** Into a free Demo build (never Live AI, so no API cost): a chosen journey, or the example brief. */
-  const startDemo = async (journey?: "A" | "B" | "C") => {
+  const startDemo = async (journey?: "A" | "B" | "C" | "D") => {
     if (starting) return;
     setStarting(true);
     try {
@@ -132,7 +132,7 @@ export function Dashboard() {
     document.getElementById("start")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const MOVE: Record<string, string> = { fuse: "Fuse it", borrow: "Borrow it", wild: "Go wild", break: "Break it", twist: "My twist" };
-  const removeJourney = async (slot: "A" | "B" | "C") => {
+  const removeJourney = async (slot: "A" | "B" | "C" | "D") => {
     if (!window.confirm(`Delete demo journey ${slot} (its copied text and images)? Your original Live project is not affected.`)) return;
     try {
       const r = await api.removeJourney(slot);
@@ -330,7 +330,7 @@ export function Dashboard() {
           <div className="mt-14 border-t border-ink/10 pt-6">
             <h3 className="font-display text-xl font-bold uppercase tracking-tight">Demo journeys <span className="ml-2 align-middle text-sm font-normal normal-case text-ink-2">Captured Live builds · drafts stay hidden until published</span></h3>
             <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-              {(["A", "B", "C"] as const).map((slot) => {
+              {(["A", "B", "C", "D"] as const).map((slot) => {
                 const j = allJourneys.find((x) => x.slot === slot);
                 return (
                   <li key={slot} className="rounded-2xl bg-white p-4 ring-1 ring-ink/10">

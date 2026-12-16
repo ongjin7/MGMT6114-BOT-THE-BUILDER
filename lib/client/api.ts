@@ -74,7 +74,7 @@ export const api = {
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
   listProjects: () => request<{ projects: ProjectSummary[] }>("/api/projects"),
   deleteProject: (id: string) => request<{ deleted: string; images: number }>(`/api/projects/${id}`, { method: "DELETE" }),
-  createProject: (brief: unknown, opts: { demo?: boolean; journey?: "A" | "B" | "C"; mode?: "demo" | "live" } = {}) =>
+  createProject: (brief: unknown, opts: { demo?: boolean; journey?: "A" | "B" | "C" | "D"; mode?: "demo" | "live" } = {}) =>
     request<P>("/api/projects", json("POST", { brief, ...(opts.demo ? { demo: true } : {}), ...(opts.journey ? { journey: opts.journey } : {}), ...(opts.mode ? { mode: opts.mode } : {}) })),
   getProject: (id: string) => request<P>(`/api/projects/${id}`),
   saveProject: (id: string, revision: number, name: string) =>
@@ -106,17 +106,17 @@ export const api = {
   sketch: (projectId: string, target: "set" | "concept" | "dev", id: string, redraw = false) =>
     request<P & { cached?: boolean }>("/api/sketch", { ...json("POST", { projectId, target, id, redraw }), timeoutMs: TIMEOUT.live }),
   demoJourneys: () => request<{ journeys: DemoJourney[]; all?: DemoJourney[] }>("/api/demo-journeys"),
-  updateJourney: (slot: "A" | "B" | "C", change: { publish?: boolean; name?: string; subtitle?: string }) =>
+  updateJourney: (slot: "A" | "B" | "C" | "D", change: { publish?: boolean; name?: string; subtitle?: string }) =>
     request<{ ok: true; journeys: DemoJourney[]; all: DemoJourney[] }>("/api/demo-journeys", json("PATCH", { slot, ...change })),
-  removeJourney: (slot: "A" | "B" | "C") => request<{ ok: true; journeys: DemoJourney[]; all?: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
-  captureJourney: (projectId: string, slot: "A" | "B" | "C") =>
+  removeJourney: (slot: "A" | "B" | "C" | "D") => request<{ ok: true; journeys: DemoJourney[]; all?: DemoJourney[] }>(`/api/demo-journeys?slot=${slot}`, { method: "DELETE" }),
+  captureJourney: (projectId: string, slot: "A" | "B" | "C" | "D") =>
     request<{ ok: true; slot: string; images: number }>("/api/demo-journeys", { ...json("POST", { projectId, slot }), timeoutMs: 120_000 }),
   image: (projectId: string, kind: string, conceptVersion: number, live = false) =>
     request<P>("/api/images", { ...json("POST", { projectId, kind, conceptVersion }), timeoutMs: live ? TIMEOUT.live : TIMEOUT.quick }),
 };
 
 export type DemoJourney = {
-  slot: "A" | "B" | "C";
+  slot: "A" | "B" | "C" | "D";
   ingredients: string[];
   concept: string | null;
   buildingType: string;

@@ -75,3 +75,14 @@ describe("free-play Demo refinements end on the saved refined design", () => {
     await expect(journeyProvider([j], "C").refine(task("Set Back Quiet Wings — something else"))).rejects.toThrow(/isn't captured/);
   });
 });
+
+describe("healthcare briefs play the healthcare journey", () => {
+  const JS4 = [j("A", "Residential condominium"), j("B", "Luxury resort hotel"), j("C", "Mixed-use development"), { slot: "D", key: "key-D", record: { data: { brief: { buildingType: "Healthcare" } } } } as unknown as Journey];
+  const pick4 = (t: string) => playJourney(JS4, [{ name: "Something" }, { name: "Else" }], t)?.slot;
+  it("healthcare, hospital and clinic go to D; hospitality stays with the hotel", () => {
+    expect(pick4("Healthcare")).toBe("D");
+    expect(pick4("Community hospital")).toBe("D");
+    expect(pick4("Polyclinic")).toBe("D");
+    expect(pick4("Hotel and hospitality")).toBe("B");
+  });
+});

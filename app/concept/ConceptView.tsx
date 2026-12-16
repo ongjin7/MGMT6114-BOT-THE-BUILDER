@@ -1342,13 +1342,13 @@ function Evolution({
 
 /** Owner-only: copy this finished Live build into a Demo journey slot (no AI call). */
 function CaptureJourney({ projectId }: { projectId: string }) {
-  const [journeys, setJourneys] = useState<{ slot: "A" | "B" | "C"; ingredients: string[]; concept: string | null }[] | null>(null);
+  const [journeys, setJourneys] = useState<{ slot: "A" | "B" | "C" | "D"; ingredients: string[]; concept: string | null }[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
     api.demoJourneys().then((r) => setJourneys(r.journeys)).catch(() => setJourneys([]));
   }, []);
-  const capture = async (slot: "A" | "B" | "C") => {
+  const capture = async (slot: "A" | "B" | "C" | "D") => {
     const existing = journeys?.find((j) => j.slot === slot);
     if (existing && !window.confirm(`Replace demo journey ${slot} (${existing.ingredients.join(" + ")})?`)) return;
     setBusy(slot);
@@ -1369,7 +1369,7 @@ function CaptureJourney({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-3 text-sm ring-1 ring-ink/10">
         <span className="eyebrow text-cobalt">Demo library</span>
         <span className="text-ink-2">Save this build as a draft demo journey (review and publish it from My Studio):</span>
-        {(["A", "B", "C"] as const).map((slot) => {
+        {(["A", "B", "C", "D"] as const).map((slot) => {
           const j = journeys?.find((x) => x.slot === slot);
           return (
             <button key={slot} disabled={!!busy} onClick={() => capture(slot)} title={j ? `Currently: ${j.ingredients.join(" + ")} → ${j.concept ?? ""}` : "Empty slot"} className="rounded-full px-3 py-1 font-mono text-xs uppercase tracking-wider ring-1 ring-ink/15 transition hover:bg-ink hover:text-paper disabled:opacity-50">

@@ -20,12 +20,13 @@ import { assetUrl } from "@/lib/server/projects/service";
  */
 
 export const DEMO_OWNER = "__demo_library__";
-export const SLOTS = ["A", "B", "C"] as const;
+export const SLOTS = ["A", "B", "C", "D"] as const;
 export type Slot = (typeof SLOTS)[number];
 export const SLOT_ID: Record<Slot, string> = {
   A: "00000000-0000-4000-8000-00000000000a",
   B: "00000000-0000-4000-8000-00000000000b",
   C: "00000000-0000-4000-8000-00000000000c",
+  D: "00000000-0000-4000-8000-00000000000d",
 };
 
 export type Journey = { slot: Slot; record: ProjectRecord; v2: V2State; set: ConceptSet; key: string };
@@ -78,7 +79,17 @@ export function journeyFor(js: Journey[], ingredients: { name: string }[]) {
  * images always belong together. Exact captured choices still replay exactly.
  */
 const family = (t?: string) =>
-  !t ? null : /mixed/i.test(t) ? "mixed" : /hotel|resort|hospitality/i.test(t) ? "hotel" : /resid|condo|apartment|housing|home|hdb/i.test(t) ? "residential" : null;
+  !t
+    ? null
+    : /mixed/i.test(t)
+      ? "mixed"
+      : /health|hospital(?!ity)|clinic|medical|care home|polyclinic/i.test(t)
+        ? "health"
+        : /hotel|resort|hospitality/i.test(t)
+          ? "hotel"
+          : /resid|condo|apartment|housing|home|hdb/i.test(t)
+            ? "residential"
+            : null;
 const stableHash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function playJourney(js: Journey[], ingredients: { name: string }[], buildingType?: string): Journey | null {

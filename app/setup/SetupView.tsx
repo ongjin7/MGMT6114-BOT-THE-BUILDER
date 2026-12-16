@@ -51,7 +51,7 @@ export function SetupView() {
   const [buildMode, setBuildMode] = useState<"demo" | "live" | null>(asked === "live" || asked === "demo" ? asked : null);
   const [unlockable, setUnlockable] = useState(false);
   // A demo journey starts here: its original brief is shown (read-only — the journey replays what BOT made for it).
-  const journeySlot = ((s) => (s === "A" || s === "B" || s === "C" ? s : null))(useSearchParams().get("journey"));
+  const journeySlot = ((s) => (s === "A" || s === "B" || s === "C" || s === "D" ? s : null))(useSearchParams().get("journey"));
   const [journey, setJourney] = useState<DemoJourney | null>(null);
   const [journeyError, setJourneyError] = useState<string | null>(null);
   useEffect(() => {

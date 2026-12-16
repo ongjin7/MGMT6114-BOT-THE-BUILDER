@@ -1471,7 +1471,7 @@ function Build({
   const chosen = ev.refinements.find((r) => r.id === choice);
   // Demo: this version is the one a saved run went on to refine — its gallery images belong to the refined
   // version, so approving here would open an empty gallery. Apply the run's refinement first.
-  const preRefine = live ? undefined : demoPaths.find((p) => p.refinement && sameName(p.result, dev.name) && !sameName(p.refined, dev.name));
+  const preRefine = live ? undefined : dev.refinedFrom ? undefined : demoPaths.find((p) => p.refinement && sameName(p.result, dev.name));
   const preMatch = preRefine ? ev.refinements.find((r) => `${r.title} — ${r.description}` === preRefine.refinement) : undefined;
   const preTitle = preMatch?.title ?? preRefine?.refinement?.split(" — ")[0];
 
@@ -1730,7 +1730,7 @@ function BuildGuide({ dev, ev, onConfirm, onRefine }: { dev: Development; ev: Ev
   const at = (n?: string | null) => !!n && n.toLowerCase() === dev.name.toLowerCase();
   if (!at(guide?.result) && !at(guide?.refined)) return null;
   // The run refined its design in BUILD: apply the same refinement first — the gallery images belong to that version.
-  if (guide?.refinement && at(guide.result)) {
+  if (guide?.refinement && at(guide.result) && !dev.refinedFrom) {
     const match = ev.refinements.find((r) => `${r.title} — ${r.description}` === guide.refinement);
     const title = match?.title ?? guide.refinement.split(" — ")[0];
     return (

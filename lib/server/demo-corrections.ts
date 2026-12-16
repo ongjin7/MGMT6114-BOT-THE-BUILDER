@@ -10,7 +10,7 @@ import type { V2ConfirmedExtras } from "@/lib/v2/logic";
  * fix can be audited. Running a set twice changes nothing.
  */
 export type CorrectionSet = {
-  slot: "A" | "B" | "C";
+  slot: "A" | "B" | "C" | "D";
   /** The source Live projects this set may be applied to. */
   projectIds: string[];
   by: string;
